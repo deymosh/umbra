@@ -35,8 +35,7 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
 
 - **Bottom bar — shipped.** Home, Search, Notifications, Bookmarks (until messages exist) and
   Profile, each a tab with its own back stack. Re-tapping a tab pops to its root, then scrolls it
-  to the top; Notifications carries an unread dot (a count comes with the Notifications-tab step
-  below). Anonymous sessions get Home and Search, the tabs that need no signer.
+  to the top; Notifications carries an unread count. Anonymous sessions get Home and Search, the tabs that need no signer.
 - **Compose button and shared drawer — shipped.** Compose is a floating button on every tab root.
   People lists, read later, relays, feed filters and settings live in a drawer that opens from any
   tab root (avatar or edge swipe).
@@ -46,6 +45,10 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
   device, encrypted, and are wiped on logout. Relay searches run only while the tab is on screen;
   re-tapping the tab scrolls to the top and focuses the field. The home feed's inline search is
   gone. Left out: NIP-05 lookup (`name@domain` resolved over Tor) as a direct target.
+- **Notifications tab — shipped.** The tab's badge counts the rows that changed since the user
+  last looked (a grouped row counts once, "99+" past 99). Chips narrow the list to Mentions
+  (replies and mentions), Zaps or Reactions. Rows stay highlighted for the rest of a visit until
+  "Mark all read" clears them; viewing the tab is what moves the read watermark.
 
 ## Phase 3: feeds
 

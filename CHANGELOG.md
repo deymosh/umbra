@@ -19,7 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Tracking parameters stripped from opened links; optional panic wipe
 - NIP-30 custom emoji in the composer: your kind-10030 list and referenced 30030 sets are suggested while typing `:`, and used emoji are tagged on publish
 - Pull to refresh on the home feed, notifications and threads: each connected relay is asked again only for what it hasn't sent yet
-- A bottom bar with Home, Notifications, Bookmarks and Profile tabs: each tab keeps its own back stack, re-tapping a tab returns to its root and then scrolls it to the top, and Notifications carries the unread dot
+- A bottom bar with Home, Notifications, Bookmarks and Profile tabs: each tab keeps its own back stack, re-tapping a tab returns to its root and then scrolls it to the top, and Notifications carries an unread count (rows changed since you last looked, capped at 99+)
 - A Search tab between Home and Notifications, also available in read-only sessions: People (cached profiles plus a NIP-50 kind-0 search), Notes (cached notes plus NIP-50 note search, with your mute list applied) and Hashtags (the query, your followed hashtags, tags on matching notes). A pasted npub, nprofile, note or nevent opens directly. Recent searches are kept on-device, encrypted, removable one by one or all at once, and wiped on logout. Relay searches run only while the tab is on screen
 
 ### Changed
@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Note action buttons are 40dp tall, meeting the design system's touch-target size
 - Screens navigate through one app navigator rather than each building routes
 - Compose is a floating button on every tab root, replacing the feed's floating action pill; Relays, Feed filters, Settings, People lists and Read later live in a drawer that opens from any tab root (avatar or edge swipe)
+- Notifications: the replies-and-mentions chip is now Mentions, and a "Mark all read" action clears the rows highlighted as new
 - Notifications are marked seen only while the Notifications tab is on screen, and each visit highlights what arrived since the last one
 - Search moved from the home feed's top bar into the Search tab
 

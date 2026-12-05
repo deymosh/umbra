@@ -1,7 +1,15 @@
 package com.umbra.app.ui.nav
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,14 +45,14 @@ import com.umbra.app.ui.theme.UmbraTheme
 
 /**
  * The persistent bottom bar: icon-only tabs on the void background under one hairline. The
- * selected tab gets the filled icon on a faint pill; the Notifications tab carries the corona dot
- * while something is unread.
+ * selected tab gets the filled icon on a faint pill; the Notifications tab carries a corona count
+ * badge while something is unread.
  */
 @Composable
 fun UmbraBottomBar(
     tabs: List<UmbraTab>,
     selected: UmbraTab,
-    hasUnreadNotifications: Boolean,
+    unreadNotifications: Int,
     onSelect: (UmbraTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -62,7 +70,7 @@ fun UmbraBottomBar(
                 BarItem(
                     tab = tab,
                     selected = tab == selected,
-                    showDot = tab == UmbraTab.Notifications && hasUnreadNotifications,
+                    badgeCount = if (tab == UmbraTab.Notifications) unreadNotifications else 0,
                     onClick = { onSelect(tab) },
                     modifier = Modifier.weight(1f)
                 )
@@ -75,12 +83,16 @@ fun UmbraBottomBar(
 private fun BarItem(
     tab: UmbraTab,
     selected: Boolean,
-    showDot: Boolean,
+    badgeCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val label = stringResource(tab.label)
-    val description = if (showDot) stringResource(R.string.tab_unread_cd, label) else label
+    val description = if (badgeCount > 0) {
+        pluralStringResource(R.plurals.tab_unread_count_cd, badgeCount, label, badgeCount)
+    } else {
+        label
+    }
     Box(
         modifier = modifier
             .fillMaxHeight()
@@ -109,20 +121,45 @@ private fun BarItem(
                 tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp)
             )
-            if (showDot) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopStart)
-                        // The icon's top-right corner inside the 56×32 pill.
-                        .offset(x = 34.dp, y = 3.dp)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(UmbraTheme.colors.corona)
+            if (badgeCount > 0) {
+                CountBadge(
+                    count = badgeCount,
+                    // Starts at the icon's top-right corner inside the 56×32 pill; "99+" still fits.
+                    modifier = Modifier.align(Alignment.TopStart).offset(x = 30.dp, y = 0.dp)
                 )
             }
         }
     }
 }
+
+/** A corona pill with the unread count, ringed in the bar's background so it lifts off the icon. */
+@Composable
+private fun CountBadge(count: Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+            .padding(2.dp)
+            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+            .clip(CircleShape)
+            .background(UmbraTheme.colors.corona)
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (count > MAX_BADGE_COUNT) "$MAX_BADGE_COUNT+" else count.toString(),
+            color = MaterialTheme.colorScheme.onPrimary,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
+            ),
+            maxLines = 1
+        )
+    }
+}
+
+private const val MAX_BADGE_COUNT = 99
 
 /** The compose action as a lit eclipse: corona-colored disc with a soft outer glow. */
 @Composable

@@ -36,6 +36,24 @@ class NotificationsTest {
     }
 
     @Test
+    fun `given rows around the watermark when counting unread then only rows changed after it count once each`() {
+        val groups = groupNotifications(
+            listOf(
+                // One grouped row with two reactions after the watermark: counts once.
+                ev("r1", alice, Event.KIND_REACTION, 30, listOf(listOf("e", note), listOf("p", me)), "+"),
+                ev("r2", bob, Event.KIND_REACTION, 40, listOf(listOf("e", note), listOf("p", me)), "+"),
+                ev("m1", bob, Event.KIND_TEXT_NOTE, 25, listOf(listOf("p", me)), "hi"),
+                // At the watermark: already seen.
+                ev("m2", alice, Event.KIND_TEXT_NOTE, 20, listOf(listOf("p", me)), "older")
+            ),
+            mutedPubkeys = emptySet()
+        )
+        assertEquals(2, unreadNotificationCount(groups, seenAt = 20))
+        assertEquals(0, unreadNotificationCount(groups, seenAt = 40))
+        assertEquals(0, unreadNotificationCount(emptyList(), seenAt = 0))
+    }
+
+    @Test
     fun `given replies and mentions when grouping then each stays its own row`() {
         val groups = groupNotifications(
             listOf(

@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -90,6 +92,7 @@ fun NotificationsScreen(
         onOpenThread = onOpenThread,
         onOpenProfile = onOpenProfile,
         onLoadOlder = viewModel::loadOlder,
+        onMarkAllRead = viewModel::markAllRead,
         isRefreshing = isRefreshing,
         onRefresh = viewModel::refresh
     )
@@ -105,6 +108,7 @@ internal fun NotificationsContent(
     onOpenThread: (String) -> Unit,
     onOpenProfile: (String) -> Unit,
     onLoadOlder: () -> Unit = {},
+    onMarkAllRead: () -> Unit = {},
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {}
 ) {
@@ -120,7 +124,14 @@ internal fun NotificationsContent(
         topBar = {
             UmbraTopAppBar(
                 title = { Text(stringResource(R.string.notifications_title)) },
-                navigationIcon = { onNavigateBack?.let { UmbraTopAppBarDefaults.BackNavigationIcon(onClick = it) } }
+                navigationIcon = { onNavigateBack?.let { UmbraTopAppBarDefaults.BackNavigationIcon(onClick = it) } },
+                actions = {
+                    if (state.hasUnseen && !state.isAnonymous) {
+                        IconButton(onClick = onMarkAllRead) {
+                            Icon(Icons.Outlined.DoneAll, contentDescription = stringResource(R.string.notifications_mark_all_read))
+                        }
+                    }
+                }
             )
         }
     ) { padding ->
@@ -209,7 +220,7 @@ private fun NotificationList(
 
 private fun NotificationFilter.labelRes(): Int = when (this) {
     NotificationFilter.ALL -> R.string.notifications_filter_all
-    NotificationFilter.REPLIES -> R.string.notifications_filter_replies
+    NotificationFilter.MENTIONS -> R.string.notifications_filter_mentions
     NotificationFilter.ZAPS -> R.string.notifications_filter_zaps
     NotificationFilter.REACTIONS -> R.string.notifications_filter_reactions
 }

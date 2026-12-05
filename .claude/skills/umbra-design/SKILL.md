@@ -41,7 +41,7 @@ subject, make deliberate choices, **spend boldness in one place**.
 `ReactionBar`, `SettingsGroup` + `MenuItemRow`, `ErrorBanner`,
 `EmptyState`, `ActionsBottomSheet`, `ConfirmDialog`, `ExternalUrlWarningDialog`, `ChipBadge`.
 Extend these rather than restyling locally.
-App chrome lives in `ui/nav/`: `UmbraBottomBar` (icon-only tabs, corona unread dot), `ComposeFab`
+App chrome lives in `ui/nav/`: `UmbraBottomBar` (icon-only tabs, corona unread-count badge), `ComposeFab`
 (the eclipse compose button) and `UmbraDrawerContent`, all placed by `UmbraShell`. Screens never
 draw their own bottom bar or compose button; check wide chrome at 360dp (`NARROW_PHONE`).
 
