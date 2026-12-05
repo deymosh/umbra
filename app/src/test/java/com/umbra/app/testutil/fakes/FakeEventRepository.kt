@@ -84,7 +84,9 @@ internal class FakeEventRepository(
     override fun activateUserSession(pubkey: String?, feedFilter: FeedFilter, authors: Set<String>) = Unit
     override fun setFollowedHashtags(hashtags: Set<String>) = Unit
     override fun setSubscriptionNamespace(namespace: String) = Unit
-    override fun subscribeToEvents(filters: List<EventFilter>): Flow<Event> = emptyFlow()
+    override fun startIngestion() = Unit
+    override fun stopIngestion() = Unit
+    override val ingestedEvents: Flow<Event> = emptyFlow()
 
     override fun subscribeChannel(channelId: String, filters: List<EventFilter>) {
         subscriptions += channelId to filters

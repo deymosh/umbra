@@ -208,7 +208,9 @@ class ProfileObserversCoordinatorTest {
             throw NotImplementedError()
         override fun setFollowedHashtags(hashtags: Set<String>): Unit = throw NotImplementedError()
         override fun setSubscriptionNamespace(namespace: String): Unit = throw NotImplementedError()
-        override fun subscribeToEvents(filters: List<EventFilter>): Flow<Event> = throw NotImplementedError()
+        override fun startIngestion(): Unit = throw NotImplementedError()
+        override fun stopIngestion(): Unit = throw NotImplementedError()
+        override val ingestedEvents: Flow<Event> get() = throw NotImplementedError()
 
         override fun subscribeChannel(channelId: String, filters: List<EventFilter>) {
             subscribeChannelCalls += channelId to filters

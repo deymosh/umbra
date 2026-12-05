@@ -42,7 +42,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -51,6 +50,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
 import org.bouncycastle.crypto.ec.CustomNamedCurves
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -64,7 +65,7 @@ import org.junit.Test
  * reimplement a slice of the relay-filter logic inline against a fake client; neither instantiates
  * the facade itself.
  *
- * Scope: synthetic relay messages in at [subscribeToEvents], assertions on cache state
+ * Scope: synthetic relay messages in with [EventRepositoryImpl.startIngestion] running, assertions on cache state
  * ([EventRepositoryImpl.getEventById]/[EventRepositoryImpl.getEventRelays]) and on notes emitted
  * from [EventRepositoryImpl.observeFeedNotes]/[EventRepositoryImpl.getCachedEvents] — the full
  * relay-to-feed cycle. Every synthetic event in this file is authored by a throwaway keypair that
@@ -107,7 +108,7 @@ class EventRepositoryIngestionIntegrationTest {
 
     /**
      * [NostrClient] fake — [eventFlow] is the one real, test-controllable flow: the relay-message
-     * entry point [subscribeToEvents] collects. The `init{}` block collects [reqFlow]/
+     * entry point the ingestion pipeline collects. The `init{}` block collects [reqFlow]/
      * [subscriptionEventFlow]/[eoseFlow]/[relayOpenedFlow] synchronously at construction, so those
      * four must also be real (empty) flows rather than throwers — a throwing property fails
      * construction itself, not just an assertion later. Every other member mirrors
@@ -260,8 +261,8 @@ class EventRepositoryIngestionIntegrationTest {
     }
 
     /**
-     * [UserRepository] fake — no-ops the six `save*` methods [subscribeToEvents]'s pipeline calls
-     * inside `runCatching`, serves [getProfiles] from a settable in-memory map (the feed-emission
+     * [UserRepository] fake — no-ops the six `save*` methods the ingestion pipeline calls
+     * inside `runCatchingCancellable`, serves [getProfiles] from a settable in-memory map (the feed-emission
      * half of the cycle needs author profiles), throws on the rest.
      */
     private class FakeUserRepository : UserRepository {
@@ -532,7 +533,7 @@ class EventRepositoryIngestionIntegrationTest {
      * `repoScope.launch { ... }` this test triggers — the 250ms burst-coalescing snapshot emit,
      * the 200ms own-archive insert debounce, and even the per-event
      * `withContext(Dispatchers.Default) { EventCrypto.verifyEvent(event) }` hop inside
-     * `subscribeToEvents` itself — runs on a REAL dispatcher `runTest`'s virtual clock has no
+     * the ingestion pipeline itself — runs on a REAL dispatcher `runTest`'s virtual clock has no
      * knowledge of or effect on. `advanceUntilIdle()` alone only drains work already queued on
      * this test's own `TestDispatcher`; it cannot wait for a concurrently-running real thread to
      * finish and re-enqueue its continuation. A real (short, generous) wait is what closes that
@@ -552,18 +553,13 @@ class EventRepositoryIngestionIntegrationTest {
         val note = signedEvent(kind = Event.KIND_TEXT_NOTE, content = "hello from a relay")
         assertTrue("signedEvent() must produce a signature EventCrypto.verifyEvent accepts", EventCrypto.verifyEvent(note))
 
-        // Collector for the ingestion entry point — a real EventRepositoryImpl.subscribeToEvents()
-        // Flow, started against this test's own (TestScope) coroutine scope.
-        val collectJob = launch {
-            harness.repository.subscribeToEvents(emptyList()).collect { }
-        }
-        advanceUntilIdle()
+        startIngestion(harness)
 
         harness.nostrClient.eventFlowBacking.emit("wss://relay.example" to note)
         quiesce()
 
         assertEquals(note, harness.repository.getEventById(note.id))
-        collectJob.cancel()
+        harness.repository.stopIngestion()
     }
 
     // ---------------------------------------------------------------------------------------
@@ -574,12 +570,11 @@ class EventRepositoryIngestionIntegrationTest {
     // and the encrypted own-archive is never reached — see the dedicated zero-write test below,
     // which asserts that invariant directly rather than merely relying on it by construction.
     //
-    // Every test drives ingestion the same way the smoke test above does: a collector on
-    // [EventRepositoryImpl.subscribeToEvents] is started (via [startIngestion]) BEFORE any event
-    // is emitted into [FakeNostrClient.eventFlowBacking] — that Flow is cold, so without an
-    // active collector no emitted event is ever verified/ingested at all and every downstream
-    // assertion would pass vacuously (an event that was never processed is trivially "not
-    // cached" and "never in the feed").
+    // Every test drives ingestion the same way the smoke test above does: the session-scoped
+    // pipeline is started (via [startIngestion]) BEFORE any event is emitted into
+    // [FakeNostrClient.eventFlowBacking] — nothing else collects that flow, so an event emitted
+    // while ingestion is stopped is never processed, and every downstream assertion would pass
+    // vacuously (an event that was never processed is trivially "not cached").
     // ---------------------------------------------------------------------------------------
 
     /** Activates a session with a "signed-in user" pubkey that is never used as the author of
@@ -590,19 +585,25 @@ class EventRepositoryIngestionIntegrationTest {
         activateUserSession(signedInUser.pubkeyHex, feedFilter, emptySet())
     }
 
-    /** Starts (and returns the [Job] for) the real ingestion pipeline — see this section's own
-     * doc comment for why every test needs this running before it emits anything.
+    /** Starts the real, session-scoped ingestion pipeline — the same call NostrSessionManager
+     * makes — with nothing in the test collecting any flow. See this section's doc comment for
+     * why every test needs it running before it emits anything.
      *
-     * The [advanceUntilIdle] call is not optional: [FakeNostrClient.eventFlowBacking] is a
-     * `replay = 0` [MutableSharedFlow] — a value emitted into it before a collector has actually
-     * started collecting (as opposed to merely `launch`ed, which only *schedules* the collector
-     * on this [TestScope]'s dispatcher) is delivered to nobody and is gone for good, exactly as
-     * if the event had never arrived at all. Draining the scheduler here, mirroring the smoke
-     * test's own `launch { ... }; advanceUntilIdle()` pairing, guarantees the collector is
-     * actually attached before this function returns and the caller starts emitting.
+     * The wait is not optional: [FakeNostrClient.eventFlowBacking] is a `replay = 0`
+     * [MutableSharedFlow], and the pipeline attaches on the repository's own real dispatcher. A
+     * value emitted before it is attached is delivered to nobody, exactly as if the event had
+     * never arrived. Waiting for a subscriber guarantees it is attached before the caller emits.
      */
-    private fun TestScope.startIngestion(harness: Harness): Job =
-        launch { harness.repository.subscribeToEvents(emptyList()).collect { } }.also { advanceUntilIdle() }
+    private suspend fun startIngestion(harness: Harness) {
+        harness.repository.startIngestion()
+        awaitSubscribers(harness, atLeast = 1)
+    }
+
+    private suspend fun awaitSubscribers(harness: Harness, atLeast: Int) {
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { harness.nostrClient.eventFlowBacking.subscriptionCount.first { it >= atLeast } }
+        }
+    }
 
     private fun EventRepositoryImpl.observeFeedNotesForTest(): Flow<FeedNotesResult> = observeFeedNotes(
         since = 0L,
@@ -621,7 +622,7 @@ class EventRepositoryIngestionIntegrationTest {
     fun `given an event with an invalid signature when emitted then it never reaches the cache or the feed`() = runTest {
         val harness = buildHarness()
         harness.repository.activateFreshSession(FeedFilter(id = "f", name = "f", hideNsfw = false))
-        val ingestJob = startIngestion(harness)
+        startIngestion(harness)
 
         val collected = mutableListOf<FeedNotesResult>()
         val feedJob = launch { harness.repository.observeFeedNotesForTest().collect { collected.add(it) } }
@@ -640,7 +641,7 @@ class EventRepositoryIngestionIntegrationTest {
             collected.none { result -> result.notes.any { it.event.id == forged.id } }
         )
         feedJob.cancel()
-        ingestJob.cancel()
+        harness.repository.stopIngestion()
     }
 
     @Test
@@ -648,7 +649,7 @@ class EventRepositoryIngestionIntegrationTest {
         runTest {
             val harness = buildHarness()
             harness.repository.activateFreshSession(FeedFilter(id = "f", name = "f", hideNsfw = false))
-            val ingestJob = startIngestion(harness)
+            startIngestion(harness)
 
             val collected = mutableListOf<FeedNotesResult>()
             val feedJob = launch { harness.repository.observeFeedNotesForTest().collect { collected.add(it) } }
@@ -668,7 +669,7 @@ class EventRepositoryIngestionIntegrationTest {
             )
             assertEquals(1, collected.last().notes.count { it.event.id == note.id })
             feedJob.cancel()
-            ingestJob.cancel()
+            harness.repository.stopIngestion()
         }
 
     @Test
@@ -676,7 +677,7 @@ class EventRepositoryIngestionIntegrationTest {
         runTest {
             val harness = buildHarness()
             harness.repository.activateFreshSession(FeedFilter(id = "f", name = "f", hideNsfw = false))
-            val ingestJob = startIngestion(harness)
+            startIngestion(harness)
             val author = Bip340.generateKeypair()
             val older = signedEvent(keypair = author, kind = Event.KIND_METADATA, createdAt = 1_000L, content = "{}")
             val newer = signedEvent(keypair = author, kind = Event.KIND_METADATA, createdAt = 2_000L, content = "{}")
@@ -688,7 +689,7 @@ class EventRepositoryIngestionIntegrationTest {
 
             assertEquals(newer, harness.repository.getEventById(newer.id))
             assertNull("the superseded older revision must not remain retrievable", harness.repository.getEventById(older.id))
-            ingestJob.cancel()
+            harness.repository.stopIngestion()
         }
 
     @Test
@@ -696,7 +697,7 @@ class EventRepositoryIngestionIntegrationTest {
         runTest {
             val harness = buildHarness()
             harness.repository.activateFreshSession(FeedFilter(id = "f", name = "f", hideNsfw = false))
-            val ingestJob = startIngestion(harness)
+            startIngestion(harness)
             val author = Bip340.generateKeypair()
             val older = signedEvent(keypair = author, kind = Event.KIND_METADATA, createdAt = 1_000L, content = "{}")
             val newer = signedEvent(keypair = author, kind = Event.KIND_METADATA, createdAt = 2_000L, content = "{}")
@@ -708,13 +709,13 @@ class EventRepositoryIngestionIntegrationTest {
 
             assertEquals(newer, harness.repository.getEventById(newer.id))
             assertNull("a stale/losing revision must never become retrievable", harness.repository.getEventById(older.id))
-            ingestJob.cancel()
+            harness.repository.stopIngestion()
         }
 
     @Test
     fun `given a hashtag exclusion filter then a tagged note is excluded until the same filter no longer excludes it`() = runTest {
         val harness = buildHarness()
-        val ingestJob = startIngestion(harness)
+        startIngestion(harness)
         val author = Bip340.generateKeypair()
         val note = signedEvent(keypair = author, kind = Event.KIND_TEXT_NOTE, tags = listOf(listOf("t", "spam")), content = "spam note")
 
@@ -731,13 +732,13 @@ class EventRepositoryIngestionIntegrationTest {
             note,
             harness.repository.getEventById(note.id)
         )
-        ingestJob.cancel()
+        harness.repository.stopIngestion()
     }
 
     @Test
     fun `given a muted-author filter then a note from that author is excluded until the pubkey is removed from the muted set`() = runTest {
         val harness = buildHarness()
-        val ingestJob = startIngestion(harness)
+        startIngestion(harness)
         val author = Bip340.generateKeypair()
         val note = signedEvent(keypair = author, kind = Event.KIND_TEXT_NOTE, content = "hello from a muted author")
 
@@ -758,14 +759,14 @@ class EventRepositoryIngestionIntegrationTest {
             note,
             harness.repository.getEventById(note.id)
         )
-        ingestJob.cancel()
+        harness.repository.stopIngestion()
     }
 
     @Test
     fun `given a deletion authored by the same pubkey then the note is evicted from the cache and disappears from the feed`() = runTest {
         val harness = buildHarness()
         harness.repository.activateFreshSession(FeedFilter(id = "f", name = "f", hideNsfw = false))
-        val ingestJob = startIngestion(harness)
+        startIngestion(harness)
         val author = Bip340.generateKeypair()
 
         val collected = mutableListOf<FeedNotesResult>()
@@ -789,14 +790,14 @@ class EventRepositoryIngestionIntegrationTest {
             collected.last().notes.none { it.event.id == note.id }
         )
         feedJob.cancel()
-        ingestJob.cancel()
+        harness.repository.stopIngestion()
     }
 
     @Test
     fun `given a deletion authored by a different pubkey then the note is left in place`() = runTest {
         val harness = buildHarness()
         harness.repository.activateFreshSession(FeedFilter(id = "f", name = "f", hideNsfw = false))
-        val ingestJob = startIngestion(harness)
+        startIngestion(harness)
         val author = Bip340.generateKeypair()
         val otherAuthor = Bip340.generateKeypair()
 
@@ -814,14 +815,14 @@ class EventRepositoryIngestionIntegrationTest {
             note,
             harness.repository.getEventById(note.id)
         )
-        ingestJob.cancel()
+        harness.repository.stopIngestion()
     }
 
     @Test
     fun `given a burst of valid events inside one coalescing window then the feed receives exactly one update`() = runTest {
         val harness = buildHarness()
         harness.repository.activateFreshSession(FeedFilter(id = "f", name = "f", hideNsfw = false))
-        val ingestJob = startIngestion(harness)
+        startIngestion(harness)
 
         val collected = mutableListOf<FeedNotesResult>()
         val feedJob = launch { harness.repository.observeFeedNotesForTest().collect { collected.add(it) } }
@@ -836,14 +837,14 @@ class EventRepositoryIngestionIntegrationTest {
         val burstIds = burst.map { it.id }.toSet()
         assertEquals(burstIds, collected.single().notes.map { it.event.id }.toSet())
         feedJob.cancel()
-        ingestJob.cancel()
+        harness.repository.stopIngestion()
     }
 
     @Test
     fun `across every ingestion scenario above the encrypted archive is never written to`() = runTest {
         val harness = buildHarness()
         harness.repository.activateFreshSession(FeedFilter(id = "f", name = "f", hideNsfw = false))
-        val ingestJob = startIngestion(harness)
+        startIngestion(harness)
 
         // Happy path + duplicate delivery.
         val note = signedEvent(kind = Event.KIND_TEXT_NOTE, content = "hi")
@@ -910,6 +911,75 @@ class EventRepositoryIngestionIntegrationTest {
         assertEquals(0, totalInsertTagCalls)
         val totalDeleteEventByIdCalls = harness.eventDao.deleteEventByIdCalls.size
         assertEquals(0, totalDeleteEventByIdCalls)
-        ingestJob.cancel()
+        harness.repository.stopIngestion()
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Session-scoped lifetime: ingestion is owned by the Nostr session, not by a screen. With no
+    // FeedViewModel alive (a process-death restore or deep link onto another screen), nothing
+    // collects ingestedEvents, and events must still be verified and stored.
+    // ---------------------------------------------------------------------------------------
+
+    @Test
+    fun `given ingestion started and nothing collecting ingestedEvents when relays deliver events then they are stored`() = runTest {
+        val harness = buildHarness()
+        harness.repository.activateFreshSession(FeedFilter(id = "f", name = "f", hideNsfw = false))
+        startIngestion(harness)
+
+        val note = signedEvent(kind = Event.KIND_TEXT_NOTE, content = "arrives while the feed is not open")
+        harness.nostrClient.eventFlowBacking.emit("wss://relay.example" to note)
+        quiesce()
+
+        assertEquals(note, harness.repository.getEventById(note.id))
+        assertEquals(setOf("wss://relay.example"), harness.repository.getEventRelays(note.id))
+        harness.repository.stopIngestion()
+    }
+
+    @Test
+    fun `given ingestion stopped when a relay delivers an event then it is not processed`() = runTest {
+        val harness = buildHarness()
+        harness.repository.activateFreshSession(FeedFilter(id = "f", name = "f", hideNsfw = false))
+        startIngestion(harness)
+        harness.repository.stopIngestion()
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { harness.nostrClient.eventFlowBacking.subscriptionCount.first { it == 0 } }
+        }
+
+        val note = signedEvent(kind = Event.KIND_TEXT_NOTE, content = "after the session stopped")
+        harness.nostrClient.eventFlowBacking.emit("wss://relay.example" to note)
+        quiesce()
+
+        assertNull(harness.repository.getEventById(note.id))
+    }
+
+    @Test
+    fun `given ingestion started twice then exactly one pipeline collects relay events`() = runTest {
+        val harness = buildHarness()
+        startIngestion(harness)
+        harness.repository.startIngestion()
+        quiesce()
+
+        assertEquals(1, harness.nostrClient.eventFlowBacking.subscriptionCount.value)
+        harness.repository.stopIngestion()
+    }
+
+    @Test
+    fun `given a collector on ingestedEvents when an event is ingested then it is published once`() = runTest {
+        val harness = buildHarness()
+        harness.repository.activateFreshSession(FeedFilter(id = "f", name = "f", hideNsfw = false))
+        startIngestion(harness)
+        val received = mutableListOf<Event>()
+        val bannerJob = launch { harness.repository.ingestedEvents.collect { received.add(it) } }
+        advanceUntilIdle()
+
+        val note = signedEvent(kind = Event.KIND_TEXT_NOTE, content = "live")
+        harness.nostrClient.eventFlowBacking.emit("wss://relay-a.example" to note)
+        quiesce()
+        harness.nostrClient.eventFlowBacking.emit("wss://relay-b.example" to note)
+        quiesce()
+
+        assertEquals(listOf(note), received)
+        bannerJob.cancel()
+        harness.repository.stopIngestion()
     }
 }

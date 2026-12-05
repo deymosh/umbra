@@ -19,7 +19,6 @@ import com.umbra.app.data.repository.policy.FeedRelaySincePolicy
 import com.umbra.app.data.repository.policy.OutboxProfilePolicy
 import com.umbra.app.data.repository.policy.RelayConnectionPolicy
 import com.umbra.app.data.repository.policy.RelayRoleChangePolicy
-import com.umbra.app.domain.crypto.EventCrypto
 import com.umbra.app.domain.feed.DefaultFeedFilters
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip01.EventFilter
@@ -48,14 +47,9 @@ import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.repository.LightningRepository
 import com.umbra.app.domain.repository.UserRepository
-import com.umbra.app.domain.nip17.DmRelayList
 import com.umbra.app.domain.nip18.extractRepostTarget
 import com.umbra.app.domain.nip18.isRepostKind
-import com.umbra.app.domain.nip51.extractIndexRelaysList
-import com.umbra.app.domain.nip51.extractSearchRelaysList
 import com.umbra.app.domain.nip65.RelayListMetadata
-import com.umbra.app.domain.nipb7.UserServerList
-import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.util.logging.LogScrubber.scrubThrowableMessageForLogs
 import com.umbra.app.util.logging.LogScrubber.scrubUrlForLogs
 import com.umbra.app.util.logging.UmbraLog
@@ -78,7 +72,6 @@ import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
@@ -164,10 +157,6 @@ class EventRepositoryImpl @Inject constructor(
         // already-sorted shared result instead of triggering its own Room scan.
         private const val CANONICAL_RECENT_EVENTS_LIMIT = 4000
         private const val MAX_SEEN_IDS = 5000
-        // Bound for verifiedEventIds (see subscribeToEvents) — memoizes successful BIP-340
-        // verifications only, so a relay redelivering an already-verified event id skips the
-        // BouncyCastle Schnorr check instead of paying its full CPU + garbage cost again.
-        private const val MAX_VERIFIED_IDS = 5000
         // Cap for referencedAuthorsOrder (see noteReferencedAuthor) — quoted-note/thread/mention
         // authors from a single session are typically a small, slow-growing set compared to a
         // follow list, so this stays modest; least-recently-referenced pubkeys are evicted first.
@@ -232,13 +221,6 @@ class EventRepositoryImpl @Inject constructor(
         // dials fire in the same instant against the single shared Tor SOCKS process.
         private const val DIAL_BATCH_SIZE = 8
         private const val DIAL_BATCH_PAUSE_MS = 250L
-        // subscribeToEvents()'s ingestion pipeline used to verify+persist events from every relay
-        // one at a time on a single coroutine — a burst from one relay (backfill, history page)
-        // queued ahead of a single EVENT from an unrelated relay (e.g. one fetchEventById() is
-        // polling the cache for), delaying that event's cache-visibility even though it already
-        // arrived on the wire. Bounded concurrency lets independent events verify+persist in
-        // parallel without unbounded fan-out on a burst.
-        private const val EVENT_PROCESSING_CONCURRENCY = 8
     }
 
     private val logger = UmbraLog.tag(TAG)
@@ -258,11 +240,6 @@ class EventRepositoryImpl @Inject constructor(
     // branches would drop the ids other branches added between the size check and the clear, and
     // re-ingest them. add() returning false = already seen.
     private val seenEventIds: MutableSet<String> = BoundedInsertionOrderedSet(MAX_SEEN_IDS)
-    // Verification memo: event.id is a hash of the event's full content, so a successful
-    // verification for a given id is permanently valid to reuse — unlike seenEventIds above,
-    // this is safe to check *before* shouldPersistEvent()'s live mute/filter evaluation, since it
-    // only ever short-circuits the BIP-340 check itself, never any downstream decision.
-    private val verifiedEventIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val connectedRelays = ConcurrentHashMap<String, Relay>()
     // When a discovered relay last actually covered a requested author (see applyChannelToRelay's
     // precise-routing mark, and connectToEnabledRelays' baseline seed on connect) — read by the
@@ -279,10 +256,6 @@ class EventRepositoryImpl @Inject constructor(
     // (OUTBOX_NOTES/INBOX_NOTES) instead of FEED_NOTES — see OutboxInboxRelaySincePolicy's doc
     // comment. Keyed by (relayUrl, channelId) since it serves two channels, not one.
     private val outboxInboxSinceByRelay = ConcurrentHashMap<Pair<String, String>, Long>()
-    // @Volatile: replaced wholesale on subscribeToEvents' collecting context, read from routing
-    // lambdas that can run on other threads.
-    @Volatile
-    private var currentFilters: List<EventFilter> = emptyList()
     private val channelFilters = ConcurrentHashMap<String, List<EventFilter>>()
     // Extra filters layered on top of a channel's own declared filters — e.g. FEED_NOTES' base
     // (followed-authors notes) plus a standing engagement overlay (currently-visible notes'
@@ -317,6 +290,19 @@ class EventRepositoryImpl @Inject constructor(
             requestZapSigners = { zapReceiptSigners.request(it) }
         )
     }
+    // Session-scoped verify/store pipeline for every relay event — started and stopped by
+    // NostrSessionManager through startIngestion()/stopIngestion(), never by a screen.
+    private val eventIngestion: EventIngestionService by lazy {
+        EventIngestionService(
+            scope = repoScope,
+            relayEvents = nostrClient.eventFlow,
+            ingestCache = eventIngestCache,
+            userRepository = userRepository,
+            seenEventIds = seenEventIds,
+            currentUserPubkey = ::currentUserArchivePubkey,
+            onRelayListIngested = ::onRelayListIngested
+        )
+    }
     private val zapReceiptSigners: ZapReceiptSignerDirectory by lazy {
         ZapReceiptSignerDirectory(
             scope = repoScope,
@@ -326,7 +312,6 @@ class EventRepositoryImpl @Inject constructor(
         )
     }
     private val _relayRequestsFlow = MutableStateFlow<List<RelayRequestInfo>>(emptyList())
-    private val eventLogCounter = AtomicInteger(0)
     private val isWiping = AtomicBoolean(false)
     private val lastChannelFingerprints = ConcurrentHashMap<String, String>()
     private val pendingChannelJobs = ConcurrentHashMap<String, Job>()
@@ -367,9 +352,8 @@ class EventRepositoryImpl @Inject constructor(
     // the right channel's authors, not whichever channel happened to REQ most recently.
     private val authorHydrationLastSentByRelay = ConcurrentHashMap<Pair<String, String>, Set<String>>()
     private val pageRequestFingerprint = ConcurrentHashMap<String, String>()
-    // @Volatile: replaced wholesale (never mutated in place) on activateUserSession()'s caller /
-    // subscribeToEvents' collecting context, read from ingest and routing lambdas running on other
-    // flatMapMerge branches and dispatcher threads.
+    // @Volatile: replaced wholesale (never mutated in place) by setSubscriptionNamespace()'s
+    // caller, read from ingest and routing lambdas running on other dispatcher threads.
     @Volatile
     private var subscriptionNamespace: String = "anon"
     // Session state — set by activateUserSession(), applied to every relay on connect
@@ -731,6 +715,17 @@ class EventRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * A verified kind-10002 was just stored. A tracked author's outbox changed, so precise routing
+     * is refreshed now rather than at the next activateUserSession(). For the open profile's
+     * author (see pinProfileAuthorForPersistence) the just-learned relays are dialled at once:
+     * when the list wasn't known before, this event is the first chance to reach their relays.
+     */
+    private fun onRelayListIngested(pubkeyLower: String, relayList: RelayListMetadata) {
+        if (pubkeyLower in activeSessionAuthors) scheduleAuthorsPerRelayRefresh()
+        if (pubkeyLower in pinnedProfileAuthors) connectToRelayHints(relayList.getAllDeclaredRelays())
+    }
+
     // Debounced: a burst of followed authors' NIP-65 events arriving together (e.g. right after
     // activateUserSession while profile hydration is still catching up) should only trigger one
     // recompute+reapply, not one per event.
@@ -910,170 +905,11 @@ class EventRepositoryImpl @Inject constructor(
         }
     }
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    override fun subscribeToEvents(filters: List<EventFilter>): Flow<Event> {
-        if (filters.isNotEmpty()) {
-            currentFilters = filters
-            subscribeChannel(NostrChannels.DEFAULT_EVENTS, filters)
-        }
+    override val ingestedEvents: Flow<Event> get() = eventIngestion.events
 
-        return nostrClient.eventFlow
-            // NOT .conflate(): this transform is where relay lists, profiles, and every
-            // persistable event get durably saved (kind:10002/10007/10086/0, scheduleInsert, the
-            // in-memory cache) — the one place that's supposed to see every event regardless of
-            // which screen is open (see the KIND_METADATA branch's doc comment below).
-            // .conflate() is buffer(Channel.CONFLATED): a same-capacity-1 buffer that *overwrites*
-            // an unconsumed value when a new one arrives — under a burst (e.g. backfill delivering
-            // many notes across several relays near-simultaneously), an event landing here while
-            // this transform is still busy with an earlier one is silently dropped, not delayed —
-            // no error, no log, it just never gets processed until the next time a relay happens
-            // to redeliver it (a resubscribe/reconnect, if it's a replaceable kind). A generous
-            // bounded buffer queues instead of dropping, while still decoupling the WebSocket
-            // read loop from this transform's processing speed the way .conflate() was there for.
-            .buffer(capacity = 10_000)
-            // flatMapMerge (not .transform, which processes one event at a time on a single
-            // coroutine): up to EVENT_PROCESSING_CONCURRENCY events verify+persist in parallel, so
-            // a burst from one relay can no longer head-of-line-block an unrelated event that
-            // already arrived from a different relay (see EVENT_PROCESSING_CONCURRENCY's doc
-            // comment — this is what made fetchEventById()'s hint-relay lookups resolve slowly).
-            .flatMapMerge(concurrency = EVENT_PROCESSING_CONCURRENCY) { (relayUrl, rawEvent) ->
-                flow<Event> {
-                val event = eventIngestCache.normalizeIncomingEvent(rawEvent)
+    override fun startIngestion() = eventIngestion.start()
 
-                if (event.kind == Event.KIND_RELAY_LIST_METADATA) {
-                    logger.d { "Received kind:10002 for pubkey=${event.pubkey.take(8)}... tags=${event.tags.size}" }
-                }
-
-                // The same event commonly arrives once per matching subscription AND once per
-                // connected relay (see the .buffer() doc comment above) — a redelivery of an id
-                // already verified this session skips the expensive BIP-340 check entirely.
-                val alreadyVerified = verifiedEventIds.contains(event.id)
-                // CPU-bound (BouncyCastle Schnorr) — off the flow-collecting coroutine so
-                // concurrent flatMapMerge branches actually verify in parallel across cores,
-                // not just interleave on one.
-                val verified = alreadyVerified || withContext(Dispatchers.Default) { EventCrypto.verifyEvent(event) }
-                if (verified && !alreadyVerified) {
-                    verifiedEventIds.add(event.id)
-                    if (verifiedEventIds.size > MAX_VERIFIED_IDS) {
-                        verifiedEventIds.clear()
-                        verifiedEventIds.add(event.id)
-                    }
-                }
-                if (!verified) {
-                    if (event.kind == Event.KIND_RELAY_LIST_METADATA) {
-                        logger.d { "Dropped kind:10002 for pubkey=${event.pubkey.take(8)}...: failed verifyEvent" }
-                    }
-                    return@flow
-                }
-
-                if (event.kind == Event.KIND_EVENT_DELETION) {
-                    eventIngestCache.applyIncomingDeletion(event)
-                    if (isCurrentUserPubkey(event.pubkey) && seenEventIds.add(event.id)) {
-                        eventIngestCache.scheduleInsert(event.toEntity(), event.toTagEntities())
-                    }
-                    return@flow
-                }
-
-                if (event.kind == Event.KIND_RELAY_LIST_METADATA) {
-                    val parsed = RelayListMetadata.fromEvent(event)
-                    runCatching {
-                        userRepository.saveRelayList(parsed)
-                    }.onSuccess {
-                        logger.d {
-                            "Saved kind:10002 for pubkey=${event.pubkey.take(8)}...: " +
-                                "${parsed.writeRelays.size} write, ${parsed.readRelays.size} read, ${parsed.allRelays.size} unmarked"
-                        }
-                    }.onFailure { e ->
-                        logger.d { "Failed to save kind:10002 for pubkey=${event.pubkey.take(8)}...: ${scrubThrowableMessageForLogs(e)}" }
-                    }
-                    // A tracked author's outbox relays just changed — refresh precise routing
-                    // rather than waiting for the next activateUserSession() call.
-                    if (event.pubkey.lowercase() in activeSessionAuthors) {
-                        scheduleAuthorsPerRelayRefresh()
-                    }
-                    // This is the currently-open profile screen's author (see
-                    // pinProfileAuthorForPersistence) — dial its just-learned relays immediately
-                    // rather than waiting for the next periodic connectToEnabledRelays() pass.
-                    // Closes the cold-start gap BackfillProfileUseCase's own proactive dial can't:
-                    // this is the case where the relay list wasn't already known when that ran, so
-                    // this arriving kind:10002 (from whichever relay happened to have it) is the
-                    // first chance to actually reach this author's real relays at all.
-                    if (event.pubkey.lowercase() in pinnedProfileAuthors) {
-                        connectToRelayHints(parsed.getAllDeclaredRelays())
-                    }
-                }
-
-                if (event.kind == Event.KIND_DM_RELAY_LIST) {
-                    runCatching {
-                        userRepository.saveDmRelayList(DmRelayList.fromEvent(event))
-                    }
-                }
-
-                if (event.kind == Event.KIND_BLOSSOM_SERVER_LIST) {
-                    runCatching {
-                        userRepository.saveServerList(UserServerList.fromEvent(event))
-                    }
-                }
-
-                // Search/index relay lists broaden relay *discovery* the same way kind:10002's
-                // outbox relays already do — any relay a tracked author declares in either list
-                // is a real relay worth reaching, not just their outbox. See
-                // UserRepositoryImpl.saveSearchRelaysList/saveIndexRelaysList.
-                if (event.kind == Event.KIND_SEARCH_RELAYS) {
-                    extractSearchRelaysList(event)?.let { parsed ->
-                        runCatching { userRepository.saveSearchRelaysList(parsed) }
-                    }
-                }
-
-                if (event.kind == Event.KIND_INDEX_RELAYS) {
-                    extractIndexRelaysList(event)?.let { parsed ->
-                        runCatching { userRepository.saveIndexRelaysList(parsed) }
-                    }
-                }
-
-                if (event.kind == Event.KIND_METADATA) {
-                    // Derived here (not just left to whichever ViewModel happens to be collecting
-                    // this flow) so profile hydration doesn't depend on a hot, non-replay
-                    // SharedFlow delivery landing while that specific screen is alive — the same
-                    // durability guarantee kind:10002/10050 already get above.
-                    runCatching {
-                        userRepository.saveProfile(UserProfile.fromJSON(event.pubkey, event.content, event.createdAt, event.tags))
-                    }
-                }
-
-                if (!eventIngestCache.shouldPersistEvent(event)) {
-                    return@flow
-                }
-
-                // Deduplicate: the same event can arrive from several relays simultaneously.
-                // add() evicts the eldest entry itself when at capacity — no separate size
-                // check/clear step that concurrent branches could interleave into.
-                if (!seenEventIds.add(event.id)) {
-                    eventIngestCache.recordRelayForSeenEvent(event.id, relayUrl)
-                    return@flow
-                }
-
-                val currentUserPubkey = currentUserArchivePubkey()
-                val (cacheSize, storedInMemoryCache) = eventIngestCache.ingest(event, relayUrl, currentUserPubkey)
-                    .let { it.cacheSize to it.storedInMemoryCache }
-                eventIngestCache.cacheVerifiedRepostTarget(event, currentUserPubkey)
-                val entity = event.toEntity()
-                val tags = event.toTagEntities()
-                eventIngestCache.scheduleInsert(entity, tags, event.replaceableKey())
-                if (storedInMemoryCache) {
-                    eventIngestCache.enqueueSnapshotEvent(event)
-                    eventIngestCache.scheduleSnapshotEmit()
-                }
-
-                val loggedCount = eventLogCounter.incrementAndGet()
-                if (loggedCount % 100 == 0) {
-                    logger.d { "Event stream active: +$loggedCount events (cache=$cacheSize)" }
-                }
-
-                emit(event)
-                }
-            }
-    }
+    override fun stopIngestion() = eventIngestion.stop()
 
     override fun pinProfileAuthorForPersistence(pubkey: String) {
         val normalized = NostrValidation.validate64HexOrNull(pubkey)?.lowercase() ?: return
@@ -1096,10 +932,6 @@ class EventRepositoryImpl @Inject constructor(
             return isNew
         }
     }
-
-    // shouldPersistEvent/cacheVerifiedRepostTarget moved to EventIngestCache.kt — see
-    // eventIngestCache.shouldPersistEvent/cacheVerifiedRepostTarget, called from
-    // subscribeToEvents below.
 
     /**
      * [resolveFeedEvents] plus the fallback this codebase's quote resolution already has and
@@ -1187,9 +1019,6 @@ class EventRepositoryImpl @Inject constructor(
         val engagement = eventIngestCache.engagementFor(resolution.resolved.map { it.targetEvent.id })
         return buildIndexedNoteViews(resolution.resolved, profiles, engagement) to pendingReposts
     }
-
-    // normalizeIncomingEvent moved to EventIngestCache.kt — see
-    // eventIngestCache.normalizeIncomingEvent, called from subscribeToEvents below.
 
     override fun subscribeChannel(channelId: String, filters: List<EventFilter>) {
         if (filters.isEmpty()) {
@@ -1685,9 +1514,8 @@ class EventRepositoryImpl @Inject constructor(
             }.distinctUntilChanged().flowOn(Dispatchers.Default)
         }
 
-    // scheduleInsert moved to EventIngestCache.kt — see eventIngestCache.scheduleInsert, called
-    // from subscribeToEvents above. This class now only owns the Room transaction boundary itself
-    // (see RoomOwnEventArchive below), never the debounce/queue logic that decides when to flush.
+    // EventIngestCache decides when to flush own-archive inserts; this class only owns the Room
+    // transaction boundary (RoomOwnEventArchive below).
 
     /**
      * Facade-side [OwnEventArchive] implementation — the seam through which [EventIngestCache]
@@ -1942,9 +1770,6 @@ class EventRepositoryImpl @Inject constructor(
                         }
                     }
                 }
-                if (channelFilters.isEmpty() && currentFilters.isNotEmpty()) {
-                    eventChannelRouting.applyChannelToRelay(relay.url, NostrChannels.DEFAULT_EVENTS, currentFilters)
-                }
             }
             // Newly cached NIP-65 data (e.g. from userRepository.saveRelayList() calls that
             // landed during this cycle) may have changed which authors have a known outbox —
@@ -2044,8 +1869,7 @@ class EventRepositoryImpl @Inject constructor(
      */
     private suspend fun storeOwnPublishedEvent(event: Event) {
         if (!isCurrentUserPubkey(event.pubkey)) return
-        if (!withContext(Dispatchers.Default) { EventCrypto.verifyEvent(event) }) return
-        verifiedEventIds.add(event.id)
+        if (!eventIngestion.verify(event)) return
         if (event.kind == Event.KIND_EVENT_DELETION) eventIngestCache.applyIncomingDeletion(event)
         if (!eventIngestCache.shouldPersistEvent(event)) return
         eventIngestCache.scheduleInsert(event.toEntity(), event.toTagEntities(), event.replaceableKey())
@@ -2667,10 +2491,6 @@ class EventRepositoryImpl @Inject constructor(
             ?.takeIf { !ANON_PUBKEY_REGEX.matches(it) }
             ?.lowercase()
     }
-
-    // applyIncomingDeletion moved to EventIngestCache.kt — see
-    // eventIngestCache.applyIncomingDeletion, called from subscribeToEvents above.
-
 }
 
 /**

@@ -615,13 +615,11 @@ class FeedViewModel @Inject constructor(
                 eventRepository.activateUserSession(_uiState.value.currentUserPubkey, merged, activeFeedAuthors)
                 observeActiveFeedFilterChanges()
 
-                // Subscribe to events (all kinds — ViewModel filters what it stores). .conflate()
-                // is safe here specifically because every event already passed through
-                // EventRepositoryImpl.subscribeToEvents()'s own durable-persistence transform
-                // upstream of this point — this collection only drives a cosmetic "clear the
-                // loading banner" update below, so dropping intermediate values under a burst is
-                // fine; nothing here is the last chance an event gets saved.
-                eventRepository.subscribeToEvents(emptyList())
+                // Ingestion is session-scoped (EventRepository.startIngestion, started with the
+                // Nostr session); every event here is already verified and stored. This only
+                // clears the loading/error banner once the stream is confirmed live, so dropping
+                // values under a burst is fine.
+                eventRepository.ingestedEvents
                     .conflate()
                     .distinctUntilChanged { old, new ->
                         old.id == new.id &&
@@ -630,11 +628,6 @@ class FeedViewModel @Inject constructor(
                             old.createdAt == new.createdAt
                     }
                         .onEach {
-                        // EventRepository already persists everything (profiles included — see
-                        // its subscribeToEvents()) regardless of whether this ViewModel is alive
-                        // to observe it; Room's notesFlow JOIN re-emits automatically. This
-                        // collection only exists to clear the initial loading/error banner once
-                        // the stream is confirmed live.
                         _uiState.update { state ->
                             val clearNetworkBanner = relayIssueBannerCoordinator.shouldClearNetworkBanner(state)
                             if (!clearNetworkBanner && !state.isLoading) return@update state

@@ -222,6 +222,10 @@ class NostrSessionManager @Inject constructor(
         ownProfileBootstrapPubkey = null
 
         torRuntimeManager.start()
+        // Before any relay connects: events arrive on a zero-replay flow, so one delivered before
+        // ingestion runs would never be verified or stored. Session-scoped so it runs whichever
+        // screen is open (a process-death restore or deep link may never show the feed).
+        eventRepository.startIngestion()
         // Session-lifetime, not tied to any particular screen — see its own doc comment for why
         // that matters (search/index relay-list decryption used to silently never run at all
         // unless the user had opened Relay Settings).
@@ -340,6 +344,9 @@ class NostrSessionManager @Inject constructor(
         ownProfileBootstrapPubkey = null
         bootstrapOwnProfileUseCase.stop()
         relayListDecryptionCoordinator.stop()
+        // Ingestion stops before the disconnect: an event still being processed could otherwise
+        // dial a pinned profile author's relays after the session has torn its sockets down.
+        eventRepository.stopIngestion()
         torRuntimeManager.stop()
         eventRepository.disconnectFromAll()
     }
