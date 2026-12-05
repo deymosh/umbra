@@ -49,6 +49,11 @@ internal class FakeEventRepository(
     val clearedBackfillAnchorPubkeys: MutableList<String> = mutableListOf()
     val connectToRelayHintsCalls: MutableList<List<String>> = mutableListOf()
     val publishedAuthEvents: MutableMap<String, Event> = mutableMapOf()
+    val clearedChannels: MutableList<String> = mutableListOf()
+    val searchedProfileQueries: MutableList<String> = mutableListOf()
+    val searchedNoteQueries: MutableList<String> = mutableListOf()
+    /** Backs [searchNotes]' returned flow; tests set it to control note-search results. */
+    var searchNotesResult: Flow<List<Event>> = flowOf(emptyList())
 
     data class LoadOlderCall(
         val channelId: String,
@@ -93,7 +98,9 @@ internal class FakeEventRepository(
     }
 
     override fun setChannelOverlay(channelId: String, overlayFilters: List<EventFilter>) = Unit
-    override fun clearChannel(channelId: String) = Unit
+    override fun clearChannel(channelId: String) {
+        clearedChannels += channelId
+    }
     override fun reapplyChannelsToRelay(relayUrl: String) = Unit
     val refreshedChannels = mutableListOf<String>()
     override suspend fun refreshChannel(channelId: String, timeoutMs: Long) {
@@ -167,5 +174,11 @@ internal class FakeEventRepository(
     ): Flow<FeedNotesResult> = flowOf(FeedNotesResult())
 
     override fun observeProfileNotes(pubkey: String, kind: Int, limit: Int): Flow<FeedNotesResult> = flowOf(FeedNotesResult())
-    override suspend fun searchNotes(query: String): Flow<List<Event>> = flowOf(emptyList())
+    override suspend fun searchNotes(query: String): Flow<List<Event>> {
+        searchedNoteQueries += query
+        return searchNotesResult
+    }
+    override fun searchProfiles(query: String) {
+        searchedProfileQueries += query
+    }
 }

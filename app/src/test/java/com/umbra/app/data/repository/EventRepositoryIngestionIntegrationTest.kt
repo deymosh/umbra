@@ -277,6 +277,7 @@ class EventRepositoryIngestionIntegrationTest {
             pubkeys.mapNotNull { profiles[it.lowercase()] }
         override fun isSignedInUser(pubkey: String): Boolean = false
         override suspend fun searchLocalProfiles(query: String, limit: Int): List<UserProfile> = emptyList()
+        override fun observeProfileSearch(query: String, limit: Int) = throw NotImplementedError()
         override fun saveProfile(profile: UserProfile) {
             putProfile(profile)
         }

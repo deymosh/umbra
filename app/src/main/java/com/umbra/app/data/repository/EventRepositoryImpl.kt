@@ -2481,6 +2481,25 @@ class EventRepositoryImpl @Inject constructor(
             }
     }
 
+    // Same single-channel shape as searchNotes: a new query retargets the open REQ.
+    override fun searchProfiles(query: String) {
+        val normalizedQuery = query.trim()
+        if (normalizedQuery.isBlank()) {
+            clearChannel(NostrChannels.PEOPLE_SEARCH)
+            return
+        }
+        subscribeChannel(
+            channelId = NostrChannels.PEOPLE_SEARCH,
+            filters = listOf(
+                EventFilter(
+                    kinds = setOf(Event.KIND_METADATA),
+                    search = normalizedQuery,
+                    limit = 40
+                )
+            )
+        )
+    }
+
     private fun isCurrentUserPubkey(pubkey: String): Boolean {
         return currentUserArchivePubkey() == pubkey.lowercase()
     }

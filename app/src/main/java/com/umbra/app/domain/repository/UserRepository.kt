@@ -27,6 +27,12 @@ interface UserRepository {
      * stripped of the "@" itself).
      */
     suspend fun searchLocalProfiles(query: String, limit: Int = 8): List<UserProfile>
+
+    /**
+     * Cached profiles whose name, display name or NIP-05 contains [query], newest first. Live:
+     * profiles stored later (e.g. answers to a NIP-50 people search) appear as they land.
+     */
+    fun observeProfileSearch(query: String, limit: Int): Flow<List<UserProfile>>
     fun saveProfile(profile: UserProfile)
     // Room-backed, so it converges on the latest state (including async NIP-05 verification
     // results) regardless of whether a collector was listening at the moment of the write —

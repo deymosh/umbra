@@ -33,15 +33,19 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
 
 ## Phase 2: navigation shell
 
-- **Bottom bar — shipped.** Home, Notifications, Bookmarks (until messages exist) and Profile, each
-  a tab with its own back stack. Re-tapping a tab pops to its root, then scrolls it to the top;
-  Notifications carries an unread dot (a count comes with the Notifications-tab step below).
-  Anonymous sessions only have Home, so they get no bar. Search joins the bar with the search
-  screen.
+- **Bottom bar — shipped.** Home, Search, Notifications, Bookmarks (until messages exist) and
+  Profile, each a tab with its own back stack. Re-tapping a tab pops to its root, then scrolls it
+  to the top; Notifications carries an unread dot (a count comes with the Notifications-tab step
+  below). Anonymous sessions get Home and Search, the tabs that need no signer.
 - **Compose button and shared drawer — shipped.** Compose is a floating button on every tab root.
   People lists, read later, relays, feed filters and settings live in a drawer that opens from any
   tab root (avatar or edge swipe).
-- A search screen (people, notes, hashtags, recent searches) on every main screen's top bar.
+- **Search tab — shipped.** People (cached profiles plus a NIP-50 kind-0 search), Notes (cached
+  notes plus NIP-50 note search) and Hashtags (the query, followed hashtags, tags on matching
+  notes). Pasted npub/nprofile/note/nevent identifiers open directly. Recent searches stay on the
+  device, encrypted, and are wiped on logout. Relay searches run only while the tab is on screen;
+  re-tapping the tab scrolls to the top and focuses the field. The home feed's inline search is
+  gone. Left out: NIP-05 lookup (`name@domain` resolved over Tor) as a direct target.
 
 ## Phase 3: feeds
 

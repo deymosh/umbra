@@ -38,6 +38,9 @@ object NostrChannels {
     // take a very long time to cover more than a handful).
     const val FEED_OUTBOX_SWEEP = "feed-outbox-sweep"
     const val SEARCH = "search"
+    // NIP-50 kind-0 search for the Search tab's People section. Must not start with [SEARCH]:
+    // SubscriptionType classifies that prefix as note search.
+    const val PEOPLE_SEARCH = "people-search"
     // One per open thread screen: replies, NIP-22 comments and engagement on the focal note and
     // its root. Cleared when the screen goes away.
     const val THREAD_PREFIX = "thread"

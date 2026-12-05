@@ -6,10 +6,12 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.umbra.app.R
 import com.umbra.app.ui.Screen
@@ -29,6 +31,8 @@ enum class UmbraTab(
     val needsSigner: Boolean
 ) {
     Home(Screen.HomeTab, Screen.Feed, R.string.tab_home, Icons.Outlined.Home, Icons.Filled.Home, needsSigner = false),
+    // Read-only sessions keep it: searching needs no signer.
+    Search(Screen.SearchTab, Screen.Search, R.string.tab_search, Icons.Outlined.Search, Icons.Filled.Search, needsSigner = false),
     Notifications(
         Screen.NotificationsTab, Screen.Notifications, R.string.notifications_title,
         Icons.Outlined.Notifications, Icons.Filled.Notifications, needsSigner = true
@@ -40,7 +44,7 @@ enum class UmbraTab(
     Profile(Screen.ProfileTab, Screen.OwnProfile, R.string.menu_profile, Icons.Outlined.Person, Icons.Filled.Person, needsSigner = true);
 
     companion object {
-        /** The tabs a session shows: all of them with a signer, Home alone without one. */
+        /** The tabs a session shows: all of them with a signer, Home and Search without one. */
         fun visibleFor(canSign: Boolean): List<UmbraTab> = entries.filter { canSign || !it.needsSigner }
 
         fun forRoute(route: String?): UmbraTab? = entries.firstOrNull { it.graph.route == route || it.root.route == route }

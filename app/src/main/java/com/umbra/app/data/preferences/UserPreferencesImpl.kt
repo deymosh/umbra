@@ -5,6 +5,7 @@ import com.umbra.app.data.security.SecurePreferences
 import com.umbra.app.domain.crypto.normalizePubkey
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.relay.RelayAuthMode
+import com.umbra.app.domain.util.JsonUtils
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -12,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 
 @Singleton
 class UserPreferencesImpl @Inject constructor(
@@ -28,6 +31,11 @@ class UserPreferencesImpl @Inject constructor(
     private val privateMutes = MutableStateFlow(encryptedPreferences.getString(KEY_PRIVATE_MUTES) != "0")
     private val notificationsSeenAt = MutableStateFlow(
         encryptedPreferences.getString(KEY_NOTIFICATIONS_SEEN_AT)?.toLongOrNull() ?: 0L
+    )
+    private val recentSearches = MutableStateFlow(
+        encryptedPreferences.getString(KEY_RECENT_SEARCHES)
+            ?.let { json -> runCatching { JsonUtils.CompactJson.decodeFromString<List<String>>(json) }.getOrNull() }
+            .orEmpty()
     )
 
     override fun savePublicKey(pubkey: String) {
@@ -67,6 +75,7 @@ class UserPreferencesImpl @Inject constructor(
         privateBookmarks.value = true
         privateMutes.value = true
         relayAuthModeFlow.value = RelayAuthMode.THROWAWAY_KEY
+        recentSearches.value = emptyList()
     }
 
     override fun getPublicKeyFlow(): StateFlow<String?> = pubkeyFlow.asStateFlow()
@@ -119,7 +128,19 @@ class UserPreferencesImpl @Inject constructor(
         relayAuthModeFlow.value = mode
     }
 
+    override fun getRecentSearchesFlow(): StateFlow<List<String>> = recentSearches.asStateFlow()
+
+    override fun setRecentSearches(queries: List<String>) {
+        if (queries.isEmpty()) {
+            encryptedPreferences.remove(KEY_RECENT_SEARCHES)
+        } else {
+            encryptedPreferences.putString(KEY_RECENT_SEARCHES, JsonUtils.CompactJson.encodeToString(queries))
+        }
+        recentSearches.value = queries
+    }
+
     private companion object {
+        const val KEY_RECENT_SEARCHES = "recent_searches"
         const val KEY_RELAY_AUTH_MODE = "relay_auth_mode"
         const val KEY_PANIC_WIPE = "panic_wipe_enabled"
         const val KEY_NOTIFICATIONS_SEEN_AT = "notifications_seen_at"

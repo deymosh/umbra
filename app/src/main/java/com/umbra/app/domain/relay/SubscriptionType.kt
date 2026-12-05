@@ -26,14 +26,14 @@ enum class SubscriptionType(val family: SubscriptionFamily) {
     FEED_OUTBOX_SWEEP(SubscriptionFamily.FEED),
 
     /**
-     * NIP-50 note search — one stable channel reused across queries while the search panel stays
-     * open: a new query replaces the previous one's filter on the same REQ rather than opening a
-     * concurrent subscription per query. Closed only when the panel itself closes, not on
-     * EOSE/timeout (see EventRepositoryImpl.searchNotes).
+     * NIP-50 note search — one stable channel reused across queries while the Search tab is on
+     * screen: a new query replaces the previous one's filter on the same REQ rather than opening a
+     * concurrent subscription per query. Closed when the tab leaves the screen or the query is
+     * cleared, not on EOSE/timeout (see EventRepositoryImpl.searchNotes).
      */
     SEARCH_NOTES(SubscriptionFamily.OTHER),
 
-    /** NIP-50 profile search — reserved, no channel emits this yet. */
+    /** NIP-50 kind-0 search for the Search tab's People section; same lifetime as [SEARCH_NOTES]. */
     SEARCH_PROFILES(SubscriptionFamily.OTHER),
 
     /** Pooled: every fetchEventById() lookup shares one channel (see NostrChannels.EVENT_LOOKUP). */
@@ -95,6 +95,7 @@ enum class SubscriptionType(val family: SubscriptionFamily) {
                 channelId == NostrChannels.FEED_OUTBOX_SWEEP -> FEED_OUTBOX_SWEEP
                 channelId == NostrChannels.EVENT_LOOKUP -> EVENT_LOOKUP
                 channelId == NostrChannels.SELF_PROFILE_BOOTSTRAP -> PROFILE_LOOKUP
+                channelId == NostrChannels.PEOPLE_SEARCH -> SEARCH_PROFILES
                 channelId == NostrChannels.DEFAULT_EVENTS -> DEFAULT
                 channelId.startsWith(NostrChannels.NEGENTROPY_SYNC_PREFIX) -> NEGENTROPY_SYNC
                 channelId.startsWith(NostrChannels.NEGENTROPY_FETCH_PREFIX) -> NEGENTROPY_FETCH

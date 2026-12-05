@@ -36,8 +36,11 @@ class NavShellSnapshotTest {
         snapshot("Shell_bottomBar") {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 UmbraBottomBar(UmbraTab.entries, UmbraTab.Home, hasUnreadNotifications = true, onSelect = {})
+                UmbraBottomBar(UmbraTab.entries, UmbraTab.Search, hasUnreadNotifications = true, onSelect = {})
                 UmbraBottomBar(UmbraTab.entries, UmbraTab.Notifications, hasUnreadNotifications = false, onSelect = {})
                 UmbraBottomBar(UmbraTab.entries, UmbraTab.Profile, hasUnreadNotifications = false, onSelect = {})
+                // Read-only session: no signer, so only the tabs that don't need one.
+                UmbraBottomBar(UmbraTab.visibleFor(canSign = false), UmbraTab.Search, hasUnreadNotifications = false, onSelect = {})
             }
         }
     }

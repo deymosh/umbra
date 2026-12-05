@@ -62,6 +62,8 @@ class UserRepositorySaveRaceTest {
         override suspend fun isFresh(pubkey: String, freshThreshold: Long): Int = 0
         override suspend fun searchProfilesByName(query: String, limit: Int): List<UserProfileEntity> =
             emptyList()
+        override fun observeProfilesMatching(query: String, limit: Int): Flow<List<UserProfileEntity>> =
+            flowOf(emptyList())
     }
 
     private class ThrowingRelayRepository : RelayRepository {

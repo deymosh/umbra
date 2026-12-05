@@ -470,6 +470,17 @@ interface EventRepository {
         limit: Int = 100
     ): Flow<FeedNotesResult>
 
+    /**
+     * Opens (or retargets) the NIP-50 note search REQ on [NostrChannels.SEARCH] and returns the
+     * cached kind-1 notes containing [query], local and relay results together.
+     */
     suspend fun searchNotes(query: String): Flow<List<Event>>
+
+    /**
+     * Opens (or retargets) the NIP-50 kind-0 search REQ on [NostrChannels.PEOPLE_SEARCH]. Matching
+     * profiles are stored by ingestion like any other kind 0; read them back through
+     * [UserRepository.observeProfileSearch].
+     */
+    fun searchProfiles(query: String)
 }
 

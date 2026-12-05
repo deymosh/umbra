@@ -28,6 +28,8 @@ internal class FakeUserRepository(
     private val cachedServerList: UserServerList? = null
 ) : UserRepository {
     var clearAllCalls: Int = 0
+    /** Backs [observeProfileSearch]; tests set it to control people-search results. */
+    var profileSearchResult: Flow<List<UserProfile>> = flowOf(emptyList())
     private val profileMutableFlow = MutableSharedFlow<UserProfile>(replay = 0)
 
     override suspend fun getProfile(pubkey: String): UserProfile? = cachedProfile
@@ -35,6 +37,7 @@ internal class FakeUserRepository(
     override fun isSignedInUser(pubkey: String): Boolean =
         signedInPubkey != null && signedInPubkey.equals(pubkey, ignoreCase = true)
     override suspend fun searchLocalProfiles(query: String, limit: Int): List<UserProfile> = emptyList()
+    override fun observeProfileSearch(query: String, limit: Int): Flow<List<UserProfile>> = profileSearchResult
     override fun saveProfile(profile: UserProfile) = Unit
     override fun observeProfile(pubkey: String): Flow<UserProfile?> = flowOf(cachedProfile)
     override fun getRelayList(pubkey: String): RelayListMetadata? = cachedRelayList

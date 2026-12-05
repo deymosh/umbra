@@ -83,4 +83,9 @@ interface UserPreferences {
     fun getPrivateMutesFlow(): StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(true)
 
     fun setPrivateMutes(private: Boolean) {}
+
+    /** The Search tab's recent queries, newest first. Encrypted at rest, wiped by [clearAll]. */
+    fun getRecentSearchesFlow(): StateFlow<List<String>> = kotlinx.coroutines.flow.MutableStateFlow(emptyList())
+
+    fun setRecentSearches(queries: List<String>) {}
 }

@@ -31,7 +31,7 @@ Separately, `shouldStoreInMemoryCache(eventPubkey, currentUserPubkey)` decides `
 
 ## Session / login state
 
-`UserPreferences` (`domain/preferences/UserPreferences.kt`, backed by encrypted `SecurePreferences`) is the actual session store: `savePublicKey`, `getPublicKey(): String?`, `isLoggedIn()`, `isAnonymousSession()`, `canSignWithAmber()`, `logout()`, `clearAll()`, `getPublicKeyFlow(): StateFlow<String?>`.
+`UserPreferences` (`domain/preferences/UserPreferences.kt`, backed by encrypted `SecurePreferences`) is the actual session store: `savePublicKey`, `getPublicKey(): String?`, `isLoggedIn()`, `isAnonymousSession()`, `canSignWithAmber()`, `logout()`, `clearAll()`, `getPublicKeyFlow(): StateFlow<String?>`. It also holds small per-user settings and on-device-only state (notifications watermark, private-list defaults, relay AUTH mode, the Search tab's recent queries); anything added there must be reset in `clearAll()`, which logout and panic wipe call.
 
 **Don't confuse this with `NostrSessionManager`** (`data/nostr/NostrSessionManager.kt`) — that's a different class, the app-level relay-connect/backfill orchestrator (owns its own `CoroutineScope`, reconciles the enabled relay set on a debounce — see [`umbra-relay-client`](../umbra-relay-client/SKILL.md) and [`umbra-coroutines`](../umbra-coroutines/SKILL.md)). `UserPreferences` is "who is logged in," `NostrSessionManager` is "what is the app doing about it."
 

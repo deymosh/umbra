@@ -27,6 +27,7 @@ class SubscriptionTypeTest {
         // SEARCH is a single stable channel id reused across queries (see EventRepositoryImpl.searchNotes) —
         // not a per-query dynamic id, so it resolves by exact match same as the others above.
         assertEquals(SubscriptionType.SEARCH_NOTES, SubscriptionType.fromChannelId(NostrChannels.SEARCH))
+        assertEquals(SubscriptionType.SEARCH_PROFILES, SubscriptionType.fromChannelId(NostrChannels.PEOPLE_SEARCH))
     }
 
     @Test

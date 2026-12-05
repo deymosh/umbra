@@ -36,13 +36,11 @@ class FeedChromeSnapshotTest {
                     FeedTopBar(
                         currentProfile = SnapshotFixtures.bob,
                         currentPubkey = SnapshotFixtures.BOB,
-                        searchVisible = false,
                         relayCount = 0,
                         isConnected = false,
                         isTorConnected = false,
                         isTorStarting = true,
-                        onAvatarClick = {},
-                        onToggleSearch = {}
+                        onAvatarClick = {}
                     )
                     com.umbra.app.ui.components.EmptyState(
                         title = androidx.compose.ui.res.stringResource(com.umbra.app.R.string.no_events_yet),
@@ -63,13 +61,11 @@ class FeedChromeSnapshotTest {
                         FeedTopBar(
                             currentProfile = SnapshotFixtures.bob,
                             currentPubkey = SnapshotFixtures.BOB,
-                            searchVisible = false,
                             relayCount = 14,
                             isConnected = true,
                             isTorConnected = true,
                             isTorStarting = false,
-                            onAvatarClick = {},
-                            onToggleSearch = {}
+                            onAvatarClick = {}
                         )
                         ErrorBanner(message = "relay.damus.io stopped responding. Tap for details.", onDismiss = {}, onClick = {})
                         SnapshotFixtures.feed.forEach { (event, profile) ->
@@ -99,10 +95,9 @@ class FeedChromeSnapshotTest {
         snapshot("FeedChrome_topBarStates") {
             SnapshotHost {
                 Column(Modifier.fillMaxWidth()) {
-                    FeedTopBar(SnapshotFixtures.bob, SnapshotFixtures.BOB, false, 14, true, true, false, {}, {})
-                    FeedTopBar(SnapshotFixtures.bob, SnapshotFixtures.BOB, false, 14, false, false, true, {}, {})
-                    FeedTopBar(null, null, true, 0, false, false, false, {}, {})
-                    FeedSearchBar(query = "", onQueryChange = {}, onClear = {}, autoFocus = false)
+                    FeedTopBar(SnapshotFixtures.bob, SnapshotFixtures.BOB, 14, true, true, false, {})
+                    FeedTopBar(SnapshotFixtures.bob, SnapshotFixtures.BOB, 14, false, false, true, {})
+                    FeedTopBar(null, null, 0, false, false, false, {})
                 }
             }
         }
