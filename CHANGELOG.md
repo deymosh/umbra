@@ -18,12 +18,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Per-relay network usage screen, and per-relay "stored for you" counts (NIP-45) on Relay details
 - Tracking parameters stripped from opened links; optional panic wipe
 - NIP-30 custom emoji in the composer: your kind-10030 list and referenced 30030 sets are suggested while typing `:`, and used emoji are tagged on publish
+- Pull to refresh on the home feed, notifications and threads: each connected relay is asked again only for what it hasn't sent yet
 
 ### Changed
 
 - NIP-45 COUNT is only asked of relays that advertise it, and multi-relay answers are merged by maximum, never summed
 - Threads subscribe to their own replies, comments, reactions, reposts and zaps, and count from those events rather than relay COUNT
 - NIP-92 `imeta` now also detects extensionless image/video URLs
+- Threads open scrolled to the note you tapped, and tapping another note in a thread opens it focused
+- New notes slide in when you're resting at the top of the feed instead of waiting behind a "new notes" pill
+- Long notes preview at about one tweet (five lines, ~280 characters) before "Show more", and stay expanded while you scroll
+- Note action buttons are 40dp tall, meeting the design system's touch-target size
 
 ### Fixed
 

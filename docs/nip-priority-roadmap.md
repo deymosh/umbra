@@ -48,7 +48,8 @@ here just because it once appeared — check coverage status first.
 
 ## Platform and distribution roadmap
 
-Non-NIP product/platform items, tracked separately from protocol-sequencing priorities above:
+Non-NIP product/platform items, tracked separately from protocol-sequencing priorities above
+(UI/UX work towards a Twitter-style client is sequenced in [ux-roadmap.md](ux-roadmap.md)):
 
 - Push notifications (via relay subscription hints)
 - F-Droid packaging and distribution
