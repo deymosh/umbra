@@ -27,8 +27,9 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
   whole Nostr session, started and stopped with it, so the feed can leave the screen (a tab, a
   process-death restore, a deep link) without events being lost. The feed only watches the stream
   to clear its loading banner.
-- **Navigation through callbacks.** Screens receive a `NavController` today; they should take
-  callbacks (or a small navigator) so the tab shell is confined to the navigation layer.
+- **Navigation by intent — shipped.** Screens navigate through an `AppNavigator` ("open this
+  thread", "open settings") instead of holding the navigation controller, so the tab shell only
+  changes the navigation layer.
 
 ## Phase 2: navigation shell
 
