@@ -20,8 +20,9 @@ enum class SettingsPage {
 
 /**
  * Screen-level navigation by intent. Screens call these instead of holding a `NavController`
- * and building routes, so how destinations are arranged (one stack today, per-tab stacks in a
- * bottom-bar shell) is decided in one place and screens don't change with it.
+ * and building routes, so how destinations are arranged (per-tab stacks under the bottom bar,
+ * see [TabShellState]) is decided in one place and screens don't change with it. Detail screens
+ * are pushed onto the selected tab's stack; tab destinations switch tabs instead of pushing.
  */
 @Stable
 interface AppNavigator {
@@ -31,13 +32,22 @@ interface AppNavigator {
     /** Pops the current screen, or goes to the home feed when it was the last one. */
     fun backOrHome()
 
+    /** Switches to [tab] with the stack it had; on the selected tab, back to its root. */
+    fun openTab(tab: UmbraTab)
+
+    /** Opens the shared navigation drawer. */
+    fun openDrawer()
+
     fun openThread(eventId: String)
     fun openProfile(pubkey: String)
     fun openHashtag(tag: String)
     fun compose()
     fun reply(eventId: String)
     fun quote(eventId: String)
+    /** Switches to the Notifications tab. */
     fun openNotifications()
+
+    /** Switches to the Bookmarks tab. */
     fun openBookmarks()
     fun openFollowSets()
     fun openReadLater()
@@ -61,15 +71,21 @@ interface AppNavigator {
 }
 
 @Composable
-fun rememberAppNavigator(navController: NavController): AppNavigator =
-    remember(navController) { NavControllerAppNavigator(navController) }
+fun rememberAppNavigator(navController: NavController, shell: TabShellState): AppNavigator =
+    remember(navController, shell) { NavControllerAppNavigator(navController, shell) }
 
-private class NavControllerAppNavigator(private val nav: NavController) : AppNavigator {
+private class NavControllerAppNavigator(
+    private val nav: NavController,
+    private val shell: TabShellState
+) : AppNavigator {
     override fun back(): Boolean = nav.popBackStack()
 
     override fun backOrHome() {
-        if (!nav.popBackStack()) nav.navigate(Screen.Feed.route) { launchSingleTop = true }
+        if (!nav.popBackStack()) nav.navigate(Screen.Main.route) { launchSingleTop = true }
     }
+
+    override fun openTab(tab: UmbraTab) = shell.selectTab(tab)
+    override fun openDrawer() = shell.openDrawer()
 
     override fun openThread(eventId: String) = nav.navigate(Screen.Thread.forEvent(eventId))
     override fun openProfile(pubkey: String) = nav.navigate(Screen.Profile.forPubkey(pubkey))
@@ -77,8 +93,8 @@ private class NavControllerAppNavigator(private val nav: NavController) : AppNav
     override fun compose() = nav.navigate(Screen.Composer.new())
     override fun reply(eventId: String) = nav.navigate(Screen.Composer.reply(eventId))
     override fun quote(eventId: String) = nav.navigate(Screen.Composer.quote(eventId))
-    override fun openNotifications() = nav.navigate(Screen.Notifications.route)
-    override fun openBookmarks() = nav.navigate(Screen.Bookmarks.route)
+    override fun openNotifications() = shell.selectTab(UmbraTab.Notifications)
+    override fun openBookmarks() = shell.selectTab(UmbraTab.Bookmarks)
     override fun openFollowSets() = nav.navigate(Screen.FollowSets.route)
     override fun openReadLater() = nav.navigate(Screen.ReadLater.route)
     override fun openEditProfile() = nav.navigate(Screen.EditProfile.route)
@@ -109,8 +125,11 @@ private class NavControllerAppNavigator(private val nav: NavController) : AppNav
         popUpTo(Screen.Login.route) { inclusive = true }
     }
 
-    override fun onSignedOut() = nav.navigate(Screen.Login.route) {
-        popUpTo(0) { inclusive = true }
-        launchSingleTop = true
+    override fun onSignedOut() {
+        shell.clearSavedTabs()
+        nav.navigate(Screen.Login.route) {
+            popUpTo(0) { inclusive = true }
+            launchSingleTop = true
+        }
     }
 }

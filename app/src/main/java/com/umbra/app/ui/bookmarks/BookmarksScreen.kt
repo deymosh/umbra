@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.umbra.app.ui.nav.OnTabReselect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,7 +58,7 @@ val LocalBookmarks = staticCompositionLocalOf<BookmarkActions?> { null }
 @Composable
 fun BookmarksScreen(
     viewModel: BookmarksViewModel,
-    onNavigateBack: () -> Unit,
+    onNavigateBack: (() -> Unit)?,
     onOpenThread: (String) -> Unit,
     onOpenProfile: (String) -> Unit
 ) {
@@ -87,7 +89,8 @@ internal fun BookmarksContent(
     state: BookmarksState,
     userRepository: UserRepository,
     dataSourceFactory: DataSource.Factory,
-    onNavigateBack: () -> Unit,
+    // Null hides the back button (the Bookmarks tab's root).
+    onNavigateBack: (() -> Unit)?,
     onOpenThread: (String) -> Unit,
     onOpenProfile: (String) -> Unit,
     onNewBookmarksPrivateChange: (Boolean) -> Unit,
@@ -99,6 +102,8 @@ internal fun BookmarksContent(
     animateAvatars: Boolean = true
 ) {
     var dialog by remember { mutableStateOf<SetDialog?>(null) }
+    val listState = rememberLazyListState()
+    OnTabReselect { listState.animateScrollToItem(0) }
     val selected = state.selectedSet
     when (val shown = dialog) {
         SetDialog.Create -> ListNameDialog(
@@ -129,7 +134,7 @@ internal fun BookmarksContent(
         topBar = {
             UmbraTopAppBar(
                 title = { Text(stringResource(R.string.bookmarks_title)) },
-                navigationIcon = { UmbraTopAppBarDefaults.BackNavigationIcon(onClick = onNavigateBack) },
+                navigationIcon = { onNavigateBack?.let { UmbraTopAppBarDefaults.BackNavigationIcon(onClick = it) } },
                 actions = {
                     val title = state.selectedSetTitle
                     if (selected != null && title != null) {
@@ -143,8 +148,10 @@ internal fun BookmarksContent(
         }
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 24.dp)
+            // Clears the compose button floating over the tab root.
+            contentPadding = PaddingValues(bottom = 88.dp)
         ) {
             item(key = "sets", contentType = "header") {
                 ListSetChips(

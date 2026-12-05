@@ -71,7 +71,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.umbra.app.ui.hashtag.HashtagScreen
 import com.umbra.app.ui.hashtag.HashtagViewModel
 import com.umbra.app.ui.hashtag.LocalHashtagNavigator
+import com.umbra.app.ui.nav.LocalTabReselections
+import com.umbra.app.ui.nav.ShellViewModel
+import com.umbra.app.ui.nav.UmbraShell
+import com.umbra.app.ui.nav.UmbraTab
 import com.umbra.app.ui.nav.rememberAppNavigator
+import com.umbra.app.ui.nav.rememberTabShellState
+import com.umbra.app.ui.auth.rememberPrivacyLogout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import com.umbra.app.ui.nav.TabShellState
 import com.umbra.app.ui.networkusage.NetworkUsageScreen
 import com.umbra.app.ui.networkusage.NetworkUsageViewModel
 import com.umbra.app.ui.notifications.NotificationsScreen
@@ -114,7 +123,16 @@ import kotlinx.coroutines.launch
 sealed class Screen(val route: String) {
     object Login         : Screen("login")
     object TorGate       : Screen("tor_gate")
+    // The signed-in shell under the bottom bar: one nested graph per tab (UmbraTab) plus every
+    // detail screen, declared once and pushed onto whichever tab is selected. Signing out pops it.
+    object Main          : Screen("main")
+    object HomeTab       : Screen("tab_home")
+    object NotificationsTab : Screen("tab_notifications")
+    object BookmarksTab  : Screen("tab_bookmarks")
+    object ProfileTab    : Screen("tab_profile")
     object Feed          : Screen("feed")
+    /** The Profile tab's root: the signed-in user's own profile (no pubkey argument). */
+    object OwnProfile    : Screen("me")
     object Thread        : Screen("thread/{eventId}") {
         fun forEvent(eventId: String) = "thread/${Uri.encode(eventId)}"
     }
@@ -170,6 +188,12 @@ sealed class Screen(val route: String) {
 private const val FORWARD_NAV_TRANSITION_DURATION_MS = 300
 private const val BACK_NAV_TRANSITION_DURATION_MS = 300
 
+private const val TAB_SWITCH_FADE_MS = 150
+
+/** True when the screen coming in is where a tab switch landed (see TabShellState.tabSwitchEntryId). */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(shell: TabShellState): Boolean =
+    targetState.id == shell.tabSwitchEntryId
+
 private fun shouldSkipNavAnimation(fromRoute: String?, toRoute: String?): Boolean {
     if (fromRoute == null || toRoute == null) return false
 
@@ -184,10 +208,11 @@ private fun shouldSkipNavAnimation(fromRoute: String?, toRoute: String?): Boolea
     return enteringFeedFromBootstrap || leavingFeedToBootstrap
 }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.forwardEnterTransition(): EnterTransition {
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.forwardEnterTransition(shell: TabShellState): EnterTransition {
     if (shouldSkipNavAnimation(initialState.destination.route, targetState.destination.route)) {
         return EnterTransition.None
     }
+    if (isTabSwitch(shell)) return fadeIn(tween(TAB_SWITCH_FADE_MS))
 
     return slideInHorizontally(
         initialOffsetX = { fullWidth -> fullWidth },
@@ -195,10 +220,11 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.forwardEnterTransi
     )
 }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.forwardExitTransition(): ExitTransition {
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.forwardExitTransition(shell: TabShellState): ExitTransition {
     if (shouldSkipNavAnimation(initialState.destination.route, targetState.destination.route)) {
         return ExitTransition.None
     }
+    if (isTabSwitch(shell)) return fadeOut(tween(TAB_SWITCH_FADE_MS))
 
     return slideOutHorizontally(
         targetOffsetX = { fullWidth -> -fullWidth / 4 },
@@ -245,14 +271,23 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
     // happens to be open. See AppSessionEffects' own doc comment.
     AppSessionEffects()
     val navController = rememberNavController()
-    val navigator = rememberAppNavigator(navController)
+    val shell = rememberTabShellState(navController)
+    val navigator = rememberAppNavigator(navController, shell)
+    val shellViewModel: ShellViewModel = hiltViewModel()
+    val shellState by shellViewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val backStackEntry by navController.currentBackStackEntryAsState()
     var backPressedOnce by remember { mutableStateOf(false) }
     var appInForeground by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val currentRoute = backStackEntry?.destination?.route
+    val currentDestination = backStackEntry?.destination
+    val currentRoute = currentDestination?.route
+    val inShell = currentDestination?.hierarchy?.any { it.route == Screen.Main.route } == true
+    val atTabRoot = inShell && UmbraTab.entries.any { it.root.route == currentRoute }
+    LaunchedEffect(currentDestination) {
+        currentDestination?.let(shell::onDestinationChanged)
+    }
 
     val atRoot = backStackEntry?.destination
         ?.hierarchy
@@ -292,8 +327,8 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
     // returning must not forget we reached the feed — a plain remember would bounce the user
     // through TorGate, which pops the whole back stack and recreates the feed.
     var hasReachedFeedOnce by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(currentRoute) {
-        if (currentRoute == Screen.Feed.route) hasReachedFeedOnce = true
+    LaunchedEffect(inShell) {
+        if (inShell) hasReachedFeedOnce = true
     }
 
     LaunchedEffect(appInForeground, torState, currentRoute, startDestination, hasReachedFeedOnce) {
@@ -349,9 +384,8 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
 
             val fallbackRoute = when (startDestination) {
                 Screen.Login.route,
-                Screen.TorGate.route,
-                Screen.Feed.route -> startDestination
-                else -> Screen.Feed.route
+                Screen.TorGate.route -> startDestination
+                else -> Screen.Main.route
             }
 
             navController.navigate(fallbackRoute) {
@@ -372,6 +406,10 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
             }
         }
     }
+    // Declared after the handler above so it wins while the drawer is open.
+    BackHandler(enabled = shell.drawerState.isOpen) { shell.closeDrawer() }
+    val shellLoginViewModel: LoginViewModel = hiltViewModel()
+    val drawerLogout = rememberPrivacyLogout(navigator, shellLoginViewModel, onFinished = shell::closeDrawer)
 
     // One app-wide instance: the note menu's "Read later" state and the Read later screen share it.
     val readLaterViewModel: ReadLaterViewModel = hiltViewModel()
@@ -426,14 +464,31 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
         LocalBookmarks provides bookmarkActions,
         LocalPeopleLists provides if (followSetsViewModel.canEdit) followSetsViewModel::openPicker else null,
         LocalHashtagNavigator provides navigator::openHashtag,
-        LocalReadLater provides readLaterActions
+        LocalReadLater provides readLaterActions,
+        LocalTabReselections provides shell.reselections
+    ) {
+    UmbraShell(
+        shell = shell,
+        shellState = shellState,
+        userRepository = shellViewModel.userRepository,
+        showBottomBar = inShell && currentRoute != Screen.Composer.route && currentRoute != Screen.EditProfile.route,
+        showComposeFab = atTabRoot,
+        drawerEnabled = atTabRoot,
+        onCompose = navigator::compose,
+        onDrawerProfile = { navigator.openTab(UmbraTab.Profile); shell.closeDrawer() },
+        onDrawerPeopleLists = { navigator.openFollowSets(); shell.closeDrawer() },
+        onDrawerReadLater = { navigator.openReadLater(); shell.closeDrawer() },
+        onDrawerRelays = { navigator.openRelays(); shell.closeDrawer() },
+        onDrawerFilters = { navigator.openFeedFilters(); shell.closeDrawer() },
+        onDrawerSettings = { navigator.openSettings(); shell.closeDrawer() },
+        onDrawerLogout = drawerLogout
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
         navController = navController,
         startDestination = startDestination,
-        enterTransition = { forwardEnterTransition() },
-        exitTransition = { forwardExitTransition() },
+        enterTransition = { forwardEnterTransition(shell) },
+        exitTransition = { forwardExitTransition(shell) },
         popEnterTransition = { backEnterTransition() },
         popExitTransition = { backExitTransition() }
     ) {
@@ -445,7 +500,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
             val torGateViewModel: TorGateViewModel = hiltViewModel()
             TorGateScreen(
                 onTorReady = {
-                    navController.navigate(Screen.Feed.route) {
+                    navController.navigate(Screen.Main.route) {
                         popUpTo(0) { inclusive = true }
                         launchSingleTop = true
                     }
@@ -453,23 +508,44 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                 viewModel = torGateViewModel
             )
         }
-        composable(Screen.Feed.route) {
-            val feedViewModel: FeedViewModel = hiltViewModel()
-            val loginViewModel: LoginViewModel = hiltViewModel()
-            FeedScreen(navigator = navigator, viewModel = feedViewModel, loginViewModel = loginViewModel)
+        navigation(startDestination = Screen.HomeTab.route, route = Screen.Main.route) {
+        navigation(startDestination = Screen.Feed.route, route = Screen.HomeTab.route) {
+            composable(Screen.Feed.route) {
+                val feedViewModel: FeedViewModel = hiltViewModel()
+                val loginViewModel: LoginViewModel = hiltViewModel()
+                FeedScreen(navigator = navigator, viewModel = feedViewModel, loginViewModel = loginViewModel)
+            }
+        }
+        navigation(startDestination = Screen.Notifications.route, route = Screen.NotificationsTab.route) {
+            composable(Screen.Notifications.route) {
+                val notificationsViewModel: NotificationsViewModel = hiltViewModel()
+                NotificationsScreen(
+                    viewModel = notificationsViewModel,
+                    onNavigateBack = null,
+                    onOpenThread = { navigator.openThread(it) },
+                    onOpenProfile = { navigator.openProfile(it) }
+                )
+            }
+        }
+        navigation(startDestination = Screen.Bookmarks.route, route = Screen.BookmarksTab.route) {
+            composable(Screen.Bookmarks.route) {
+                BookmarksScreen(
+                    viewModel = bookmarksViewModel,
+                    onNavigateBack = null,
+                    onOpenThread = { navigator.openThread(it) },
+                    onOpenProfile = { navigator.openProfile(it) }
+                )
+            }
+        }
+        navigation(startDestination = Screen.OwnProfile.route, route = Screen.ProfileTab.route) {
+            composable(Screen.OwnProfile.route) {
+                val profileViewModel: ProfileViewModel = hiltViewModel()
+                ProfileScreen(navigator = navigator, viewModel = profileViewModel, onBack = null)
+            }
         }
         composable(Screen.Thread.route) {
             val threadViewModel: ThreadViewModel = hiltViewModel()
             ThreadScreen(onBack = { navigator.back() }, navigator = navigator, viewModel = threadViewModel)
-        }
-        composable(Screen.Notifications.route) {
-            val notificationsViewModel: NotificationsViewModel = hiltViewModel()
-            NotificationsScreen(
-                viewModel = notificationsViewModel,
-                onNavigateBack = { navigator.back() },
-                onOpenThread = { navigator.openThread(it) },
-                onOpenProfile = { navigator.openProfile(it) }
-            )
         }
         composable(Screen.Hashtag.route) {
             val hashtagViewModel: HashtagViewModel = hiltViewModel()
@@ -480,14 +556,6 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                 onOpenProfile = { navigator.openProfile(it) },
                 onReply = { navigator.reply(it.id) },
                 onQuote = { navigator.quote(it.id) }
-            )
-        }
-        composable(Screen.Bookmarks.route) {
-            BookmarksScreen(
-                viewModel = bookmarksViewModel,
-                onNavigateBack = { navigator.back() },
-                onOpenThread = { navigator.openThread(it) },
-                onOpenProfile = { navigator.openProfile(it) }
             )
         }
         composable(Screen.FollowSets.route) {
@@ -656,6 +724,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                 viewModel = composerViewModel
             )
         }
+        }
     }
     BroadcastBanner(
         broadcasts = activeBroadcasts,
@@ -666,6 +735,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
             .navigationBarsPadding()
             .padding(bottom = 16.dp)
     )
+    }
     }
     }
     }

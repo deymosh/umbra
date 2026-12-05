@@ -61,12 +61,29 @@ class NotificationsViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(
         NotificationsState(
-            // Captured once: rows unseen at open stay highlighted for this visit.
+            // Captured per visit (see onVisibilityChanged): rows unseen at open stay highlighted.
             seenAt = userPreferences.getNotificationsSeenAtFlow().value,
             isAnonymous = !userPreferences.canSignWithAmber()
         )
     )
     val state: StateFlow<NotificationsState> = _state.asStateFlow()
+
+    // The Notifications tab keeps this ViewModel (and its collection) alive while another tab is
+    // showing, so arrivals are only marked seen while the screen is actually on screen.
+    private var screenVisible = false
+
+    /** The screen came on or went off screen; each new visit re-captures what was unseen. */
+    fun onVisibilityChanged(visible: Boolean) {
+        if (visible && !screenVisible) {
+            _state.update { it.copy(seenAt = userPreferences.getNotificationsSeenAtFlow().value) }
+        }
+        screenVisible = visible
+        if (visible) markNewestSeen()
+    }
+
+    private fun markNewestSeen() {
+        _state.value.groups.firstOrNull()?.let { userPreferences.markNotificationsSeen(it.latestAt) }
+    }
 
     init {
         viewModelScope.launch {
@@ -82,7 +99,7 @@ class NotificationsViewModel @Inject constructor(
                         .take(MAX_TARGET_LOOKUPS)
                         .mapNotNull { id -> eventRepository.getEventById(id)?.let { id to it } }
                     _state.update { it.copy(groups = groups, profiles = profiles, targets = targets, isLoading = false) }
-                    groups.firstOrNull()?.let { userPreferences.markNotificationsSeen(it.latestAt) }
+                    if (screenVisible) markNewestSeen()
                     finishOlderPageIfArrived()
                 }
         }

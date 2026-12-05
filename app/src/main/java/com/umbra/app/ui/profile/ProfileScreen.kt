@@ -76,9 +76,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.umbra.app.ui.nav.AppNavigator
+import com.umbra.app.ui.nav.OnTabReselect
 import com.umbra.app.R
 import com.umbra.app.ui.zap.LocalZapLauncher
 import com.umbra.app.ui.zap.ZapTarget
@@ -105,7 +105,6 @@ import com.umbra.app.ui.components.customEmojiInlineContentId
 import com.umbra.app.ui.components.rememberCustomEmojiInlineContent
 import com.umbra.app.ui.components.notesFeedSection
 import com.umbra.app.ui.components.normalizeExternalUrl
-import com.umbra.app.ui.components.QuickActionBottomBar
 import com.umbra.app.ui.components.launchExternalUrl
 import com.umbra.app.ui.components.shareEventUrl
 import com.umbra.app.ui.components.media.UserAvatar
@@ -130,13 +129,15 @@ internal enum class ProfileTab {
 
 /**
  * Profile screen - shows a Nostr user's avatar, bio and recent notes.
- * Accessible by tapping any author name/avatar in the feed.
+ * Accessible by tapping any author name/avatar in the feed, and as the Profile tab's root.
+ * [onBack] null hides the back button (a tab root has nowhere to go back to).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ProfileScreen(
     navigator: AppNavigator,
-    viewModel: ProfileViewModel
+    viewModel: ProfileViewModel,
+    onBack: (() -> Unit)? = navigator::back
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val reactionEmojis by viewModel.reactionEmojis.collectAsStateWithLifecycle()
@@ -326,6 +327,11 @@ fun ProfileScreen(
     var heroHeightPx by remember { mutableIntStateOf(0) }
     var tabBarHeightPx by remember { mutableIntStateOf(0) }
     var headerOffsetPx by remember { mutableFloatStateOf(0f) }
+    // Profile tab re-tapped while this profile is its root.
+    OnTabReselect {
+        listState.scrollToItem(0)
+        headerOffsetPx = 0f
+    }
     val headerConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -702,24 +708,7 @@ fun ProfileScreen(
         ProfileTopOverlay(
             title = profile?.getUserDisplayName() ?: viewModel.pubkey.truncatePublicKey(),
             collapseFraction = collapseFraction,
-            onBack = { navigator.back() }
-        )
-
-        QuickActionBottomBar(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .zIndex(2f),
-            onGoTop = {
-                scope.launch {
-                    listState.scrollToItem(0)
-                    headerOffsetPx = 0f
-                }
-            },
-            onCompose = { navigator.compose() },
-            onRelays = { navigator.openRelays() },
-            onSettings = {
-                navigator.openSettings()
-            }
+            onBack = onBack
         )
     }
 }
@@ -1164,7 +1153,7 @@ private val PAGED_TABS = setOf(ProfileTab.NOTES, ProfileTab.REPLIES)
 internal fun ProfileTopOverlay(
     title: String,
     collapseFraction: Float,
-    onBack: () -> Unit
+    onBack: (() -> Unit)?
 ) {
     val barAlpha = ((collapseFraction - 0.75f) / 0.25f).coerceIn(0f, 1f)
     Row(
@@ -1177,17 +1166,22 @@ internal fun ProfileTopOverlay(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .size(40.dp)
-                .background(Color.Black.copy(alpha = 0.45f * (1f - barAlpha)), CircleShape)
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.back),
-                tint = Color.White.copy(alpha = 1f - barAlpha).compositeOver(MaterialTheme.colorScheme.onSurface.copy(alpha = barAlpha))
-            )
+        if (onBack != null) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(Color.Black.copy(alpha = 0.45f * (1f - barAlpha)), CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.back),
+                    tint = Color.White.copy(alpha = 1f - barAlpha).compositeOver(MaterialTheme.colorScheme.onSurface.copy(alpha = barAlpha))
+                )
+            }
+        } else {
+            // Keeps the title on the same inset it has beside a back button.
+            Spacer(Modifier.size(width = 8.dp, height = 40.dp))
         }
         Text(
             text = title,
