@@ -11,7 +11,7 @@ Don't start from generic "Compose performance tips." Umbra has already had a tho
 
 | Technique | Where | Notes |
 |---|---|---|
-| Burst coalescing for relay event bursts | `EventRepositoryImpl.scheduleCachedEventsSnapshotEmit()` | 250ms batch window (`SNAPSHOT_BATCH_MS`) + `.conflate()` on the raw websocket flow — a common "frame-debounced UI updates" technique among Nostr clients. Don't add a second debounce layer on top. |
+| Burst coalescing for relay event bursts | `EventRepositoryImpl.scheduleCachedEventsSnapshotEmit()` | 250ms batch window (`SNAPSHOT_BATCH_MS`). The raw relay flow is buffered, never conflated (`EventIngestionService`: a dropped event is lost until a relay redelivers it) — a common "frame-debounced UI updates" technique among Nostr clients. Don't add a second debounce layer on top. |
 | Per-relay cooldown after failures | `UmbraNostrClient.relayCooldownUntil` | Prevents reconnect storms, a common relay-cooldown idea, simpler here (no scoring). |
 | Batched profile fetch (no N+1) | `UserRepository.getProfiles(pubkeys)`, used in feed hydration, `ThreadViewModel`, `NostrTextRenderer` mention resolution | Confirmed via grep audit — every call site batches, none loop `getProfile()`. |
 | Stable `LazyColumn` keys/contentType | `NotesFeedSection.kt` (`items(notes, key = { it.id }, contentType = { it.kind })`) | Matches the "stable item identity" half of a common Note-singleton trick used elsewhere, achieved via immutable data + explicit keys instead of a mutable object graph. |

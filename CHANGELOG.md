@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Incoming events are verified and stored for the whole session, whichever screen is open: after a process-death restore or a deep link that never showed the home feed, they were dropped
 - Editing a follow, mute, pin or bookmark list no longer drops other clients' entries (private mutes, word/hashtag mutes, petnames)
 - Kotlin compiler warnings are now errors, and the existing warnings were fixed
 

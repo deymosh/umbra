@@ -87,11 +87,22 @@ interface EventRepository {
     fun setSubscriptionNamespace(namespace: String)
 
     /**
-     * Subscribe to events from enabled relays
-     * @param filters Event filters to apply
-     * @return Flow of events matching the filters
+     * Starts verifying and storing every event relays deliver (signature check, NIP-09
+     * deletions, relay/server/profile lists, cache, the signed-in user's archive). Session
+     * lifetime: the session controller starts it with the session, so it runs whichever screen is
+     * open. Idempotent.
      */
-    fun subscribeToEvents(filters: List<EventFilter>): Flow<Event>
+    fun startIngestion()
+
+    /** Stops ingestion; events relays deliver afterwards are not processed. Idempotent. */
+    fun stopIngestion()
+
+    /**
+     * Each event newly ingested while ingestion runs. Hot, no replay, and lossy under a burst:
+     * only for cosmetic signals such as "the stream is live". Collecting it is never needed for
+     * an event to be stored.
+     */
+    val ingestedEvents: Flow<Event>
 
     /**
      * Subscribe/update a dedicated channel (separate REQ namespace) across connected relays.

@@ -23,11 +23,11 @@ description: Coroutine scopes and structured concurrency (stored scopes, init la
 
 ## WebSocket → Flow bridge
 
-`UmbraNostrClient` uses a plain `okhttp3.WebSocketListener` (`WebSocketListenerImpl`). Its callbacks feed class-scoped `MutableSharedFlow`s (`_eventFlow`, and `_relayIssueFlow` with its deliberate replay 3000 for multiple consumers). New WebSocket-driven streams extend that shape. No `callbackFlow` exists in the codebase, so don't introduce one without a reason.
+`UmbraNostrClient` uses a plain `okhttp3.WebSocketListener` (`WebSocketListenerImpl`). Its callbacks feed class-scoped `MutableSharedFlow`s (`_eventFlow`, and `_relayIssueFlow` with its deliberate replay 3000 for multiple consumers). `_eventFlow` keeps no replay, so whatever must see every event is session-scoped, not screen-scoped: `EventIngestionService` (data/repository, built by `EventRepositoryImpl` on its scope) is started and stopped by `NostrSessionManager` via `EventRepository.startIngestion()`/`stopIngestion()`. Never make a ViewModel the owner of a pipeline that stores data. New WebSocket-driven streams extend that shape. No `callbackFlow` exists in the codebase, so don't introduce one without a reason.
 
 ## Operators in real use
 
 - **`debounce` + `distinctUntilChanged`**: `NostrSessionManager` coalesces relay-set bursts into one reconcile pass.
-- **`conflate()`**: `FeedViewModel`'s event subscription. It's safe *only* because `EventRepositoryImpl` already persisted upstream. Some `EventRepositoryImpl` stages deliberately don't conflate. Check that dropped emissions don't matter before adding it.
+- **`conflate()`**: `FeedViewModel`'s banner collection of `EventRepository.ingestedEvents`. It's safe *only* because `EventIngestionService` already verified and stored each event upstream. The ingestion pipeline itself buffers and never conflates. Check that dropped emissions don't matter before adding it.
 - **`flowOn(Dispatchers.IO)`**: goes on Room-backed flows that decode JSON per row in `.map {}`. Leaving it out is a past bug shape (main-thread decode scaling with row count).
 - **Buffering**: done with `MutableSharedFlow(extraBufferCapacity = ...)`. For a single-consumer one-shot event, a `Channel` can fit better; see `umbra-kotlin-patterns`.
