@@ -23,9 +23,10 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
 
 ## Before Phase 2: structural prerequisites
 
-- **Session-scoped event ingestion.** Verifying and persisting incoming events currently runs only
-  while the home feed's view model is alive. That holds while the feed is the root screen, but not
-  once tabs can take it off screen, nor after a process-death restore onto another screen.
+- **Session-scoped event ingestion — shipped.** Incoming events are verified and stored for the
+  whole Nostr session, started and stopped with it, so the feed can leave the screen (a tab, a
+  process-death restore, a deep link) without events being lost. The feed only watches the stream
+  to clear its loading banner.
 - **Navigation through callbacks.** Screens receive a `NavController` today; they should take
   callbacks (or a small navigator) so the tab shell is confined to the navigation layer.
 
