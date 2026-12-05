@@ -142,7 +142,7 @@ private fun ActionChip(
         modifier = Modifier
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick)
-            .defaultMinSize(minHeight = 36.dp, minWidth = 40.dp)
+            .defaultMinSize(minHeight = 40.dp, minWidth = 40.dp)
             .padding(horizontal = 8.dp)
     ) {
         Icon(
