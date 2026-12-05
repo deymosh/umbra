@@ -19,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -334,8 +335,10 @@ fun EventCard(
     val getEventJsonState = rememberUpdatedState(getEventJson)
     val getUrlMetadataState = rememberUpdatedState(getUrlMetadata)
 
-    val isExpanded = remember(event.id) { mutableStateOf(initiallyExpanded) }
-    var isContentRevealed by remember(event.id) { mutableStateOf(false) }
+    // Saveable so an expanded note or a revealed content warning stays that way when the row
+    // scrolls away and back: a lazy list keeps saveable state for rows out of view, by row key.
+    val isExpanded = rememberSaveable(event.id) { mutableStateOf(initiallyExpanded) }
+    var isContentRevealed by rememberSaveable(event.id) { mutableStateOf(false) }
     var showActionsSheet by remember(event.id) { mutableStateOf(false) }
     var showRepostActionsSheet by remember(event.id) { mutableStateOf(false) }
     // Holds whichever event (event or repostEvent) a delete was requested for — a single dialog
