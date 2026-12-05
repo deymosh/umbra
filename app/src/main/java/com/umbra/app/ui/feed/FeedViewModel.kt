@@ -327,12 +327,9 @@ class FeedViewModel @Inject constructor(
     // feedEngagementSchedulingCoordinator.outboxSweepCursor etc. rather than duplicated.
 
     private var loadOlderTimeoutJob: Job? = null
-    private var searchJob: Job? = null
     private var viewportPrefetchJob: Job? = null
     private val feedViewportPrefetchScope = "feed-viewport"
     private val feedViewportUrlPrefetchScope = "feed-url-viewport"
-    private val _searchResults = MutableStateFlow<List<Event>>(emptyList())
-    val searchResults: StateFlow<List<Event>> = _searchResults.asStateFlow()
 
     // ── SSoT: Room is the single source of truth for events/profiles/counts ──
 
@@ -948,46 +945,6 @@ class FeedViewModel @Inject constructor(
     fun clearError() {
         _uiState.update {
             it.copy(errorMessage = null, errorRelayId = null) }
-    }
-
-    fun searchNotes(query: String) {
-        val normalizedQuery = query.trim()
-        searchJob?.cancel()
-
-        if (normalizedQuery.isBlank()) {
-            _searchResults.value = emptyList()
-            return
-        }
-
-        searchJob = viewModelScope.launch {
-            eventRepository.searchNotes(normalizedQuery).collectLatest { results ->
-                _searchResults.value = results
-
-                // Search results never go through computedFeedFlow's own author-profile derivation
-                // (that only covers visible top-level feed notes), so without this a search-only
-                // author's avatar/name never renders even after their profile is fetched — same
-                // fix, same reuse of quotedAuthorProfiles, as prefetchViewportImages above.
-                val searchAuthorPubkeys = results.map { it.pubkey }.distinct()
-                if (searchAuthorPubkeys.isNotEmpty()) {
-                    val searchAuthorProfiles = userRepository.getProfiles(searchAuthorPubkeys).associateBy { it.pubkey.lowercase() }
-                    if (searchAuthorProfiles.isNotEmpty()) {
-                        _uiState.update { it.copy(quotedAuthorProfiles = it.quotedAuthorProfiles.mergeBounded(searchAuthorProfiles)) }
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Tears down the search subscription — called when the search panel itself closes, not on
-     * every query change. searchNotes() reuses one stable channel per query (no auto EOSE/timeout
-     * close, see EventRepositoryImpl.searchNotes) precisely so it keeps absorbing slower relays'
-     * results for as long as the panel is open; this is the only thing that should end it.
-     */
-    fun closeSearch() {
-        searchJob?.cancel()
-        _searchResults.value = emptyList()
-        eventRepository.clearChannel(NostrChannels.SEARCH)
     }
 
 

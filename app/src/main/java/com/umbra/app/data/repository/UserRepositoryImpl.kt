@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -164,6 +165,13 @@ class UserRepositoryImpl @Inject constructor(
         return withContext(Dispatchers.IO) {
             userProfileDao.searchProfilesByName(trimmed, limit).map { it.toDomain() }
         }
+    }
+
+    override fun observeProfileSearch(query: String, limit: Int): Flow<List<UserProfile>> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return flowOf(emptyList())
+        val escaped = trimmed.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return userProfileDao.observeProfilesMatching(escaped, limit).map { rows -> rows.map { it.toDomain() } }
     }
 
     override fun saveProfile(profile: UserProfile) {

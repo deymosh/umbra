@@ -52,4 +52,15 @@ interface UserProfileDao {
             "ORDER BY updatedAt DESC LIMIT :limit"
     )
     suspend fun searchProfilesByName(query: String, limit: Int): List<UserProfileEntity>
+
+    // Substring match on name/displayName/NIP-05 for the Search tab, re-run whenever a profile
+    // lands (search relays answering a NIP-50 kind-0 REQ write theirs here through ingestion).
+    // [query] must already be LIKE-escaped with '\'.
+    @Query(
+        "SELECT * FROM user_profiles WHERE name LIKE '%' || :query || '%' ESCAPE '\\' " +
+            "OR displayName LIKE '%' || :query || '%' ESCAPE '\\' " +
+            "OR nip05 LIKE '%' || :query || '%' ESCAPE '\\' " +
+            "ORDER BY updatedAt DESC LIMIT :limit"
+    )
+    fun observeProfilesMatching(query: String, limit: Int): Flow<List<UserProfileEntity>>
 }

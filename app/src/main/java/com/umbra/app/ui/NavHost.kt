@@ -75,6 +75,8 @@ import com.umbra.app.ui.nav.LocalTabReselections
 import com.umbra.app.ui.nav.ShellViewModel
 import com.umbra.app.ui.nav.UmbraShell
 import com.umbra.app.ui.nav.UmbraTab
+import com.umbra.app.ui.search.SearchScreen
+import com.umbra.app.ui.search.SearchViewModel
 import com.umbra.app.ui.nav.rememberAppNavigator
 import com.umbra.app.ui.nav.rememberTabShellState
 import com.umbra.app.ui.auth.rememberPrivacyLogout
@@ -127,10 +129,12 @@ sealed class Screen(val route: String) {
     // detail screen, declared once and pushed onto whichever tab is selected. Signing out pops it.
     object Main          : Screen("main")
     object HomeTab       : Screen("tab_home")
+    object SearchTab     : Screen("tab_search")
     object NotificationsTab : Screen("tab_notifications")
     object BookmarksTab  : Screen("tab_bookmarks")
     object ProfileTab    : Screen("tab_profile")
     object Feed          : Screen("feed")
+    object Search        : Screen("search")
     /** The Profile tab's root: the signed-in user's own profile (no pubkey argument). */
     object OwnProfile    : Screen("me")
     object Thread        : Screen("thread/{eventId}") {
@@ -514,6 +518,12 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                 val feedViewModel: FeedViewModel = hiltViewModel()
                 val loginViewModel: LoginViewModel = hiltViewModel()
                 FeedScreen(navigator = navigator, viewModel = feedViewModel, loginViewModel = loginViewModel)
+            }
+        }
+        navigation(startDestination = Screen.Search.route, route = Screen.SearchTab.route) {
+            composable(Screen.Search.route) {
+                val searchViewModel: SearchViewModel = hiltViewModel()
+                SearchScreen(navigator = navigator, viewModel = searchViewModel)
             }
         }
         navigation(startDestination = Screen.Notifications.route, route = Screen.NotificationsTab.route) {

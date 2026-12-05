@@ -162,6 +162,7 @@ class ProfileObserversCoordinatorTest {
         override suspend fun getProfiles(pubkeys: List<String>): List<UserProfile> = throw NotImplementedError()
         override fun isSignedInUser(pubkey: String): Boolean = throw NotImplementedError()
         override suspend fun searchLocalProfiles(query: String, limit: Int): List<UserProfile> = throw NotImplementedError()
+        override fun observeProfileSearch(query: String, limit: Int): Flow<List<UserProfile>> = throw NotImplementedError()
         override fun saveProfile(profile: UserProfile): Unit = throw NotImplementedError()
         override fun observeProfile(pubkey: String): Flow<UserProfile?> = throw NotImplementedError()
         override fun getRelayList(pubkey: String): RelayListMetadata? = throw NotImplementedError()
@@ -289,6 +290,7 @@ class ProfileObserversCoordinatorTest {
         override fun observeProfileNotes(pubkey: String, kind: Int, limit: Int): Flow<FeedNotesResult> =
             throw NotImplementedError()
         override suspend fun searchNotes(query: String): Flow<List<Event>> = throw NotImplementedError()
+        override fun searchProfiles(query: String): Unit = throw NotImplementedError()
     }
 
     // --- Test 1: observeMutedAuthorsForCurrentSession ---

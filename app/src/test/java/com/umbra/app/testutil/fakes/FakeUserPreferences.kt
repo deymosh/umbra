@@ -22,6 +22,7 @@ internal class FakeUserPreferences(
     var clearAllCalls: Int = 0
     private val relayAuthMode = MutableStateFlow(initialRelayAuthMode)
     private val privateMutes = MutableStateFlow(true)
+    private val recentSearches = MutableStateFlow<List<String>>(emptyList())
 
     override fun getPrivateMutesFlow(): StateFlow<Boolean> = privateMutes
 
@@ -55,5 +56,11 @@ internal class FakeUserPreferences(
 
     override fun setRelayAuthMode(mode: RelayAuthMode) {
         relayAuthMode.value = mode
+    }
+
+    override fun getRecentSearchesFlow(): StateFlow<List<String>> = recentSearches
+
+    override fun setRecentSearches(queries: List<String>) {
+        recentSearches.value = queries
     }
 }

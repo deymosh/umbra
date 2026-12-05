@@ -62,45 +62,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.snapshotFlow
 
-
-private data class FeedSearchPayload(
-    val query: String,
-    val events: List<Event>,
-    val profiles: ImmutableMapSnapshot<String, UserProfile>
-)
-
-internal fun buildSearchableFeedEvents(
-    feedEvents: List<Event>,
-    relaySearchResults: List<Event>,
-    query: String
-): List<Event> {
-    return if (query.isBlank()) {
-        feedEvents
-    } else {
-        (feedEvents + relaySearchResults).distinctBy { it.id }
-    }
-}
-
-internal fun filterFeedEventsForQuery(
-    events: List<Event>,
-    normalizedQuery: String,
-    profiles: ImmutableMapSnapshot<String, UserProfile>
-): List<Event> {
-    val topLevelEvents = events.filter { it.isTopLevelFeedNote() }
-    if (normalizedQuery.isBlank()) return topLevelEvents
-
-    return topLevelEvents.filter { event ->
-        val profile = profiles.profileFor(event.pubkey)
-        event.content.contains(normalizedQuery, ignoreCase = true) ||
-            event.pubkey.contains(normalizedQuery, ignoreCase = true) ||
-            (profile?.displayName?.contains(normalizedQuery, ignoreCase = true) == true) ||
-            (profile?.name?.contains(normalizedQuery, ignoreCase = true) == true) ||
-            (profile?.nip05?.contains(normalizedQuery, ignoreCase = true) == true)
-    }
-}
 
 private fun ImmutableMapSnapshot<String, UserProfile>.profileFor(pubkey: String?): UserProfile? {
     if (pubkey.isNullOrBlank()) return null
@@ -120,7 +83,6 @@ fun FeedScreen(
 ) {
     val feedState by viewModel.feedState.collectAsStateWithLifecycle()
     val reactionEmojis by viewModel.reactionEmojis.collectAsStateWithLifecycle()
-    val relaySearchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -148,12 +110,6 @@ fun FeedScreen(
     // on every feedState emission (engagement counts, etc. that don't touch profiles) — mirrors
     // onLike/onRepost/etc. above.
     val profileForPubkey = remember(feedState.profiles) { { pubkey: String -> feedState.profiles.profileFor(pubkey) } }
-    // rememberSaveable: navigating to a Thread/Profile from a search result disposes this
-    // composition (the Feed backstack entry stays alive but its composable is torn down), so
-    // plain remember reset the query/visibility to blank on the way back — the search "state"
-    // the user had appeared to vanish even though the backstack entry itself was preserved.
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var searchVisible by rememberSaveable { mutableStateOf(false) }
     val logout = rememberPrivacyLogout(navigator, loginViewModel)
     val panicWipeEnabled by loginViewModel.panicWipeEnabled.collectAsStateWithLifecycle()
     // Permanently stable (remember with no keys) — `feedState`/`currentNavigator` are
@@ -180,25 +136,7 @@ fun FeedScreen(
         { event: Event -> currentNavigator.quote(event.id) }
     }
     val onPinStable = remember(viewModel) { { event: Event -> viewModel.togglePin(event) } }
-    val searchableEvents = remember(feedState.events, relaySearchResults, searchQuery) {
-        buildSearchableFeedEvents(
-            feedEvents = feedState.events,
-            relaySearchResults = relaySearchResults,
-            query = searchQuery
-        )
-    }
-    val searchPayload = FeedSearchPayload(
-        query = searchQuery.trim().lowercase(),
-        events = searchableEvents,
-        profiles = feedState.profiles
-    )
-    val filteredEvents = remember(searchPayload.query, searchPayload.events, searchPayload.profiles) {
-        filterFeedEventsForQuery(
-            events = searchPayload.events,
-            normalizedQuery = searchPayload.query,
-            profiles = searchPayload.profiles
-        )
-    }
+    val filteredEvents = remember(feedState.events) { feedState.events.filter { it.isTopLevelFeedNote() } }
     val threadDepthByEventId = remember(filteredEvents, eventsById) {
         buildThreadDepthByEventId(filteredEvents, eventsById)
     }
@@ -266,10 +204,6 @@ fun FeedScreen(
     LaunchedEffect(viewModel) {
         viewModel.shareUrlEffect.collect { url -> shareEventUrl(context, url) }
     }
-    LaunchedEffect(searchQuery) {
-        delay(250)
-        viewModel.searchNotes(searchQuery)
-    }
     LaunchedEffect(listState) {
         snapshotFlow {
             val visibleItems = listState.layoutInfo.visibleItemsInfo
@@ -304,40 +238,14 @@ fun FeedScreen(
             currentProfile = currentProfile,
             currentPubkey = currentPubkey,
             userRepository = viewModel.userRepositoryPublic,
-            searchVisible = searchVisible,
             relayCount = feedState.relayCount,
             isConnected = feedState.isConnected,
             isTorConnected = feedState.isTorConnected,
             isTorStarting = feedState.torStatus == "STARTING_TOR",
             onAvatarClick = navigator::openDrawer,
             onStatusClick = { navigator.openRelays() },
-            onWordmarkLongPress = if (panicWipeEnabled) logout else null,
-            onToggleSearch = {
-                val nowVisible = !searchVisible
-                searchVisible = nowVisible
-                if (!nowVisible) {
-                    searchQuery = ""
-                    viewModel.closeSearch()
-                }
-            }
+            onWordmarkLongPress = if (panicWipeEnabled) logout else null
         )
-
-        if (searchVisible) {
-            FeedSearchBar(
-                query = searchQuery,
-                onQueryChange = { searchQuery = it },
-                onClear = { searchQuery = "" },
-                autoFocus = true
-            )
-            if (searchQuery.isNotBlank()) {
-                Text(
-                    text = stringResource(R.string.search_nip50_notice),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-            }
-        }
 
         if (feedState.showFeedErrorBanner) {
             feedState.errorMessage?.let { message ->
@@ -365,12 +273,8 @@ fun FeedScreen(
             //
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                 EmptyState(
-                    title = if (searchQuery.isBlank()) {
-                        stringResource(R.string.no_events_yet)
-                    } else {
-                        stringResource(R.string.search_no_results, searchQuery)
-                    },
-                    message = if (searchQuery.isBlank() && feedState.isLoading) {
+                    title = stringResource(R.string.no_events_yet),
+                    message = if (feedState.isLoading) {
                         stringResource(R.string.connecting_relays)
                     } else {
                         null
