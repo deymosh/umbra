@@ -129,6 +129,13 @@ interface NostrClient {
      */
     fun applyChannel(channelId: String, relayUrl: String, filters: List<EventFilter>): Boolean
     /**
+     * Forgets which filters [applyChannel] last sent for [channelId] on [relayUrl], so the next
+     * [applyChannel] sends its REQ even when the filters are unchanged. The subscription itself
+     * stays open; the re-sent REQ reuses its id, which NIP-01 defines as replacing it, so the relay
+     * answers it afresh (stored events, then EOSE). Used by pull-to-refresh.
+     */
+    fun forgetSentFilters(relayUrl: String, channelId: String)
+    /**
      * The subscription id currently mapped to [channelId] on [relayUrl], or null if [applyChannel]
      * has never sent a REQ for that pair (or it's since been cleared, e.g. by
      * [clearChannelSubscription]). Distinct from [resolveChannelId], which answers "what channel

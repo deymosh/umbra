@@ -121,6 +121,11 @@ internal class RelaySubscriptionRegistry {
         }
     }
 
+    /** Drops [channelId]'s sent-filters fingerprint on [relayUrl]: the next [tryReserve] always wins. */
+    fun forgetSentFilters(relayUrl: String, channelId: String) {
+        lastSentFingerprint[relayUrl]?.remove(channelId)
+    }
+
     // Per-relay channel->fingerprint accessor shared by tryReserve and rollbackReservation.
     private fun lastSentFingerprintPerChannel(relayUrl: String): MutableMap<String, String> =
         lastSentFingerprint.getOrPut(relayUrl) { ConcurrentHashMap() }

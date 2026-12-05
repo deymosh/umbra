@@ -49,8 +49,8 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 
 **Feed & reading**
 
-- **Feed** — chronological notes and picture posts (NIP-68) with images, video, hashtags, mentions, replies, reposts, reactions, and thread support
-- **Threads & comments** — full reply trees for notes, plus NIP-22 comments rendered and composed for anything that isn't a plain note
+- **Feed** — chronological notes and picture posts (NIP-68) with images, video, hashtags, mentions, replies, reposts, reactions, and thread support; pull to refresh, and new notes slide in while you're at the top
+- **Threads & comments** — full reply trees that open on the note you tapped, plus NIP-22 comments rendered and composed for anything that isn't a plain note
 - **Hashtag feeds, bookmarks and read later** — follow a tag, save notes to your NIP-51 bookmark list, or keep a private on-device reading queue
 - **Notifications** — replies, mentions, reactions, reposts and zaps grouped per note, with an unread marker
 - **Profiles** — notes, replies, pictures, pinned notes, counters (NIP-45 COUNT where relays support it) and NIP-05 verification state
@@ -109,7 +109,7 @@ umbra/
 │       ├── ui/                 #   Compose screens, viewmodels, reusable components
 │       ├── di/                 #   Hilt modules — incl. the single Tor-proxied OkHttp client
 │       └── util/
-├── docs/                       # NIP coverage detail & roadmap · UI snapshots · release checklist
+├── docs/                       # NIP coverage & roadmap · UX roadmap · UI snapshots · release checklist
 ├── scripts/                    # toolchain installer (Linux: repo-local JDK 21 + Android SDK)
 └── .github/workflows/          # android-ci.yml · android-release.yml
 ```
@@ -224,7 +224,7 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP-B7 | Blossom media server protocol | ✅ Implemented | Upload/list/delete/mirror fallback support is visible in the upload and profile media flows |
 | NIP-C7 | Chats | 🕒 Pending | Kind-9 builder/parser only; no chat UI |
 
-Detailed per-NIP notes live in [docs/nip-social-coverage.md](docs/nip-social-coverage.md); what's coming next is prioritized in [docs/nip-priority-roadmap.md](docs/nip-priority-roadmap.md).
+Detailed per-NIP notes live in [docs/nip-social-coverage.md](docs/nip-social-coverage.md); what's coming next is prioritized in [docs/nip-priority-roadmap.md](docs/nip-priority-roadmap.md), and UI/UX work in [docs/ux-roadmap.md](docs/ux-roadmap.md).
 
 ---
 

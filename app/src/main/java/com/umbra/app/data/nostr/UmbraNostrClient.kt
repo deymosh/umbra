@@ -681,6 +681,9 @@ class UmbraNostrClient @Inject constructor(
     override fun subscriptionsForChannel(channelId: String): Set<Pair<String, String>> =
         subscriptions.subscriptionsForChannel(channelId)
 
+    override fun forgetSentFilters(relayUrl: String, channelId: String) =
+        subscriptions.forgetSentFilters(relayUrl, channelId)
+
     override fun clearChannelSubscription(relayUrl: String, channelId: String): String? {
         val subId = subscriptions.remove(relayUrl, channelId) ?: return null
         unsubscribe(relayUrl, subId)

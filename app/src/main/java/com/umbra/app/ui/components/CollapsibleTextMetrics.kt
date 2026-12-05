@@ -10,10 +10,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.umbra.app.R
 
-private const val MAX_LINES_COLLAPSED = 6
-private const val MAX_CHARS_COLLAPSED = 700
-private const val MAX_CHARS_COLLAPSED_MULTILINE = 620
-private const val MIN_CHARS_FOR_LINE_ONLY_EXPAND = 260
+// A collapsed note previews about one tweet: five lines, or ~280 characters (less when the text is
+// split over several short lines, which render taller). A note is only collapsed when the hidden
+// part is worth a tap: up to COLLAPSE_SLACK over the budget it shows whole, rather than hiding the
+// last few words behind "Show more".
+private const val MAX_LINES_COLLAPSED = 5
+private const val MAX_CHARS_COLLAPSED = 280
+private const val MAX_CHARS_COLLAPSED_MULTILINE = 240
+private const val COLLAPSE_SLACK = 1.25f
+private const val EXTRA_LINES_BEFORE_COLLAPSE = 2
+private const val MIN_CHARS_FOR_LINE_ONLY_EXPAND = 200
 
 // Stand-in used only to measure how much a Lightning invoice or LNURL string should count toward
 // the collapse budget below — both render as one compact card despite being hundreds of
@@ -72,8 +78,8 @@ internal fun computeTextRenderMetrics(normalizedContent: String): TextRenderMetr
     } else {
         MAX_CHARS_COLLAPSED
     }
-    val exceedsLineLimit = budgetLines.size > MAX_LINES_COLLAPSED
-    val exceedsCharLimit = budgetContent.length > adaptiveCharLimit
+    val exceedsLineLimit = budgetLines.size > MAX_LINES_COLLAPSED + EXTRA_LINES_BEFORE_COLLAPSE
+    val exceedsCharLimit = budgetContent.length > adaptiveCharLimit * COLLAPSE_SLACK
     val shouldShowExpandButton = exceedsCharLimit ||
         (exceedsLineLimit && budgetContent.length > MIN_CHARS_FOR_LINE_ONLY_EXPAND)
 

@@ -18,6 +18,28 @@ class RelaySubscriptionRegistryTest {
     private val filtersB = listOf(EventFilter(kinds = setOf(1), since = 200))
 
     @Test
+    fun `given filters already sent when forgetSentFilters is called then the same filters can be reserved again`() {
+        val registry = RelaySubscriptionRegistry()
+        assertTrue(registry.tryReserve(relay, channel, filtersA))
+        assertFalse(registry.tryReserve(relay, channel, filtersA))
+
+        registry.forgetSentFilters(relay, channel)
+
+        assertTrue(registry.tryReserve(relay, channel, filtersA))
+    }
+
+    @Test
+    fun `given filters sent on two relays when forgetSentFilters is called for one then the other still deduplicates`() {
+        val registry = RelaySubscriptionRegistry()
+        registry.tryReserve(relay, channel, filtersA)
+        registry.tryReserve(otherRelay, channel, filtersA)
+
+        registry.forgetSentFilters(relay, channel)
+
+        assertFalse(registry.tryReserve(otherRelay, channel, filtersA))
+    }
+
+    @Test
     fun `given a reuse-friendly relay when getOrCreateSubId is called repeatedly then the same subId is returned`() {
         val registry = RelaySubscriptionRegistry()
 

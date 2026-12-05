@@ -80,6 +80,9 @@ CI (`.github/workflows/android-ci.yml`) runs `lintDebug`, `testDebugUnitTest`, a
 - **Emulator/device testing is opt-in only** (`run-umbra`, `installDebug`, on-device UI driving) — only when the user explicitly asks. Otherwise verify with `compileDebugKotlin` / `lintDebug` / `testDebugUnitTest`, plus Roborazzi snapshots for UI.
 - **Multi-part requests:** one task at a time — implement, verify, commit — before the next. Don't batch unrelated changes into one commit.
 - **Branch + PR, not `master`.** Start from an up-to-date `master` on `<type>/<short-kebab-slug>` — `type` is one of `feat`, `fix`, `docs`, `build`, `ci`, `chore`, `refactor`, `perf`, `test` (e.g. `feat/add-zap-button`, `fix/nip05-badge-display`) — one branch per request, all its commits there, open a PR with a real summary once verification passes, and leave it for the user to merge unless they ask you to. Small doc/config housekeeping the user directs turn-by-turn may go to `master` if they say so.
+- **Docs ship in the same PR as the change**, as their own commit — never as a follow-up PR, and no docs-only PR ahead of the code. Check `CHANGELOG.md` (`[Unreleased]`), the README feature list, `docs/ux-roadmap.md` / `docs/nip-social-coverage.md` / `docs/nip-priority-roadmap.md`, and any `.claude/skills/*` whose pattern changed.
+- **A branch's history is what it changes, not how it got there.** `fix:` is for a bug that reached `master`. A correction to a commit on the same unmerged branch (a review finding, a red CI job, a typo) is folded into that commit: `git commit --fixup <sha>`, then `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash origin/master` and `git push --force-with-lease`. History on `master` is never rewritten.
+- **English only** in code, comments, commits and PRs, whatever language the conversation is in. Commits and PRs say only what is true of the repository — the behaviour changed and how it was verified, never local paths, local cleanups or the state of a checkout.
 - **No literal `@word` in commit messages** — GitHub turns `@Composable`, `@Inject`, `@Named("tor")` into mentions exactly like a username. Drop the `@`, quote it, or spell it out; scan every drafted message for `@` before committing. If one ships on a solo, unmerged branch: tag a backup, `git reset --hard` to the last clean commit, `git cherry-pick <sha> --no-commit` + corrected commit for each (never `rebase -i`), check `git diff <backup> HEAD` is empty, `git push --force-with-lease`, delete the tag. Keep messages neutral and English.
 - **Attribution:** every commit ends with a `Co-Authored-By: <model name> <noreply@anthropic.com>` trailer naming the Claude model that did the work.
 - **Comments and commit bodies stand alone.** Never explain code by citing a planning-doc id, ticket number or commit hash — state the constraint or reason itself, since those references go stale.
@@ -96,12 +99,13 @@ Strict Clean Architecture, one-directional dependencies:
 
 ```
 ui/screen → ui/viewmodel → domain/usecase → domain/repository (interface)
-                                           → domain/model
+                         → domain/repository (interface)   (plain reads/writes/subscriptions)
+                         → domain/model
 data/ implements domain/repository interfaces, maps data entities ↔ domain models
 ```
 
 - `domain/` never imports from `data/` or `android.*`/`androidx.*` — it's pure Kotlin, testable without a device.
-- `ui/` ViewModels import only from `domain/`, never `data.*` directly.
+- `ui/` ViewModels import only from `domain/`, never `data.*` directly. They inject repository interfaces directly for plain reads, writes and subscriptions; a use case exists for multi-step policy (several repositories, signing, NIP rules). Don't add a pass-through use case that only forwards one repository call.
 - Nostr NIPs are implemented as their own `domain/nipXX/` packages (nip01, nip05, nip11, nip17, nip19, nip22, nip25, nip30, nip44, nip45, nip65, ...) rather than being scattered across generic model/usecase files — when implementing a new NIP, follow this per-NIP package convention.
 - State: `StateFlow<UiState>` exclusively (no `LiveData`), updated via `_state.update { it.copy(...) }`. UI state data classes are `@Immutable`.
 - Side effects (navigation, Amber signing) go through `SharedFlow`, never mutable callback vars or direct `startActivity()` from a ViewModel.

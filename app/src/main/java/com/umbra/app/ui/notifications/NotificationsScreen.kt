@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.umbra.app.ui.components.LoadMoreEffect
@@ -58,6 +59,7 @@ import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.ui.components.EmptyState
 import com.umbra.app.ui.components.LoadingSpinner
 import com.umbra.app.ui.components.TimeFormatter
+import com.umbra.app.ui.components.UmbraPullToRefreshBox
 import com.umbra.app.ui.components.UmbraTopAppBar
 import com.umbra.app.ui.components.UmbraTopAppBarDefaults
 import com.umbra.app.ui.components.media.UserAvatar
@@ -74,13 +76,16 @@ fun NotificationsScreen(
     onOpenProfile: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     NotificationsContent(
         state = state,
         onNavigateBack = onNavigateBack,
         onFilter = viewModel::setFilter,
         onOpenThread = onOpenThread,
         onOpenProfile = onOpenProfile,
-        onLoadOlder = viewModel::loadOlder
+        onLoadOlder = viewModel::loadOlder,
+        isRefreshing = isRefreshing,
+        onRefresh = viewModel::refresh
     )
 }
 
@@ -92,7 +97,9 @@ internal fun NotificationsContent(
     onFilter: (NotificationFilter) -> Unit,
     onOpenThread: (String) -> Unit,
     onOpenProfile: (String) -> Unit,
-    onLoadOlder: () -> Unit = {}
+    onLoadOlder: () -> Unit = {},
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
     LoadMoreEffect(
@@ -142,28 +149,49 @@ internal fun NotificationsContent(
                     message = stringResource(R.string.notifications_empty_message),
                     modifier = Modifier.fillMaxSize()
                 )
-                else -> LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(state.visible, key = { it.key }, contentType = { it.type }) { group ->
-                        NotificationRow(
-                            group = group,
-                            profiles = state.profiles,
-                            target = group.targetEventId?.let(state.targets::get),
-                            unseen = group.latestAt > state.seenAt,
-                            onClick = {
-                                val id = group.event?.id ?: group.targetEventId
-                                if (id != null) onOpenThread(id) else group.actorPubkeys.firstOrNull()?.let(onOpenProfile)
-                            },
-                            onOpenProfile = onOpenProfile
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                    if (state.isLoadingMore) {
-                        item(key = "loading-more", contentType = "loading") {
-                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                LoadingSpinner(size = 20.dp, strokeWidth = 2.dp)
-                            }
-                        }
-                    }
+                else -> UmbraPullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = onRefresh,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    NotificationList(
+                        state = state,
+                        listState = listState,
+                        onOpenThread = onOpenThread,
+                        onOpenProfile = onOpenProfile
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationList(
+    state: NotificationsState,
+    listState: LazyListState,
+    onOpenThread: (String) -> Unit,
+    onOpenProfile: (String) -> Unit
+) {
+    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+        items(state.visible, key = { it.key }, contentType = { it.type }) { group ->
+            NotificationRow(
+                group = group,
+                profiles = state.profiles,
+                target = group.targetEventId?.let(state.targets::get),
+                unseen = group.latestAt > state.seenAt,
+                onClick = {
+                    val id = group.event?.id ?: group.targetEventId
+                    if (id != null) onOpenThread(id) else group.actorPubkeys.firstOrNull()?.let(onOpenProfile)
+                },
+                onOpenProfile = onOpenProfile
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        if (state.isLoadingMore) {
+            item(key = "loading-more", contentType = "loading") {
+                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    LoadingSpinner(size = 20.dp, strokeWidth = 2.dp)
                 }
             }
         }

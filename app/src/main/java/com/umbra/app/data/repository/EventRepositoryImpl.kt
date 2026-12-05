@@ -60,6 +60,8 @@ import com.umbra.app.util.logging.LogScrubber.scrubThrowableMessageForLogs
 import com.umbra.app.util.logging.LogScrubber.scrubUrlForLogs
 import com.umbra.app.util.logging.UmbraLog
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -1273,6 +1275,37 @@ class EventRepositoryImpl @Inject constructor(
 
     override suspend fun awaitChannelEoseOrTimeout(channelId: String, timeoutMs: Long) {
         awaitChannelEose(channelId, timeoutMs)
+    }
+
+    override suspend fun refreshChannel(channelId: String, timeoutMs: Long) = withContext(Dispatchers.Default) {
+        if (channelFilters[channelId].isNullOrEmpty()) return@withContext
+        // Applied now, not through subscribeChannel: its fingerprint check would skip filters that
+        // haven't changed, and a refresh is exactly a re-send of unchanged filters. A pending
+        // debounced apply would send the same effective filters, so it is folded into this one.
+        pendingChannelJobs.remove(channelId)?.cancel()
+        val filters = effectiveChannelFilters(channelId)
+        val refreshedRelays = ConcurrentHashMap.newKeySet<String>()
+        coroutineScope {
+            // Listening before any REQ goes out, so a fast relay's EOSE can't slip past.
+            val firstAnswer = async(start = CoroutineStart.UNDISPATCHED) {
+                nostrClient.eoseFlow.first { signal ->
+                    signal.relayUrl in refreshedRelays &&
+                        nostrClient.resolveChannelId(signal.relayUrl, signal.subscriptionId) == channelId
+                }
+            }
+            connectedRelays.keys.forEach { relayUrl ->
+                refreshedRelays += relayUrl
+                // The client would skip a REQ whose filters match the last one sent; forgetting
+                // that lets the same REQ go out again, replacing the open subscription in place.
+                nostrClient.forgetSentFilters(relayUrl, channelId)
+                if (!eventChannelRouting.applyChannelToRelay(relayUrl, channelId, filters)) {
+                    refreshedRelays -= relayUrl
+                }
+            }
+            if (refreshedRelays.isNotEmpty()) withTimeoutOrNull(timeoutMs) { firstAnswer.await() }
+            firstAnswer.cancel()
+        }
+        logger.d { "Channel '$channelId' refreshed on ${refreshedRelays.size} relays" }
     }
 
     /** True when every relay the channel went to answered EOSE within [timeoutMs], false on timeout. */

@@ -34,6 +34,7 @@ There's no compose-scoped subscription-manager layer between a ViewModel and the
 3. Call `eventRepository.subscribeChannel(NostrChannels.NEW_ID, filters)` from the owning ViewModel's `init {}` (or wherever its lifecycle naturally starts) — key any `LaunchedEffect`/flow collection around it by whatever the subscription actually depends on (pubkey, screen id), not `Unit` (see [`compose-side-effects`](../compose-side-effects/SKILL.md)).
 4. If the new channel needs a second, narrower filter layered on top of an existing one rather than a fully separate subscription, check `EventRepositoryImpl` for `setChannelOverlay` before adding a parallel `subscribeChannel` call.
 5. Don't forget to unsubscribe/let the channel go stale appropriately when the owning screen leaves — check how `FeedViewModel`/`ThreadViewModel` handle their own channel lifecycle rather than inventing a new teardown path.
+6. Pull to refresh on a screen backed by the channel: `eventRepository.refreshChannel(channelId, PULL_REFRESH_TIMEOUT_MS)` through a `PullRefreshController` (`ui/common/`) in the ViewModel, and `UmbraPullToRefreshBox` around the list. It re-sends the open subscription in place (`NostrClient.forgetSentFilters` defeats the identical-REQ dedupe), so don't clear and re-subscribe the channel to "refresh" it.
 
 ## Don't
 
