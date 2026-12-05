@@ -25,6 +25,9 @@ import com.umbra.app.util.ImageLoadGate
  * relays) out of rendering entirely.
  */
 internal const val PHONE = "w412dp-h915dp-night-xxhdpi"
+
+/** The narrowest common phone width: chrome that spans the screen (the bottom bar) is checked here. */
+internal const val NARROW_PHONE = "w360dp-h800dp-night-xxhdpi"
 internal const val SNAPSHOT_SDK = 36
 
 /** Renders [content] inside the app theme and writes/compares `src/test/snapshots/<name>.png`. */

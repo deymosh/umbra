@@ -210,7 +210,8 @@ class ProfileViewModel @Inject constructor(
     val reactionEmojis: StateFlow<List<ReactionEmoji>> = reactionEmojiRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val rawPubkeyArg: String = checkNotNull(savedStateHandle["pubkey"])
+    // No pubkey argument: the Profile tab's root, which shows the signed-in user.
+    private val rawPubkeyArg: String = checkNotNull(savedStateHandle["pubkey"] ?: userPreferences.getPublicKey())
     val pubkey: String = normalizePubkey(rawPubkeyArg)
 
     private val _displayLimit = MutableStateFlow(INITIAL_DISPLAY_LIMIT)

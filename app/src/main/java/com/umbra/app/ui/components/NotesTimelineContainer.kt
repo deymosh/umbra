@@ -34,10 +34,8 @@ fun NotesTimelineContainer(
     topOverlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
     // Not a BoxScope receiver: this container owns BottomCenter alignment for the overlay (see
     // below) so it can measure the overlay's real rendered height — including the caller's own
-    // padding and the system nav bar inset from QuickActionBottomBar's navigationBarsPadding() —
-    // and reserve exactly that much extra bottom list padding. A fixed guess here previously let
-    // list content (e.g. the last relay card on ProfileScreen's Relays tab) render underneath
-    // the floating bar.
+    // padding and any system inset it pads for — and reserve exactly that much extra bottom list
+    // padding, so the last row never renders underneath a floating overlay.
     bottomOverlay: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit
 ) {

@@ -33,11 +33,14 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
 
 ## Phase 2: navigation shell
 
-- A persistent bottom bar on every main screen: Home, Search, Notifications, Messages (Bookmarks
-  until messages exist), Profile. Re-tapping a tab scrolls to the top; each tab keeps its own back
-  stack; Notifications carries an unread count.
-- Compose as its own floating button. Relays, feed filters and settings move into a drawer that is
-  reachable from every main screen.
+- **Bottom bar — shipped.** Home, Notifications, Bookmarks (until messages exist) and Profile, each
+  a tab with its own back stack. Re-tapping a tab pops to its root, then scrolls it to the top;
+  Notifications carries an unread dot (a count comes with the Notifications-tab step below).
+  Anonymous sessions only have Home, so they get no bar. Search joins the bar with the search
+  screen.
+- **Compose button and shared drawer — shipped.** Compose is a floating button on every tab root.
+  People lists, read later, relays, feed filters and settings live in a drawer that opens from any
+  tab root (avatar or edge swipe).
 - A search screen (people, notes, hashtags, recent searches) on every main screen's top bar.
 
 ## Phase 3: feeds
@@ -62,3 +65,20 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
 - Several signer accounts with an account switcher.
 - Share-to-Umbra and web note links opening in the app; polls (NIP-88); hashtag autocomplete;
   multiple drafts.
+
+## Network transport
+
+Not UX phases, but they change what the user sets up before the first note loads. Neither may add
+a plaintext path: if the chosen anonymity network is down, Umbra stays offline.
+
+- **Embedded Tor as an alternative to Orbot.** Run a Tor client inside the app so it works
+  without a second app installed, with Orbot kept as a choice (Amethyst offers both, an internal
+  Tor and Orbot; check how it embeds Tor before picking a library). The library must be free of
+  Google services and reproducible to build. This widens the "Tor via Orbot's SOCKS proxy" rule in
+  `AUDIT.md`/`CLAUDE.md` to "Tor via Orbot or the embedded client" and changes what the Tor gate
+  screen checks; the single Tor `OkHttpClient` stays the only network path.
+- **I2P relays.** I2P is a separate anonymity network with its own hidden services (`.i2p`
+  addresses). Clearnet relays reached through I2P depend on a few volunteer outproxies, so the
+  realistic first step is reaching relays hosted *on* I2P through a local I2P router's proxy (for
+  example the i2pd app), while every other relay stays on Tor. The relay list would mark `.i2p`
+  relays, and those would stay disconnected when no I2P router is running.

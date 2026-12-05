@@ -33,18 +33,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.umbra.app.ui.auth.LoginViewModel
 import com.umbra.app.ui.nav.AppNavigator
+import com.umbra.app.ui.nav.OnTabReselect
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.umbra.app.R
 import com.umbra.app.ui.auth.rememberPrivacyLogout
-import com.umbra.app.ui.notifications.UnreadNotificationsViewModel
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip25.ReactionEmoji
 import com.umbra.app.domain.nip30.CustomEmoji
@@ -56,7 +54,6 @@ import com.umbra.app.ui.components.ErrorBanner
 import com.umbra.app.ui.components.NotesTimelineContainer
 import com.umbra.app.ui.components.buildThreadDepthByEventId
 import com.umbra.app.ui.components.notesFeedSection
-import com.umbra.app.ui.components.QuickActionBottomBar
 import com.umbra.app.ui.components.UmbraPullToRefreshBox
 import com.umbra.app.ui.components.shareEventUrl
 import com.umbra.app.ui.common.ImmutableMapSnapshot
@@ -125,7 +122,6 @@ fun FeedScreen(
     val reactionEmojis by viewModel.reactionEmojis.collectAsStateWithLifecycle()
     val relaySearchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -158,7 +154,7 @@ fun FeedScreen(
     // the user had appeared to vanish even though the backstack entry itself was preserved.
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
-    val logout = rememberPrivacyLogout(navigator, loginViewModel, onFinished = { scope.launch { drawerState.close() } })
+    val logout = rememberPrivacyLogout(navigator, loginViewModel)
     val panicWipeEnabled by loginViewModel.panicWipeEnabled.collectAsStateWithLifecycle()
     // Permanently stable (remember with no keys) — `feedState`/`currentNavigator` are
     // delegated State reads, so referencing them *inside* these lambda bodies (rather than
@@ -234,6 +230,8 @@ fun FeedScreen(
     LaunchedEffect(shouldLoadMore) {
         if (shouldLoadMore) viewModel.loadOlderFeed()
     }
+    // Home tab re-tapped while the feed is showing.
+    OnTabReselect { listState.scrollToTopImmediate() }
     // Index 0 with no offset: a fling passing through index 0 still carries an offset, so only a
     // real rest at the top reads as "at top".
     val isAtTop by remember {
@@ -291,251 +289,165 @@ fun FeedScreen(
             }
     }
     val currentPubkey = feedState.currentUserPubkey
-    val unreadNotificationsViewModel: UnreadNotificationsViewModel = hiltViewModel()
-    val hasUnreadNotifications by unreadNotificationsViewModel.hasUnread.collectAsStateWithLifecycle()
     val currentProfile = feedState.currentUserProfile ?: feedState.profiles.profileFor(currentPubkey)
 
     // Amber sign round trips go through the single app-wide launcher (AppSessionEffects) now —
     // no per-screen launcher needed here.
 
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            FeedDrawerContent(
-                currentProfile = currentProfile,
-                currentPubkey = currentPubkey,
-                userRepository = viewModel.userRepositoryPublic,
-                onProfile = {
-                    val pubkey = feedState.currentUserPubkey
-                    if (!pubkey.isNullOrBlank()) {
-                        navigator.openProfile(pubkey)
-                    }
-                    scope.launch { drawerState.close() }
-                },
-                onRelays = {
-                    navigator.openRelays()
-                    scope.launch { drawerState.close() }
-                },
-                onBookmarks = if (currentPubkey.isNullOrBlank() || !viewModel.canSignEvents()) null else {
-                    {
-                        navigator.openBookmarks()
-                        scope.launch { drawerState.close() }
-                    }
-                },
-                onPeopleLists = if (currentPubkey.isNullOrBlank() || !viewModel.canSignEvents()) null else {
-                    {
-                        navigator.openFollowSets()
-                        scope.launch { drawerState.close() }
-                    }
-                },
-                onReadLater = {
-                    navigator.openReadLater()
-                    scope.launch { drawerState.close() }
-                },
-                onFilters = {
-                    navigator.openFeedFilters()
-                    scope.launch { drawerState.close() }
-                },
-                onSettings = {
-                    navigator.openSettings()
-                    scope.launch { drawerState.close() }
-                },
-                onLogout = logout
-            )
-        }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
-            FeedTopBar(
-                currentProfile = currentProfile,
-                currentPubkey = currentPubkey,
-                userRepository = viewModel.userRepositoryPublic,
-                searchVisible = searchVisible,
-                relayCount = feedState.relayCount,
-                isConnected = feedState.isConnected,
-                isTorConnected = feedState.isTorConnected,
-                isTorStarting = feedState.torStatus == "STARTING_TOR",
-                onAvatarClick = { scope.launch { drawerState.open() } },
-                onStatusClick = { navigator.openRelays() },
-                onNotifications = if (currentPubkey.isNullOrBlank() || !viewModel.canSignEvents()) null else {
-                    { navigator.openNotifications() }
-                },
-                hasUnreadNotifications = hasUnreadNotifications,
-                onWordmarkLongPress = if (panicWipeEnabled) logout else null,
-                onToggleSearch = {
-                    val nowVisible = !searchVisible
-                    searchVisible = nowVisible
-                    if (!nowVisible) {
-                        searchQuery = ""
-                        viewModel.closeSearch()
-                    }
-                }
-            )
-
-            if (searchVisible) {
-                FeedSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    onClear = { searchQuery = "" },
-                    autoFocus = true
-                )
-                if (searchQuery.isNotBlank()) {
-                    Text(
-                        text = stringResource(R.string.search_nip50_notice),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
+        FeedTopBar(
+            currentProfile = currentProfile,
+            currentPubkey = currentPubkey,
+            userRepository = viewModel.userRepositoryPublic,
+            searchVisible = searchVisible,
+            relayCount = feedState.relayCount,
+            isConnected = feedState.isConnected,
+            isTorConnected = feedState.isTorConnected,
+            isTorStarting = feedState.torStatus == "STARTING_TOR",
+            onAvatarClick = navigator::openDrawer,
+            onStatusClick = { navigator.openRelays() },
+            onWordmarkLongPress = if (panicWipeEnabled) logout else null,
+            onToggleSearch = {
+                val nowVisible = !searchVisible
+                searchVisible = nowVisible
+                if (!nowVisible) {
+                    searchQuery = ""
+                    viewModel.closeSearch()
                 }
             }
+        )
 
-            if (feedState.showFeedErrorBanner) {
-                feedState.errorMessage?.let { message ->
-                    val bannerRelayId = feedState.errorRelayId
-                    val onBannerClick: (() -> Unit)? = if (bannerRelayId != null) {
-                        { currentNavigator.openRelayDetails(bannerRelayId) }
+        if (searchVisible) {
+            FeedSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                onClear = { searchQuery = "" },
+                autoFocus = true
+            )
+            if (searchQuery.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.search_nip50_notice),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+        }
+
+        if (feedState.showFeedErrorBanner) {
+            feedState.errorMessage?.let { message ->
+                val bannerRelayId = feedState.errorRelayId
+                val onBannerClick: (() -> Unit)? = if (bannerRelayId != null) {
+                    { currentNavigator.openRelayDetails(bannerRelayId) }
+                } else {
+                    null
+                }
+                ErrorBanner(
+                    message = message.resolve(context),
+                    onDismiss = { viewModel.clearError() },
+                    onClick = onBannerClick
+                )
+            }
+        }
+
+        if (filteredEvents.isEmpty()) {
+            // No dedicated full-screen "Connecting to relays…" blocking state anymore — a
+            // cold start with nothing cached yet used to sit on that spinner until relay
+            // connections caught up (observed taking as long as ~120 relays connecting) —
+            // showing whatever's available immediately and connecting in the background
+            // avoids that wait entirely. The still-loading hint
+            // is now a subtitle on the same empty state instead of gating what's shown.
+            //
+            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                EmptyState(
+                    title = if (searchQuery.isBlank()) {
+                        stringResource(R.string.no_events_yet)
+                    } else {
+                        stringResource(R.string.search_no_results, searchQuery)
+                    },
+                    message = if (searchQuery.isBlank() && feedState.isLoading) {
+                        stringResource(R.string.connecting_relays)
                     } else {
                         null
-                    }
-                    ErrorBanner(
-                        message = message.resolve(context),
-                        onDismiss = { viewModel.clearError() },
-                        onClick = onBannerClick
-                    )
-                }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
             }
-
-            if (filteredEvents.isEmpty()) {
-                // No dedicated full-screen "Connecting to relays…" blocking state anymore — a
-                // cold start with nothing cached yet used to sit on that spinner until relay
-                // connections caught up (observed taking as long as ~120 relays connecting) —
-                // showing whatever's available immediately and connecting in the background
-                // avoids that wait entirely. The still-loading hint
-                // is now a subtitle on the same empty state instead of gating what's shown.
-                //
-                // QuickActionBottomBar stays floating here too — an empty feed (cold start,
-                // no-results search) is exactly when the user most needs the compose/relays/
-                // settings shortcuts still reachable, not just once notes exist.
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    EmptyState(
-                        title = if (searchQuery.isBlank()) {
-                            stringResource(R.string.no_events_yet)
-                        } else {
-                            stringResource(R.string.search_no_results, searchQuery)
-                        },
-                        message = if (searchQuery.isBlank() && feedState.isLoading) {
-                            stringResource(R.string.connecting_relays)
-                        } else {
-                            null
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    QuickActionBottomBar(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 6.dp)
-                            .zIndex(2f),
-                        onGoTop = { scope.launch { listState.scrollToTopImmediate() } },
-                        onCompose = { currentNavigator.compose() },
-                        onRelays = { navigator.openRelays() },
-                        onFilters = { navigator.openFeedFilters() },
-                        onSettings = {
-                            navigator.openSettings()
-                        }
-                    )
-                }
-            } else {
-                val showScrollToTop by remember {
-                    derivedStateOf { listState.firstVisibleItemIndex > 5 }
-                }
-                val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
-                UmbraPullToRefreshBox(
-                    isRefreshing = isRefreshing,
-                    onRefresh = viewModel::refreshFeed,
-                    modifier = Modifier.weight(1f).fillMaxSize()
-                ) {
-                    NotesTimelineContainer(
-                        listState = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(0.dp),
-                        listHorizontalPadding = 0.dp,
-                        listVerticalPadding = 0.dp,
-                        verticalArrangement = Arrangement.Top,
-                        topOverlay = {
-                            ScrollToTopPill(
-                                visible = showScrollToTop || newNotesAbove > 0,
-                                newNotesCount = newNotesAbove,
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(top = 8.dp),
-                                onClick = { scope.launch { listState.scrollToTopImmediate() } }
-                            )
-                        },
-                        bottomOverlay = {
-                            // NotesTimelineContainer owns BottomCenter alignment for this slot (so
-                            // it can measure the bar's real height and reserve matching list
-                            // padding) — don't re-align here.
-                            QuickActionBottomBar(
-                                modifier = Modifier
-                                    .padding(bottom = 6.dp)
-                                    .zIndex(2f),
-                                onGoTop = { scope.launch { listState.scrollToTopImmediate() } },
-                                onCompose = { currentNavigator.compose() },
-                                onRelays = { navigator.openRelays() },
-                                onFilters = { navigator.openFeedFilters() },
-                                onSettings = {
-                                    navigator.openSettings()
-                                }
-                            )
-                        }
-                    ) {
-                            notesFeedSection(
-                                notes = filteredEvents,
-                                eventsById = eventsById,
-                                threadDepthByEventId = threadDepthByEventId,
-                                profileForPubkey = profileForPubkey,
-                                userRepository = viewModel.userRepositoryPublic,
-                                replyCounts = feedState.replyCounts,
-                                reactionCounts = feedState.reactionCounts,
-                                repostCounts = feedState.repostCounts,
-                                zapSatsForEvent = feedState.zapSats,
-                                repostedByPubkeyForEvent = feedState.repostedByPubkeys,
-                                repostedAtForEvent = feedState.repostedAtByEvent,
-                                repostEventForEvent = feedState.repostEventByEvent,
-                                pendingReposts = feedState.pendingReposts,
-                                isLoading = false,
-                                isLoadingMore = feedState.isLoadingMore,
-                                noOlderNotesFound = feedState.olderNotesExhausted,
-                                notesHeaderText = null,
-                                emptyTitle = null,
-                                showBottomSpacer = true,
-                                torDataSourceFactory = viewModel.mediaCacheDataSourceFactory,
-                                isLikedForEvent = isLikedForEvent,
-                                isRepostedForEvent = isRepostedForEvent,
-                                onEventClick = onEventClickStable,
-                                onLike = onLike,
-                                reactionEmojis = reactionEmojis,
-                                onAddReactionEmoji = onAddReactionEmoji,
-                                onRemoveReactionEmoji = onRemoveReactionEmoji,
-                                onRepost = onRepost,
-                                onQuote = onQuoteStable,
-                                onShare = onShare,
-                                onReply = onReplyStable,
-                                onProfileClick = onProfileClickStable,
-                                onEventReferenceClick = onEventReferenceClickStable,
-                                currentUserPubkey = feedState.currentUserPubkey,
-                                onDelete = onDelete,
-                                onMute = onMute,
-                                isPinnedForEvent = isPinnedForEvent,
-                                onPin = onPinStable,
-                                getUrlMetadata = getUrlMetadata,
-                                getEventJson = getEventJson
-                            )
+        } else {
+            val showScrollToTop by remember {
+                derivedStateOf { listState.firstVisibleItemIndex > 5 }
+            }
+            val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+            UmbraPullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = viewModel::refreshFeed,
+                modifier = Modifier.weight(1f).fillMaxSize()
+            ) {
+                NotesTimelineContainer(
+                    listState = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(0.dp),
+                    listHorizontalPadding = 0.dp,
+                    listVerticalPadding = 0.dp,
+                    verticalArrangement = Arrangement.Top,
+                    topOverlay = {
+                        ScrollToTopPill(
+                            visible = showScrollToTop || newNotesAbove > 0,
+                            newNotesCount = newNotesAbove,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 8.dp),
+                            onClick = { scope.launch { listState.scrollToTopImmediate() } }
+                        )
                     }
+                ) {
+                        notesFeedSection(
+                            notes = filteredEvents,
+                            eventsById = eventsById,
+                            threadDepthByEventId = threadDepthByEventId,
+                            profileForPubkey = profileForPubkey,
+                            userRepository = viewModel.userRepositoryPublic,
+                            replyCounts = feedState.replyCounts,
+                            reactionCounts = feedState.reactionCounts,
+                            repostCounts = feedState.repostCounts,
+                            zapSatsForEvent = feedState.zapSats,
+                            repostedByPubkeyForEvent = feedState.repostedByPubkeys,
+                            repostedAtForEvent = feedState.repostedAtByEvent,
+                            repostEventForEvent = feedState.repostEventByEvent,
+                            pendingReposts = feedState.pendingReposts,
+                            isLoading = false,
+                            isLoadingMore = feedState.isLoadingMore,
+                            noOlderNotesFound = feedState.olderNotesExhausted,
+                            notesHeaderText = null,
+                            emptyTitle = null,
+                            showBottomSpacer = true,
+                            torDataSourceFactory = viewModel.mediaCacheDataSourceFactory,
+                            isLikedForEvent = isLikedForEvent,
+                            isRepostedForEvent = isRepostedForEvent,
+                            onEventClick = onEventClickStable,
+                            onLike = onLike,
+                            reactionEmojis = reactionEmojis,
+                            onAddReactionEmoji = onAddReactionEmoji,
+                            onRemoveReactionEmoji = onRemoveReactionEmoji,
+                            onRepost = onRepost,
+                            onQuote = onQuoteStable,
+                            onShare = onShare,
+                            onReply = onReplyStable,
+                            onProfileClick = onProfileClickStable,
+                            onEventReferenceClick = onEventReferenceClickStable,
+                            currentUserPubkey = feedState.currentUserPubkey,
+                            onDelete = onDelete,
+                            onMute = onMute,
+                            isPinnedForEvent = isPinnedForEvent,
+                            onPin = onPinStable,
+                            getUrlMetadata = getUrlMetadata,
+                            getEventJson = getEventJson
+                        )
                 }
             }
         }

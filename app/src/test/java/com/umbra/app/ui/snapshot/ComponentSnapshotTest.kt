@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.umbra.app.ui.feed.EventCard
-import com.umbra.app.ui.components.QuickActionBottomBar
 import com.umbra.app.ui.components.EmptyState
 import com.umbra.app.ui.components.ErrorBanner
 import org.junit.Test
@@ -45,7 +44,6 @@ class ComponentSnapshotTest {
                     Card(SnapshotFixtures.shortNote, SnapshotFixtures.bob)
                     Card(SnapshotFixtures.reply, SnapshotFixtures.carol, replyToProfile = SnapshotFixtures.alice)
                     ErrorBanner(message = "wss://relay… is not responding", onDismiss = {})
-                    QuickActionBottomBar(onGoTop = {}, onCompose = {}, onRelays = {}, onSettings = {})
                 }
             }
         }

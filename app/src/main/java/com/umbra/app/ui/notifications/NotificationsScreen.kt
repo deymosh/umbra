@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.lifecycle.compose.LifecycleStartEffect
+import com.umbra.app.ui.nav.OnTabReselect
 import com.umbra.app.ui.components.LoadMoreEffect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -71,11 +73,15 @@ import com.umbra.app.ui.zap.formatSats
 @Composable
 fun NotificationsScreen(
     viewModel: NotificationsViewModel,
-    onNavigateBack: () -> Unit,
+    onNavigateBack: (() -> Unit)?,
     onOpenThread: (String) -> Unit,
     onOpenProfile: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LifecycleStartEffect(viewModel) {
+        viewModel.onVisibilityChanged(true)
+        onStopOrDispose { viewModel.onVisibilityChanged(false) }
+    }
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     NotificationsContent(
         state = state,
@@ -93,7 +99,8 @@ fun NotificationsScreen(
 @Composable
 internal fun NotificationsContent(
     state: NotificationsState,
-    onNavigateBack: () -> Unit,
+    // Null hides the back button (the Notifications tab's root).
+    onNavigateBack: (() -> Unit)?,
     onFilter: (NotificationFilter) -> Unit,
     onOpenThread: (String) -> Unit,
     onOpenProfile: (String) -> Unit,
@@ -108,11 +115,12 @@ internal fun NotificationsContent(
         enabled = !state.isLoading && !state.isLoadingMore && !state.olderExhausted,
         onLoadMore = onLoadOlder
     )
+    OnTabReselect { listState.animateScrollToItem(0) }
     Scaffold(
         topBar = {
             UmbraTopAppBar(
                 title = { Text(stringResource(R.string.notifications_title)) },
-                navigationIcon = { UmbraTopAppBarDefaults.BackNavigationIcon(onClick = onNavigateBack) }
+                navigationIcon = { onNavigateBack?.let { UmbraTopAppBarDefaults.BackNavigationIcon(onClick = it) } }
             )
         }
     ) { padding ->
@@ -173,7 +181,8 @@ private fun NotificationList(
     onOpenThread: (String) -> Unit,
     onOpenProfile: (String) -> Unit
 ) {
-    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+    // Clears the compose button floating over the tab root.
+    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
         items(state.visible, key = { it.key }, contentType = { it.type }) { group ->
             NotificationRow(
                 group = group,

@@ -38,9 +38,12 @@ subject, make deliberate choices, **spend boldness in one place**.
 
 `EclipseMark` (brand, animatable `ignition`), `PubkeyEclipseAvatar` (via `UserAvatar`),
 `UmbraIcons.Onion` (the Tor onion — Tor state only), `NetworkStatusPill`, `NoteAuthorLine`,
-`ReactionBar`, `QuickActionBottomBar`, `SettingsGroup` + `MenuItemRow`, `ErrorBanner`,
+`ReactionBar`, `SettingsGroup` + `MenuItemRow`, `ErrorBanner`,
 `EmptyState`, `ActionsBottomSheet`, `ConfirmDialog`, `ExternalUrlWarningDialog`, `ChipBadge`.
 Extend these rather than restyling locally.
+App chrome lives in `ui/nav/`: `UmbraBottomBar` (icon-only tabs, corona unread dot), `ComposeFab`
+(the eclipse compose button) and `UmbraDrawerContent`, all placed by `UmbraShell`. Screens never
+draw their own bottom bar or compose button; check wide chrome at 360dp (`NARROW_PHONE`).
 
 ## Rules
 

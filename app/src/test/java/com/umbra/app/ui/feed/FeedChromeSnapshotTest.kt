@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.umbra.app.ui.components.ErrorBanner
-import com.umbra.app.ui.components.QuickActionBottomBar
 import com.umbra.app.ui.snapshot.SnapshotFixtures
 import com.umbra.app.ui.snapshot.SnapshotHost
 import com.umbra.app.ui.snapshot.PHONE
@@ -22,8 +20,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The feed's chrome (top bar, banner, notes, floating nav) assembled the way FeedScreen lays it
- * out. Lives in the feed package because FeedTopBar is internal to it.
+ * The feed's chrome (top bar, banner, notes) assembled the way FeedScreen lays it out; the
+ * bottom bar and drawer around it are NavShellSnapshotTest's. Lives in the feed package because
+ * FeedTopBar is internal to it.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -51,10 +50,6 @@ class FeedChromeSnapshotTest {
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                QuickActionBottomBar(
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    onGoTop = {}, onCompose = {}, onRelays = {}, onSettings = {}, onFilters = {}
-                )
             }
         }
     }
@@ -94,10 +89,6 @@ class FeedChromeSnapshotTest {
                             )
                         }
                     }
-                    QuickActionBottomBar(
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        onGoTop = {}, onCompose = {}, onRelays = {}, onSettings = {}, onFilters = {}
-                    )
                 }
             }
         }
@@ -114,29 +105,6 @@ class FeedChromeSnapshotTest {
                     FeedSearchBar(query = "", onQueryChange = {}, onClear = {}, autoFocus = false)
                 }
             }
-        }
-    }
-
-    @Test
-    fun drawer() {
-        snapshot("FeedChrome_drawer") {
-            FeedDrawerContent(
-                currentProfile = SnapshotFixtures.alice,
-                currentPubkey = SnapshotFixtures.ALICE,
-                onProfile = {}, onRelays = {}, onFilters = {}, onSettings = {}, onLogout = {},
-                userRepository = SnapshotFixtures.userRepository
-            )
-        }
-    }
-
-    @Test
-    fun drawerAnonymous() {
-        snapshot("FeedChrome_drawerAnonymous") {
-            FeedDrawerContent(
-                currentProfile = null,
-                currentPubkey = null,
-                onProfile = {}, onRelays = {}, onFilters = {}, onSettings = {}, onLogout = {}
-            )
         }
     }
 }
