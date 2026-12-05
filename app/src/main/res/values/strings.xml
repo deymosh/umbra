@@ -6,7 +6,10 @@
     <string name="copy_npub_toast">npub copied</string>
     <string name="menu_profile">Profile</string>
     <string name="tab_home">Home</string>
-    <string name="tab_unread_cd">%1$s, new activity</string>
+    <plurals name="tab_unread_count_cd">
+        <item quantity="one">%1$s, %2$d unread</item>
+        <item quantity="other">%1$s, %2$d unread</item>
+    </plurals>
     <string name="menu_relays">Relays</string>
     <string name="menu_feed_filters">Feed filters</string>
     <string name="menu_settings">Settings</string>
@@ -740,7 +743,8 @@
     <string name="zap_cd">Zap or pay</string>
     <string name="notifications_title">Notifications</string>
     <string name="notifications_filter_all">All</string>
-    <string name="notifications_filter_replies">Replies &amp; mentions</string>
+    <string name="notifications_filter_mentions">Mentions</string>
+    <string name="notifications_mark_all_read">Mark all read</string>
     <string name="notifications_filter_zaps">Zaps</string>
     <string name="notifications_filter_reactions">Reactions</string>
     <string name="notifications_empty">Nothing yet</string>

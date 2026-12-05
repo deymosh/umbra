@@ -27,7 +27,8 @@ import kotlinx.coroutines.launch
 
 enum class NotificationFilter(val types: Set<NotificationType>) {
     ALL(NotificationType.entries.toSet()),
-    REPLIES(setOf(NotificationType.REPLY, NotificationType.MENTION)),
+    /** Replies and mentions: the rows where someone wrote to the user. */
+    MENTIONS(setOf(NotificationType.REPLY, NotificationType.MENTION)),
     ZAPS(setOf(NotificationType.ZAP)),
     REACTIONS(setOf(NotificationType.REACTION, NotificationType.REPOST))
 }
@@ -48,6 +49,9 @@ data class NotificationsState(
     val olderExhausted: Boolean = false
 ) {
     val visible: List<NotificationGroup> get() = groups.filter { it.type in filter.types }
+
+    /** Some row is still highlighted as new; "Mark all read" has something to clear. */
+    val hasUnseen: Boolean get() = (groups.firstOrNull()?.latestAt ?: 0) > seenAt
 }
 
 @HiltViewModel
@@ -106,6 +110,17 @@ class NotificationsViewModel @Inject constructor(
     }
 
     fun setFilter(filter: NotificationFilter) = _state.update { it.copy(filter = filter) }
+
+    /**
+     * Moves the read watermark to the newest row and clears this visit's highlights. Viewing the
+     * screen already advances the stored watermark (the tab badge), but rows stay highlighted for
+     * the rest of the visit until the user dismisses them here.
+     */
+    fun markAllRead() {
+        val newest = _state.value.groups.firstOrNull()?.latestAt ?: return
+        userPreferences.markNotificationsSeen(newest)
+        _state.update { it.copy(seenAt = maxOf(it.seenAt, newest)) }
+    }
 
     private val pullRefresh = PullRefreshController(viewModelScope)
     val isRefreshing: StateFlow<Boolean> = pullRefresh.isRefreshing

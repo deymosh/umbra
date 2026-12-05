@@ -28,6 +28,13 @@ data class NotificationGroup(
     val zapComment: String? = null
 )
 
+/**
+ * How many rows changed after the read watermark [seenAt] (epoch seconds). A grouped row counts
+ * once however many reactions or zaps it gathered since, matching the highlight on screen.
+ */
+fun unreadNotificationCount(groups: List<NotificationGroup>, seenAt: Long): Int =
+    groups.count { it.latestAt > seenAt }
+
 /** A validated NIP-57 receipt's payer, amount and message. The payer is the zap request's
  * author — the receipt itself is signed by the recipient's wallet server, never the payer. */
 data class ZapReceipt(val senderPubkey: String, val amountSats: Long, val comment: String?, val targetEventId: String?)

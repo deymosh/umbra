@@ -64,7 +64,7 @@ fun UmbraShell(
                     UmbraBottomBar(
                         tabs = tabs,
                         selected = shell.selectedTab,
-                        hasUnreadNotifications = shellState.hasUnreadNotifications,
+                        unreadNotifications = shellState.unreadNotificationCount,
                         onSelect = shell::selectTab
                     )
                 }

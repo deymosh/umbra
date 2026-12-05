@@ -28,19 +28,21 @@ class NavShellSnapshotTest {
     private val signedIn = ShellState(
         signerPubkey = SnapshotFixtures.BOB,
         profile = SnapshotFixtures.bob,
-        hasUnreadNotifications = true
+        unreadNotificationCount = 3
     )
 
     @Test
     fun bottomBar() {
         snapshot("Shell_bottomBar") {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                UmbraBottomBar(UmbraTab.entries, UmbraTab.Home, hasUnreadNotifications = true, onSelect = {})
-                UmbraBottomBar(UmbraTab.entries, UmbraTab.Search, hasUnreadNotifications = true, onSelect = {})
-                UmbraBottomBar(UmbraTab.entries, UmbraTab.Notifications, hasUnreadNotifications = false, onSelect = {})
-                UmbraBottomBar(UmbraTab.entries, UmbraTab.Profile, hasUnreadNotifications = false, onSelect = {})
+                UmbraBottomBar(UmbraTab.entries, UmbraTab.Home, unreadNotifications = 3, onSelect = {})
+                UmbraBottomBar(UmbraTab.entries, UmbraTab.Search, unreadNotifications = 42, onSelect = {})
+                // Past 99 the badge caps at "99+".
+                UmbraBottomBar(UmbraTab.entries, UmbraTab.Home, unreadNotifications = 128, onSelect = {})
+                UmbraBottomBar(UmbraTab.entries, UmbraTab.Notifications, unreadNotifications = 0, onSelect = {})
+                UmbraBottomBar(UmbraTab.entries, UmbraTab.Profile, unreadNotifications = 0, onSelect = {})
                 // Read-only session: no signer, so only the tabs that don't need one.
-                UmbraBottomBar(UmbraTab.visibleFor(canSign = false), UmbraTab.Search, hasUnreadNotifications = false, onSelect = {})
+                UmbraBottomBar(UmbraTab.visibleFor(canSign = false), UmbraTab.Search, unreadNotifications = 0, onSelect = {})
             }
         }
     }

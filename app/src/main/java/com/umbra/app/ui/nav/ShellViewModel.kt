@@ -3,6 +3,7 @@ package com.umbra.app.ui.nav
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.umbra.app.domain.notifications.unreadNotificationCount
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.domain.repository.UserRepository
@@ -24,7 +25,8 @@ data class ShellState(
     /** The signed-in user's pubkey; null for anonymous read-only sessions and when signed out. */
     val signerPubkey: String? = null,
     val profile: UserProfile? = null,
-    val hasUnreadNotifications: Boolean = false
+    /** Notification rows newer than the read watermark; the Notifications tab's badge. */
+    val unreadNotificationCount: Int = 0
 ) {
     val canSign: Boolean get() = signerPubkey != null
     val tabs: List<UmbraTab> get() = UmbraTab.visibleFor(canSign)
@@ -32,7 +34,7 @@ data class ShellState(
 
 /**
  * What the bottom bar and drawer show about the session: which tabs exist, the identity at the
- * top of the drawer, and the Notifications tab's unread dot. Lives as long as the shell does and
+ * top of the drawer, and the Notifications tab's unread count. Lives as long as the shell does and
  * follows sign-in and sign-out through the pubkey flow.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -61,7 +63,7 @@ class ShellViewModel @Inject constructor(
                     ShellState(
                         signerPubkey = signer,
                         profile = profile,
-                        hasUnreadNotifications = (groups.firstOrNull()?.latestAt ?: 0) > seenAt
+                        unreadNotificationCount = unreadNotificationCount(groups, seenAt)
                     )
                 }
             }
