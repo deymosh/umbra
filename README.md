@@ -53,6 +53,7 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 - **Threads & comments** — full reply trees that open on the note you tapped, plus NIP-22 comments rendered and composed for anything that isn't a plain note
 - **Hashtag feeds, bookmarks and read later** — follow a tag, save notes to your NIP-51 bookmark list, or keep a private on-device reading queue
 - **Notifications** — replies, mentions, reactions, reposts and zaps grouped per note, with an unread marker
+- **Bottom-bar navigation** — Home, Notifications, Bookmarks and Profile tabs that each keep their own back stack, a compose button, and a drawer for relays, filters, lists and settings
 - **Profiles** — notes, replies, pictures, pinned notes, counters (NIP-45 COUNT where relays support it) and NIP-05 verification state
 - **Search** — search events by content, author, or profile name (NIP-50 relay search)
 

@@ -35,6 +35,10 @@ class MyScreenSnapshotTest {
 - Use `SnapshotFixtures` for profiles/notes. Its fake `UserRepository` answers "nothing cached",
   and fixture profiles have no picture URL, so nothing ever reaches the network.
 - `application = Application::class` keeps the Hilt app (Tor, database, relays) from starting.
+- `qualifiers = PHONE` is a 412dp phone. Chrome that spans the screen width (the bottom bar and
+  drawer, `NavShellSnapshotTest`) uses `NARROW_PHONE`, 360dp, the narrowest common phone.
+- Avoid note cards in new goldens unless the test is about them: they render relative
+  timestamps ("19m"), so every recording rewrites them.
 
 ## How it's wired
 

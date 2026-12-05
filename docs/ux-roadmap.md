@@ -33,11 +33,14 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
 
 ## Phase 2: navigation shell
 
-- A persistent bottom bar on every main screen: Home, Search, Notifications, Messages (Bookmarks
-  until messages exist), Profile. Re-tapping a tab scrolls to the top; each tab keeps its own back
-  stack; Notifications carries an unread count.
-- Compose as its own floating button. Relays, feed filters and settings move into a drawer that is
-  reachable from every main screen.
+- **Bottom bar — shipped.** Home, Notifications, Bookmarks (until messages exist) and Profile, each
+  a tab with its own back stack. Re-tapping a tab pops to its root, then scrolls it to the top;
+  Notifications carries an unread dot (a count comes with the Notifications-tab step below).
+  Anonymous sessions only have Home, so they get no bar. Search joins the bar with the search
+  screen.
+- **Compose button and shared drawer — shipped.** Compose is a floating button on every tab root.
+  People lists, read later, relays, feed filters and settings live in a drawer that opens from any
+  tab root (avatar or edge swipe).
 - A search screen (people, notes, hashtags, recent searches) on every main screen's top bar.
 
 ## Phase 3: feeds

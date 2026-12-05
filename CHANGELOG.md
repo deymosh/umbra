@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Tracking parameters stripped from opened links; optional panic wipe
 - NIP-30 custom emoji in the composer: your kind-10030 list and referenced 30030 sets are suggested while typing `:`, and used emoji are tagged on publish
 - Pull to refresh on the home feed, notifications and threads: each connected relay is asked again only for what it hasn't sent yet
+- A bottom bar with Home, Notifications, Bookmarks and Profile tabs: each tab keeps its own back stack, re-tapping a tab returns to its root and then scrolls it to the top, and Notifications carries the unread dot
 
 ### Changed
 
@@ -29,7 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - New notes slide in when you're resting at the top of the feed instead of waiting behind a "new notes" pill
 - Long notes preview at about one tweet (five lines, ~280 characters) before "Show more", and stay expanded while you scroll
 - Note action buttons are 40dp tall, meeting the design system's touch-target size
-- Screens navigate through one app navigator rather than each building routes, groundwork for the bottom-bar shell
+- Screens navigate through one app navigator rather than each building routes
+- Compose is a floating button on every tab root, replacing the feed's floating action pill; Relays, Feed filters, Settings, People lists and Read later live in a drawer that opens from any tab root (avatar or edge swipe)
+- Notifications are marked seen only while the Notifications tab is on screen, and each visit highlights what arrived since the last one
 
 ### Fixed
 
