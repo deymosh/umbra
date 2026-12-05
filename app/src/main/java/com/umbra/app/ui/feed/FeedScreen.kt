@@ -250,6 +250,19 @@ fun FeedScreen(
             viewModel.onFeedAtTop()
         }
     }
+    // Resting at the very top, new notes slide in instead of piling up behind the pill: the keyed
+    // list holds the previously-top note in place, so after a prepend that note sits exactly at the
+    // viewport top but no longer at index 0 — a state only a prepend while at the top produces.
+    // Scrolled down, the list stays put and the pill counts what arrived above.
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+            first != null && first.index > 0 && first.offset == 0 &&
+                first.key == newestSeenEventId && !listState.isScrollInProgress
+        }
+            .distinctUntilChanged()
+            .collect { slideIn -> if (slideIn) listState.scrollToItem(0) }
+    }
     val newNotesAbove = remember(filteredEvents, newestSeenEventId) {
         newestSeenEventId?.let { seen -> filteredEvents.indexOfFirst { it.id == seen } }?.coerceAtLeast(0) ?: 0
     }
