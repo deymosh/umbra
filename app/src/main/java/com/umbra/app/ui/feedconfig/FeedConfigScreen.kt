@@ -53,10 +53,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
+import com.umbra.app.ui.nav.AppNavigator
 import com.umbra.app.R
 import com.umbra.app.domain.feed.FeedFilter
-import com.umbra.app.ui.Screen
 import com.umbra.app.ui.common.resolve
 import com.umbra.app.ui.components.ChipBadge
 import com.umbra.app.ui.components.EmptyState
@@ -68,7 +67,7 @@ import com.umbra.app.ui.components.UmbraTopAppBarDefaults
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FeedConfigScreen(
-    navController: NavController,
+    navigator: AppNavigator,
     viewModel: FeedConfigViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -103,13 +102,13 @@ fun FeedConfigScreen(
         UmbraTopAppBar(
             title = { Text(stringResource(R.string.feed_settings)) },
             navigationIcon = {
-                UmbraTopAppBarDefaults.BackNavigationIcon(onClick = { navController.popBackStack() })
+                UmbraTopAppBarDefaults.BackNavigationIcon(onClick = { navigator.back() })
             },
             actions = {
                 IconButton(
                     onClick = {
                         viewModel.openAddDialog()
-                        navController.navigate(Screen.FeedFilterEdit.route)
+                        navigator.openFeedFilterEdit()
                     }
                 ) {
                     Icon(
@@ -146,7 +145,7 @@ fun FeedConfigScreen(
                         icon = Icons.AutoMirrored.Outlined.VolumeOff,
                         title = stringResource(R.string.mutes_title),
                         subtitle = stringResource(R.string.mutes_entry_body),
-                        onClick = { navController.navigate(Screen.MuteList.route) },
+                        onClick = { navigator.openMuteList() },
                         showDivider = false
                     )
                 }
@@ -162,7 +161,7 @@ fun FeedConfigScreen(
                         filter = filter,
                         onEdit = {
                             viewModel.startEditingFilter(filter)
-                            navController.navigate(Screen.FeedFilterEdit.route)
+                            navigator.openFeedFilterEdit()
                         },
                         onDeactivate = { viewModel.setFilterActive(filter.id, false) }
                     )
@@ -183,7 +182,7 @@ fun FeedConfigScreen(
                         onActivate = { viewModel.setFilterActive(filter.id, true) },
                         onEdit = {
                             viewModel.startEditingFilter(filter)
-                            navController.navigate(Screen.FeedFilterEdit.route)
+                            navigator.openFeedFilterEdit()
                         },
                         onDelete = { viewModel.deleteFilter(filter.id) }
                     )

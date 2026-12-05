@@ -39,7 +39,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.umbra.app.ui.auth.LoginViewModel
-import androidx.navigation.NavController
+import com.umbra.app.ui.nav.AppNavigator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.umbra.app.R
@@ -49,7 +49,6 @@ import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip25.ReactionEmoji
 import com.umbra.app.domain.nip30.CustomEmoji
 import com.umbra.app.domain.profile.UserProfile
-import com.umbra.app.ui.Screen
 import com.umbra.app.ui.common.resolve
 import com.umbra.app.ui.components.EmptyState
 import androidx.compose.foundation.border
@@ -118,7 +117,7 @@ private fun ImmutableMapSnapshot<String, UserProfile>.profileFor(pubkey: String?
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedScreen(
-    navController: NavController,
+    navigator: AppNavigator,
     viewModel: FeedViewModel,
     loginViewModel: LoginViewModel
 ) {
@@ -137,7 +136,7 @@ fun FeedScreen(
     val eventsById = remember(feedState.events, feedState.resolvedQuotedEvents) {
         feedState.events.associateBy { it.id } + feedState.resolvedQuotedEvents.toMap()
     }
-    val currentNavController by rememberUpdatedState(navController)
+    val currentNavigator by rememberUpdatedState(navigator)
     val onLike = remember(viewModel) {
         { event: Event, content: String, emoji: CustomEmoji? -> viewModel.likeEvent(event, content, emoji) }
     }
@@ -159,9 +158,9 @@ fun FeedScreen(
     // the user had appeared to vanish even though the backstack entry itself was preserved.
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
-    val logout = rememberPrivacyLogout(navController, loginViewModel, onFinished = { scope.launch { drawerState.close() } })
+    val logout = rememberPrivacyLogout(navigator, loginViewModel, onFinished = { scope.launch { drawerState.close() } })
     val panicWipeEnabled by loginViewModel.panicWipeEnabled.collectAsStateWithLifecycle()
-    // Permanently stable (remember with no keys) — `feedState`/`currentNavController` are
+    // Permanently stable (remember with no keys) — `feedState`/`currentNavigator` are
     // delegated State reads, so referencing them *inside* these lambda bodies (rather than
     // capturing a snapshot via a remember key) always sees the latest value without needing a
     // fresh lambda instance. Previously these were built as raw inline lambdas at the
@@ -172,17 +171,17 @@ fun FeedScreen(
     val isLikedForEvent = remember { { eventId: String -> feedState.interactions[eventId]?.liked ?: false } }
     val isRepostedForEvent = remember { { eventId: String -> feedState.interactions[eventId]?.shared ?: false } }
     val isPinnedForEvent = remember { { eventId: String -> feedState.pinnedEventIds.contains(eventId) } }
-    val onEventClickStable = remember { { event: Event -> currentNavController.navigate(Screen.Thread.forEvent(event.id)) } }
-    val onProfileClickStable = remember { { pubkey: String -> currentNavController.navigate(Screen.Profile.forPubkey(pubkey)) } }
-    val onEventReferenceClickStable = remember { { eventId: String -> currentNavController.navigate(Screen.Thread.forEvent(eventId)) } }
+    val onEventClickStable = remember { { event: Event -> currentNavigator.openThread(event.id) } }
+    val onProfileClickStable = remember { { pubkey: String -> currentNavigator.openProfile(pubkey) } }
+    val onEventReferenceClickStable = remember { { eventId: String -> currentNavigator.openThread(eventId) } }
     val onReplyStable = remember {
         { event: Event ->
-            currentNavController.navigate(Screen.Composer.reply(event.id))
+            currentNavigator.reply(event.id)
             viewModel.replyToEvent(event)
         }
     }
     val onQuoteStable = remember {
-        { event: Event -> currentNavController.navigate(Screen.Composer.quote(event.id)) }
+        { event: Event -> currentNavigator.quote(event.id) }
     }
     val onPinStable = remember(viewModel) { { event: Event -> viewModel.togglePin(event) } }
     val searchableEvents = remember(feedState.events, relaySearchResults, searchQuery) {
@@ -310,38 +309,36 @@ fun FeedScreen(
                 onProfile = {
                     val pubkey = feedState.currentUserPubkey
                     if (!pubkey.isNullOrBlank()) {
-                        navController.navigate(Screen.Profile.forPubkey(pubkey))
+                        navigator.openProfile(pubkey)
                     }
                     scope.launch { drawerState.close() }
                 },
                 onRelays = {
-                    navController.navigate(Screen.RelayConfig.route)
+                    navigator.openRelays()
                     scope.launch { drawerState.close() }
                 },
                 onBookmarks = if (currentPubkey.isNullOrBlank() || !viewModel.canSignEvents()) null else {
                     {
-                        navController.navigate(Screen.Bookmarks.route)
+                        navigator.openBookmarks()
                         scope.launch { drawerState.close() }
                     }
                 },
                 onPeopleLists = if (currentPubkey.isNullOrBlank() || !viewModel.canSignEvents()) null else {
                     {
-                        navController.navigate(Screen.FollowSets.route)
+                        navigator.openFollowSets()
                         scope.launch { drawerState.close() }
                     }
                 },
                 onReadLater = {
-                    navController.navigate(Screen.ReadLater.route)
+                    navigator.openReadLater()
                     scope.launch { drawerState.close() }
                 },
                 onFilters = {
-                    navController.navigate(Screen.FeedConfig.route)
+                    navigator.openFeedFilters()
                     scope.launch { drawerState.close() }
                 },
                 onSettings = {
-                    navController.navigate(Screen.Settings.route) {
-                        launchSingleTop = true
-                    }
+                    navigator.openSettings()
                     scope.launch { drawerState.close() }
                 },
                 onLogout = logout
@@ -363,9 +360,9 @@ fun FeedScreen(
                 isTorConnected = feedState.isTorConnected,
                 isTorStarting = feedState.torStatus == "STARTING_TOR",
                 onAvatarClick = { scope.launch { drawerState.open() } },
-                onStatusClick = { navController.navigate(Screen.RelayConfig.route) },
+                onStatusClick = { navigator.openRelays() },
                 onNotifications = if (currentPubkey.isNullOrBlank() || !viewModel.canSignEvents()) null else {
-                    { navController.navigate(Screen.Notifications.route) }
+                    { navigator.openNotifications() }
                 },
                 hasUnreadNotifications = hasUnreadNotifications,
                 onWordmarkLongPress = if (panicWipeEnabled) logout else null,
@@ -400,7 +397,7 @@ fun FeedScreen(
                 feedState.errorMessage?.let { message ->
                     val bannerRelayId = feedState.errorRelayId
                     val onBannerClick: (() -> Unit)? = if (bannerRelayId != null) {
-                        { currentNavController.navigate(Screen.RelayDetails.forRelay(bannerRelayId)) }
+                        { currentNavigator.openRelayDetails(bannerRelayId) }
                     } else {
                         null
                     }
@@ -443,13 +440,11 @@ fun FeedScreen(
                             .padding(bottom = 6.dp)
                             .zIndex(2f),
                         onGoTop = { scope.launch { listState.scrollToTopImmediate() } },
-                        onCompose = { currentNavController.navigate(Screen.Composer.new()) },
-                        onRelays = { navController.navigate(Screen.RelayConfig.route) },
-                        onFilters = { navController.navigate(Screen.FeedConfig.route) },
+                        onCompose = { currentNavigator.compose() },
+                        onRelays = { navigator.openRelays() },
+                        onFilters = { navigator.openFeedFilters() },
                         onSettings = {
-                            navController.navigate(Screen.Settings.route) {
-                                launchSingleTop = true
-                            }
+                            navigator.openSettings()
                         }
                     )
                 }
@@ -489,13 +484,11 @@ fun FeedScreen(
                                     .padding(bottom = 6.dp)
                                     .zIndex(2f),
                                 onGoTop = { scope.launch { listState.scrollToTopImmediate() } },
-                                onCompose = { currentNavController.navigate(Screen.Composer.new()) },
-                                onRelays = { navController.navigate(Screen.RelayConfig.route) },
-                                onFilters = { navController.navigate(Screen.FeedConfig.route) },
+                                onCompose = { currentNavigator.compose() },
+                                onRelays = { navigator.openRelays() },
+                                onFilters = { navigator.openFeedFilters() },
                                 onSettings = {
-                                    navController.navigate(Screen.Settings.route) {
-                                        launchSingleTop = true
-                                    }
+                                    navigator.openSettings()
                                 }
                             )
                         }

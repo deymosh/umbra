@@ -71,6 +71,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.umbra.app.ui.hashtag.HashtagScreen
 import com.umbra.app.ui.hashtag.HashtagViewModel
 import com.umbra.app.ui.hashtag.LocalHashtagNavigator
+import com.umbra.app.ui.nav.rememberAppNavigator
 import com.umbra.app.ui.networkusage.NetworkUsageScreen
 import com.umbra.app.ui.networkusage.NetworkUsageViewModel
 import com.umbra.app.ui.notifications.NotificationsScreen
@@ -244,6 +245,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
     // happens to be open. See AppSessionEffects' own doc comment.
     AppSessionEffects()
     val navController = rememberNavController()
+    val navigator = rememberAppNavigator(navController)
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -324,17 +326,17 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
         if (currentRoute != Screen.Feed.route) return@LaunchedEffect
 
         when (val entity = resolveNostrUri(deepLinkUri)) {
-            is NostrUriEntity.Profile -> navController.navigate(Screen.Profile.forPubkey(entity.pubkey))
+            is NostrUriEntity.Profile -> navigator.openProfile(entity.pubkey)
             // deepLinkUri itself, not entity.eventId: a nevent1 deep link's relay hints (NIP-19
             // TLV type 1) are exactly what makes an externally-shared link resolvable at all when
             // the event isn't on any relay we're already connected to — Screen.Thread.forEvent's
             // argument is a generic reference ThreadViewModel.resolveAnchorFromReference parses
             // the same way regardless of form, so passing the bare id here would silently drop
             // them right before the one lookup that could use them.
-            is NostrUriEntity.Note -> navController.navigate(Screen.Thread.forEvent(deepLinkUri))
+            is NostrUriEntity.Note -> navigator.openThread(deepLinkUri)
             // The thread screen resolves an naddr reference itself (cache, then relays), so an
             // article or other addressable event opens there instead of the link doing nothing.
-            is NostrUriEntity.Address -> navController.navigate(Screen.Thread.forEvent(deepLinkUri))
+            is NostrUriEntity.Address -> navigator.openThread(deepLinkUri)
             null -> Unit
         }
         deepLinkConsumed = true
@@ -423,7 +425,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
         LocalCustomEmojiGroups provides customEmojiGroups,
         LocalBookmarks provides bookmarkActions,
         LocalPeopleLists provides if (followSetsViewModel.canEdit) followSetsViewModel::openPicker else null,
-        LocalHashtagNavigator provides { tag -> navController.navigate(Screen.Hashtag.forTag(tag)) },
+        LocalHashtagNavigator provides navigator::openHashtag,
         LocalReadLater provides readLaterActions
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -437,7 +439,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
     ) {
         composable(Screen.Login.route) {
             val loginViewModel: LoginViewModel = hiltViewModel()
-            LoginScreen(navController = navController, viewModel = loginViewModel)
+            LoginScreen(navigator = navigator, viewModel = loginViewModel)
         }
         composable(Screen.TorGate.route) {
             val torGateViewModel: TorGateViewModel = hiltViewModel()
@@ -454,76 +456,76 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
         composable(Screen.Feed.route) {
             val feedViewModel: FeedViewModel = hiltViewModel()
             val loginViewModel: LoginViewModel = hiltViewModel()
-            FeedScreen(navController = navController, viewModel = feedViewModel, loginViewModel = loginViewModel)
+            FeedScreen(navigator = navigator, viewModel = feedViewModel, loginViewModel = loginViewModel)
         }
         composable(Screen.Thread.route) {
             val threadViewModel: ThreadViewModel = hiltViewModel()
-            ThreadScreen(onBack = { navController.popBackStack() }, navController = navController, viewModel = threadViewModel)
+            ThreadScreen(onBack = { navigator.back() }, navigator = navigator, viewModel = threadViewModel)
         }
         composable(Screen.Notifications.route) {
             val notificationsViewModel: NotificationsViewModel = hiltViewModel()
             NotificationsScreen(
                 viewModel = notificationsViewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenThread = { navController.navigate(Screen.Thread.forEvent(it)) },
-                onOpenProfile = { navController.navigate(Screen.Profile.forPubkey(it)) }
+                onNavigateBack = { navigator.back() },
+                onOpenThread = { navigator.openThread(it) },
+                onOpenProfile = { navigator.openProfile(it) }
             )
         }
         composable(Screen.Hashtag.route) {
             val hashtagViewModel: HashtagViewModel = hiltViewModel()
             HashtagScreen(
                 viewModel = hashtagViewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenThread = { navController.navigate(Screen.Thread.forEvent(it)) },
-                onOpenProfile = { navController.navigate(Screen.Profile.forPubkey(it)) },
-                onReply = { navController.navigate(Screen.Composer.reply(it.id)) },
-                onQuote = { navController.navigate(Screen.Composer.quote(it.id)) }
+                onNavigateBack = { navigator.back() },
+                onOpenThread = { navigator.openThread(it) },
+                onOpenProfile = { navigator.openProfile(it) },
+                onReply = { navigator.reply(it.id) },
+                onQuote = { navigator.quote(it.id) }
             )
         }
         composable(Screen.Bookmarks.route) {
             BookmarksScreen(
                 viewModel = bookmarksViewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenThread = { navController.navigate(Screen.Thread.forEvent(it)) },
-                onOpenProfile = { navController.navigate(Screen.Profile.forPubkey(it)) }
+                onNavigateBack = { navigator.back() },
+                onOpenThread = { navigator.openThread(it) },
+                onOpenProfile = { navigator.openProfile(it) }
             )
         }
         composable(Screen.FollowSets.route) {
             FollowSetsScreen(
                 viewModel = followSetsViewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenProfile = { navController.navigate(Screen.Profile.forPubkey(it)) }
+                onNavigateBack = { navigator.back() },
+                onOpenProfile = { navigator.openProfile(it) }
             )
         }
         composable(Screen.MuteList.route) {
             MuteListScreen(
                 viewModel = hiltViewModel<MuteListViewModel>(),
-                onNavigateBack = { navController.popBackStack() },
-                onOpenProfile = { navController.navigate(Screen.Profile.forPubkey(it)) },
-                onOpenThread = { navController.navigate(Screen.Thread.forEvent(it)) }
+                onNavigateBack = { navigator.back() },
+                onOpenProfile = { navigator.openProfile(it) },
+                onOpenThread = { navigator.openThread(it) }
             )
         }
         composable(Screen.EmojiPacks.route) {
             EmojiPacksScreen(
                 viewModel = hiltViewModel<EmojiPacksViewModel>(),
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navigator.back() }
             )
         }
         composable(Screen.ReadLater.route) {
             ReadLaterScreen(
                 viewModel = readLaterViewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenThread = { navController.navigate(Screen.Thread.forEvent(it)) },
-                onOpenProfile = { navController.navigate(Screen.Profile.forPubkey(it)) }
+                onNavigateBack = { navigator.back() },
+                onOpenThread = { navigator.openThread(it) },
+                onOpenProfile = { navigator.openProfile(it) }
             )
         }
         composable(Screen.NetworkUsage.route) {
             val networkUsageViewModel: NetworkUsageViewModel = hiltViewModel()
-            NetworkUsageScreen(viewModel = networkUsageViewModel, onNavigateBack = { navController.popBackStack() })
+            NetworkUsageScreen(viewModel = networkUsageViewModel, onNavigateBack = { navigator.back() })
         }
         composable(Screen.Settings.route) {
             val loginViewModel: LoginViewModel = hiltViewModel()
-            SettingsScreen(navController = navController, loginViewModel = loginViewModel)
+            SettingsScreen(navigator = navigator, loginViewModel = loginViewModel)
         }
         // RelayConfig/RelayDetails/ActiveSubscriptions nested under one graph so they share a
         // single RelayConfigViewModel (scoped to this graph's own back-stack entry, via
@@ -544,7 +546,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
             composable(Screen.RelayConfig.route) { backStackEntry ->
                 val relayGraphEntry = remember(backStackEntry) { navController.getBackStackEntry(Screen.RelayGraph.route) }
                 val relayConfigViewModel: RelayConfigViewModel = hiltViewModel(relayGraphEntry)
-                RelayConfigScreen(navController = navController, viewModel = relayConfigViewModel)
+                RelayConfigScreen(navigator = navigator, viewModel = relayConfigViewModel)
             }
             composable(Screen.RelayDetails.route) { backStackEntry ->
                 val relayId = backStackEntry.arguments?.getString("relayId")
@@ -552,7 +554,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                     val relayGraphEntry = remember(backStackEntry) { navController.getBackStackEntry(Screen.RelayGraph.route) }
                     val relayConfigViewModel: RelayConfigViewModel = hiltViewModel(relayGraphEntry)
                     RelayDetailsScreen(
-                        navController = navController,
+                        navigator = navigator,
                         relayId = relayId,
                         viewModel = relayConfigViewModel
                     )
@@ -561,7 +563,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
             composable(Screen.ActiveSubscriptions.route) { backStackEntry ->
                 val relayGraphEntry = remember(backStackEntry) { navController.getBackStackEntry(Screen.RelayGraph.route) }
                 val relayConfigViewModel: RelayConfigViewModel = hiltViewModel(relayGraphEntry)
-                ActiveSubscriptionsScreen(navController = navController, viewModel = relayConfigViewModel)
+                ActiveSubscriptionsScreen(navigator = navigator, viewModel = relayConfigViewModel)
             }
             composable(Screen.RelayManagement.route) { backStackEntry ->
                 val relayId = backStackEntry.arguments?.getString("relayId")
@@ -574,7 +576,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                     val relayUrl = relayState.relays.firstOrNull { it.id == relayId }?.url
                     if (relayUrl != null) {
                         RelayManagementScreen(
-                            navController = navController,
+                            navigator = navigator,
                             relayUrl = relayUrl,
                             viewModel = hiltViewModel()
                         )
@@ -586,57 +588,57 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
             composable(Screen.FeedConfig.route) { backStackEntry ->
                 val feedConfigGraphEntry = remember(backStackEntry) { navController.getBackStackEntry(Screen.FeedConfigGraph.route) }
                 val feedConfigViewModel: FeedConfigViewModel = hiltViewModel(feedConfigGraphEntry)
-                FeedConfigScreen(navController = navController, viewModel = feedConfigViewModel)
+                FeedConfigScreen(navigator = navigator, viewModel = feedConfigViewModel)
             }
             composable(Screen.FeedFilterEdit.route) { backStackEntry ->
                 val feedConfigGraphEntry = remember(backStackEntry) { navController.getBackStackEntry(Screen.FeedConfigGraph.route) }
                 val feedConfigViewModel: FeedConfigViewModel = hiltViewModel(feedConfigGraphEntry)
-                FeedFilterEditScreen(navController = navController, viewModel = feedConfigViewModel)
+                FeedFilterEditScreen(navigator = navigator, viewModel = feedConfigViewModel)
             }
         }
         composable(Screen.BlossomServers.route) {
             val blossomServersViewModel: BlossomServersViewModel = hiltViewModel()
             BlossomServersScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navigator.back() },
                 viewModel = blossomServersViewModel
             )
         }
         composable(Screen.DeveloperOptions.route) {
             val developerOptionsViewModel: DeveloperOptionsViewModel = hiltViewModel()
             DeveloperOptionsScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navigator.back() },
                 viewModel = developerOptionsViewModel
             )
         }
         composable(Screen.Appearance.route) {
             val appearanceViewModel: AppearanceViewModel = hiltViewModel()
             AppearanceScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navigator.back() },
                 viewModel = appearanceViewModel
             )
         }
         composable(Screen.AppResourceUsage.route) {
             val appResourceUsageViewModel: AppResourceUsageViewModel = hiltViewModel()
             AppResourceUsageScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navigator.back() },
                 viewModel = appResourceUsageViewModel
             )
         }
         composable(Screen.DbInspector.route) {
             val dbInspectorViewModel: DbInspectorViewModel = hiltViewModel()
             DbInspectorScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navigator.back() },
                 viewModel = dbInspectorViewModel
             )
         }
         composable(Screen.Profile.route) {
             val profileViewModel: ProfileViewModel = hiltViewModel()
-            ProfileScreen(navController = navController, viewModel = profileViewModel)
+            ProfileScreen(navigator = navigator, viewModel = profileViewModel)
         }
         composable(Screen.EditProfile.route) {
             val editProfileViewModel: EditProfileViewModel = hiltViewModel()
             EditProfileScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navigator.back() },
                 viewModel = editProfileViewModel
             )
         }
@@ -649,8 +651,8 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
         ) {
             val composerViewModel: ComposerViewModel = hiltViewModel()
             ComposerScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onManageEmojiPacks = { navController.navigate(Screen.EmojiPacks.route) },
+                onNavigateBack = { navigator.back() },
+                onManageEmojiPacks = navigator::openEmojiPacks,
                 viewModel = composerViewModel
             )
         }

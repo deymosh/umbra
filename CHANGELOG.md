@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - New notes slide in when you're resting at the top of the feed instead of waiting behind a "new notes" pill
 - Long notes preview at about one tweet (five lines, ~280 characters) before "Show more", and stay expanded while you scroll
 - Note action buttons are 40dp tall, meeting the design system's touch-target size
+- Screens navigate through one app navigator rather than each building routes, groundwork for the bottom-bar shell
 
 ### Fixed
 

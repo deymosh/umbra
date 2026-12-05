@@ -46,7 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
+import com.umbra.app.ui.nav.AppNavigator
 import com.umbra.app.R
 import com.umbra.app.domain.feed.DefaultFeedFilters
 import com.umbra.app.domain.feed.FeedFilter
@@ -69,7 +69,7 @@ import com.umbra.app.ui.components.privateKeyboardOptions
  */
 @Composable
 fun FeedFilterEditScreen(
-    navController: NavController,
+    navigator: AppNavigator,
     viewModel: FeedConfigViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -77,7 +77,7 @@ fun FeedFilterEditScreen(
 
     LaunchedEffect(state.showAddDialog) {
         if (!state.showAddDialog) {
-            navController.popBackStack()
+            navigator.back()
         }
     }
 

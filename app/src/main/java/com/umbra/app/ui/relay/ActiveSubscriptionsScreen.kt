@@ -36,7 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavController
+import com.umbra.app.ui.nav.AppNavigator
 import com.umbra.app.R
 import com.umbra.app.domain.relay.RelayRequestInfo
 import com.umbra.app.domain.relay.groupByPurpose
@@ -55,14 +55,14 @@ import com.umbra.app.ui.theme.MonoStyle
  */
 @Composable
 fun ActiveSubscriptionsScreen(
-    navController: NavController,
+    navigator: AppNavigator,
     viewModel: RelayConfigViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     ActiveSubscriptionsContent(
         requests = state.relayRequests,
         currentUserPubkey = state.currentUserPubkey,
-        onNavigateBack = { navController.popBackStack() }
+        onNavigateBack = { navigator.back() }
     )
 }
 
