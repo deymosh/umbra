@@ -93,6 +93,10 @@ internal class FakeEventRepository(
     override fun setChannelOverlay(channelId: String, overlayFilters: List<EventFilter>) = Unit
     override fun clearChannel(channelId: String) = Unit
     override fun reapplyChannelsToRelay(relayUrl: String) = Unit
+    val refreshedChannels = mutableListOf<String>()
+    override suspend fun refreshChannel(channelId: String, timeoutMs: Long) {
+        refreshedChannels += channelId
+    }
     override suspend fun awaitChannelEoseOrTimeout(channelId: String, timeoutMs: Long) = Unit
 
     override fun loadOlderEvents(channelId: String, untilTimestamp: Long, windowSeconds: Long, limit: Int) {

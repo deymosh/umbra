@@ -23,6 +23,8 @@ import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.usecase.TrackReferencedAuthorUseCase
 import com.umbra.app.domain.media.VideoCacheDataSourceProvider
 import com.umbra.app.ui.common.UiMessage
+import com.umbra.app.ui.common.PULL_REFRESH_TIMEOUT_MS
+import com.umbra.app.ui.common.PullRefreshController
 import com.umbra.app.ui.common.collectViewportHttpPrefetchUrls
 import com.umbra.app.ui.common.collectViewportImagePrefetchUrls
 import com.umbra.app.ui.common.futureEventRecheckTicker
@@ -571,6 +573,15 @@ class ThreadViewModel @Inject constructor(
      * instead of relying on whatever the feed happened to have cached — a thread opened from a
      * profile, link or notification otherwise shows few or no replies.
      */
+    private val pullRefresh = PullRefreshController(viewModelScope)
+    val isRefreshing: StateFlow<Boolean> = pullRefresh.isRefreshing
+
+    /** Pull-to-refresh: asks every connected relay again for this thread's replies and engagement. */
+    fun refresh() {
+        val channelId = threadChannelId ?: return
+        pullRefresh.refresh { eventRepository.refreshChannel(channelId, PULL_REFRESH_TIMEOUT_MS) }
+    }
+
     private fun subscribeToThread(anchor: Event) {
         val channelId = NostrChannels.thread(anchor.id)
         threadChannelId = channelId

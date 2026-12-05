@@ -13,6 +13,8 @@ import com.umbra.app.domain.repository.UserRepository
 import com.umbra.app.domain.usecase.ObserveNotificationsUseCase
 import com.umbra.app.domain.usecase.TrackReferencedAuthorUseCase
 import com.umbra.app.domain.model.NostrChannels
+import com.umbra.app.ui.common.PULL_REFRESH_TIMEOUT_MS
+import com.umbra.app.ui.common.PullRefreshController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -87,6 +89,15 @@ class NotificationsViewModel @Inject constructor(
     }
 
     fun setFilter(filter: NotificationFilter) = _state.update { it.copy(filter = filter) }
+
+    private val pullRefresh = PullRefreshController(viewModelScope)
+    val isRefreshing: StateFlow<Boolean> = pullRefresh.isRefreshing
+
+    /** Pull-to-refresh: asks the inbox relays again for anything they haven't sent yet. */
+    fun refresh() {
+        if (_state.value.isAnonymous) return
+        pullRefresh.refresh { eventRepository.refreshChannel(NostrChannels.INBOX_NOTES, PULL_REFRESH_TIMEOUT_MS) }
+    }
 
     private var requestedOlderAnchor: Long? = null
     private var olderPageJob: Job? = null

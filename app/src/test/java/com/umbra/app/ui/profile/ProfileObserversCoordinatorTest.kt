@@ -222,6 +222,7 @@ class ProfileObserversCoordinatorTest {
         }
 
         override fun reapplyChannelsToRelay(relayUrl: String): Unit = throw NotImplementedError()
+        override suspend fun refreshChannel(channelId: String, timeoutMs: Long): Unit = throw NotImplementedError()
 
         // No-op rather than throw: enqueueFollowProfileHydration's followsHydrationCloseJob launches
         // this unconditionally right after subscribeChannel, in both Test 4 and Test 5.

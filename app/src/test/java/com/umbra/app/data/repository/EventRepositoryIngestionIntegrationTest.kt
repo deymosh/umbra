@@ -159,6 +159,7 @@ class EventRepositoryIngestionIntegrationTest {
         override fun resolveChannelId(relayUrl: String, subscriptionId: String): String? = null
         override fun subscriptionsForChannel(channelId: String): Set<Pair<String, String>> = emptySet()
         override fun clearChannelSubscription(relayUrl: String, channelId: String): String? = null
+        override fun forgetSentFilters(relayUrl: String, channelId: String) = Unit
         override fun registerTrackedSubscription(relayUrl: String, channelId: String, filters: List<EventFilter>): String = ""
         override fun unregisterTrackedSubscription(relayUrl: String, channelId: String): String? = null
         override fun resetSubscriptionBookkeeping() {}

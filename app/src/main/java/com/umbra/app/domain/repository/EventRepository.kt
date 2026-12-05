@@ -123,6 +123,17 @@ interface EventRepository {
     fun reapplyChannelsToRelay(relayUrl: String)
 
     /**
+     * Pull-to-refresh for a live channel: re-sends [channelId]'s current subscription to every
+     * connected relay right away, even when its filters are unchanged (the REQ reuses the open
+     * subscription's id, which replaces it). Where the channel keeps a per-relay `since` watermark
+     * (the home feed, inbox and outbox), a relay is only asked for what arrived after it last
+     * reported being caught up. Suspends until the first refreshed relay answers with EOSE, or
+     * [timeoutMs] passes, or at once when no relay could be asked. Events arrive through the same
+     * flows as the live subscription; later relays keep answering after this returns.
+     */
+    suspend fun refreshChannel(channelId: String, timeoutMs: Long)
+
+    /**
      * Suspends until every relay currently subscribed to [channelId] has sent EOSE (NIP-01: end
      * of stored events — the relay has nothing more to backfill for this REQ), or [timeoutMs]
      * elapses, whichever comes first. Used to close ephemeral/one-shot channels (history pages,

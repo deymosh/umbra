@@ -56,6 +56,8 @@ import com.umbra.app.ui.common.collectViewportEventIds
 import com.umbra.app.ui.common.collectViewportOldestCreatedAt
 import com.umbra.app.ui.common.collectViewportHttpPrefetchUrls
 import com.umbra.app.ui.common.UiMessage
+import com.umbra.app.ui.common.PULL_REFRESH_TIMEOUT_MS
+import com.umbra.app.ui.common.PullRefreshController
 import com.umbra.app.ui.common.collectViewportImagePrefetchUrls
 import com.umbra.app.ui.common.mergeBounded
 import com.umbra.app.ui.common.requestViewportMentionedProfiles
@@ -931,6 +933,14 @@ class FeedViewModel @Inject constructor(
      * are off screen, so shrink it back and stop paying for them on every re-query.
      */
     fun onFeedAtTop() = resetDisplayWindow()
+
+    private val pullRefresh = PullRefreshController(viewModelScope)
+    val isRefreshing: StateFlow<Boolean> = pullRefresh.isRefreshing
+
+    /** Pull-to-refresh: asks every connected relay again for feed notes it hasn't sent yet. */
+    fun refreshFeed() = pullRefresh.refresh {
+        eventRepository.refreshChannel(CHANNEL_FEED, PULL_REFRESH_TIMEOUT_MS)
+    }
 
     private fun resetDisplayWindow() {
         if (_displayLimit.value > INITIAL_DISPLAY_LIMIT) {

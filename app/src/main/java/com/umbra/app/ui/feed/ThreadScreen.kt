@@ -46,6 +46,7 @@ import com.umbra.app.ui.components.EmptyState
 import com.umbra.app.ui.common.resolve
 import com.umbra.app.ui.components.ErrorBanner
 import com.umbra.app.ui.components.LoadingSpinner
+import com.umbra.app.ui.components.UmbraPullToRefreshBox
 import com.umbra.app.ui.components.UmbraTopAppBar
 import com.umbra.app.ui.components.UmbraTopAppBarDefaults
 import com.umbra.app.ui.components.buildThreadDepthByEventId
@@ -213,59 +214,66 @@ fun ThreadScreen(
                 onDismiss = { viewModel.clearError() }
             )
         }
-        LazyColumn(
-            state = listState,
+        val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+        UmbraPullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refresh,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
-            verticalArrangement = Arrangement.Top
+                .fillMaxWidth()
         ) {
-            items(
-                items = state.events,
-                key = { it.id },
-                contentType = { it.kind }
-            ) { event ->
-                val parentEvent = event.getParentEventId()?.let { eventsById[it] }
-                val replyToProfile = parentEvent?.let { state.profiles[it.pubkey] }
-                val replyToLabel = replyToProfile?.getUserDisplayName() ?: parentEvent?.pubkey?.take(8)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Top
+            ) {
+                items(
+                    items = state.events,
+                    key = { it.id },
+                    contentType = { it.kind }
+                ) { event ->
+                    val parentEvent = event.getParentEventId()?.let { eventsById[it] }
+                    val replyToProfile = parentEvent?.let { state.profiles[it.pubkey] }
+                    val replyToLabel = replyToProfile?.getUserDisplayName() ?: parentEvent?.pubkey?.take(8)
 
-                val isAnchor = event.id == anchorId
-                EventCard(
-                    event = event,
-                    highlighted = isAnchor,
-                    // Any other note in the conversation opens focused on itself; the focused
-                    // note is already open, so tapping it does nothing.
-                    enableEventClick = !isAnchor,
-                    initiallyExpanded = true,
-                    userProfile = state.profiles[event.pubkey],
-                    replyToProfile = replyToProfile,
-                    userRepository = viewModel.userRepositoryPublic,
-                    replyToLabel = replyToLabel,
-                    threadDepth = threadDepthByEventId[event.id] ?: 0,
-                    replyCount = state.replyCounts[event.id] ?: 0,
-                    reactionCount = state.reactionCounts[event.id] ?: 0,
-                    repostCount = state.repostCounts[event.id] ?: 0,
-                    zapSats = state.zapSats[event.id] ?: 0,
-                    torDataSourceFactory = viewModel.mediaDataSourceFactory,
-                    onEventClick = onOpenThreadStable,
-                    onProfileClick = onProfileClickStable,
-                    onLike = onLike,
-                    reactionEmojis = reactionEmojis,
-                    onAddReactionEmoji = onAddReactionEmoji,
-                    onRemoveReactionEmoji = onRemoveReactionEmoji,
-                    onRepost = onRepost,
-                    onQuote = onQuoteStable,
-                    onShare = onShare,
-                    onReply = onReplyStable,
-                    onEventReferenceClick = onEventReferenceClickStable,
-                    currentUserPubkey = viewModel.currentUserPubkey(),
-                    onDelete = onDelete
-                    , getUrlMetadata = getUrlMetadata
-                    , getEventJson = getEventJson
-                    , getQuotedEvent = getQuotedEvent
-                    , getQuotedEventAuthorProfile = getQuotedEventAuthorProfile
-                    , getEventZapReceipt = ::zapReceiptDisplayFor
-                )
+                    val isAnchor = event.id == anchorId
+                    EventCard(
+                        event = event,
+                        highlighted = isAnchor,
+                        // Any other note in the conversation opens focused on itself; the focused
+                        // note is already open, so tapping it does nothing.
+                        enableEventClick = !isAnchor,
+                        initiallyExpanded = true,
+                        userProfile = state.profiles[event.pubkey],
+                        replyToProfile = replyToProfile,
+                        userRepository = viewModel.userRepositoryPublic,
+                        replyToLabel = replyToLabel,
+                        threadDepth = threadDepthByEventId[event.id] ?: 0,
+                        replyCount = state.replyCounts[event.id] ?: 0,
+                        reactionCount = state.reactionCounts[event.id] ?: 0,
+                        repostCount = state.repostCounts[event.id] ?: 0,
+                        zapSats = state.zapSats[event.id] ?: 0,
+                        torDataSourceFactory = viewModel.mediaDataSourceFactory,
+                        onEventClick = onOpenThreadStable,
+                        onProfileClick = onProfileClickStable,
+                        onLike = onLike,
+                        reactionEmojis = reactionEmojis,
+                        onAddReactionEmoji = onAddReactionEmoji,
+                        onRemoveReactionEmoji = onRemoveReactionEmoji,
+                        onRepost = onRepost,
+                        onQuote = onQuoteStable,
+                        onShare = onShare,
+                        onReply = onReplyStable,
+                        onEventReferenceClick = onEventReferenceClickStable,
+                        currentUserPubkey = viewModel.currentUserPubkey(),
+                        onDelete = onDelete
+                        , getUrlMetadata = getUrlMetadata
+                        , getEventJson = getEventJson
+                        , getQuotedEvent = getQuotedEvent
+                        , getQuotedEventAuthorProfile = getQuotedEventAuthorProfile
+                        , getEventZapReceipt = ::zapReceiptDisplayFor
+                    )
+                }
             }
         }
         state.anchor?.let { anchor ->

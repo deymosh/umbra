@@ -58,6 +58,7 @@ import com.umbra.app.ui.components.NotesTimelineContainer
 import com.umbra.app.ui.components.buildThreadDepthByEventId
 import com.umbra.app.ui.components.notesFeedSection
 import com.umbra.app.ui.components.QuickActionBottomBar
+import com.umbra.app.ui.components.UmbraPullToRefreshBox
 import com.umbra.app.ui.components.shareEventUrl
 import com.umbra.app.ui.common.ImmutableMapSnapshot
 import com.umbra.app.ui.common.awaitViewportPrefetchQuietWindow
@@ -443,85 +444,92 @@ fun FeedScreen(
                 val showScrollToTop by remember {
                     derivedStateOf { listState.firstVisibleItemIndex > 5 }
                 }
-                NotesTimelineContainer(
-                    listState = listState,
-                    modifier = Modifier.weight(1f).fillMaxSize(),
-                    contentPadding = PaddingValues(0.dp),
-                    listHorizontalPadding = 0.dp,
-                    listVerticalPadding = 0.dp,
-                    verticalArrangement = Arrangement.Top,
-                    topOverlay = {
-                        ScrollToTopPill(
-                            visible = showScrollToTop || newNotesAbove > 0,
-                            newNotesCount = newNotesAbove,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 8.dp),
-                            onClick = { scope.launch { listState.scrollToTopImmediate() } }
-                        )
-                    },
-                    bottomOverlay = {
-                        // NotesTimelineContainer owns BottomCenter alignment for this slot (so
-                        // it can measure the bar's real height and reserve matching list
-                        // padding) — don't re-align here.
-                        QuickActionBottomBar(
-                            modifier = Modifier
-                                .padding(bottom = 6.dp)
-                                .zIndex(2f),
-                            onGoTop = { scope.launch { listState.scrollToTopImmediate() } },
-                            onCompose = { currentNavController.navigate(Screen.Composer.new()) },
-                            onRelays = { navController.navigate(Screen.RelayConfig.route) },
-                            onFilters = { navController.navigate(Screen.FeedConfig.route) },
-                            onSettings = {
-                                navController.navigate(Screen.Settings.route) {
-                                    launchSingleTop = true
-                                }
-                            }
-                        )
-                    }
+                val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+                UmbraPullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = viewModel::refreshFeed,
+                    modifier = Modifier.weight(1f).fillMaxSize()
                 ) {
-                        notesFeedSection(
-                            notes = filteredEvents,
-                            eventsById = eventsById,
-                            threadDepthByEventId = threadDepthByEventId,
-                            profileForPubkey = profileForPubkey,
-                            userRepository = viewModel.userRepositoryPublic,
-                            replyCounts = feedState.replyCounts,
-                            reactionCounts = feedState.reactionCounts,
-                            repostCounts = feedState.repostCounts,
-                            zapSatsForEvent = feedState.zapSats,
-                            repostedByPubkeyForEvent = feedState.repostedByPubkeys,
-                            repostedAtForEvent = feedState.repostedAtByEvent,
-                            repostEventForEvent = feedState.repostEventByEvent,
-                            pendingReposts = feedState.pendingReposts,
-                            isLoading = false,
-                            isLoadingMore = feedState.isLoadingMore,
-                            noOlderNotesFound = feedState.olderNotesExhausted,
-                            notesHeaderText = null,
-                            emptyTitle = null,
-                            showBottomSpacer = true,
-                            torDataSourceFactory = viewModel.mediaCacheDataSourceFactory,
-                            isLikedForEvent = isLikedForEvent,
-                            isRepostedForEvent = isRepostedForEvent,
-                            onEventClick = onEventClickStable,
-                            onLike = onLike,
-                            reactionEmojis = reactionEmojis,
-                            onAddReactionEmoji = onAddReactionEmoji,
-                            onRemoveReactionEmoji = onRemoveReactionEmoji,
-                            onRepost = onRepost,
-                            onQuote = onQuoteStable,
-                            onShare = onShare,
-                            onReply = onReplyStable,
-                            onProfileClick = onProfileClickStable,
-                            onEventReferenceClick = onEventReferenceClickStable,
-                            currentUserPubkey = feedState.currentUserPubkey,
-                            onDelete = onDelete,
-                            onMute = onMute,
-                            isPinnedForEvent = isPinnedForEvent,
-                            onPin = onPinStable,
-                            getUrlMetadata = getUrlMetadata,
-                            getEventJson = getEventJson
-                        )
+                    NotesTimelineContainer(
+                        listState = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(0.dp),
+                        listHorizontalPadding = 0.dp,
+                        listVerticalPadding = 0.dp,
+                        verticalArrangement = Arrangement.Top,
+                        topOverlay = {
+                            ScrollToTopPill(
+                                visible = showScrollToTop || newNotesAbove > 0,
+                                newNotesCount = newNotesAbove,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 8.dp),
+                                onClick = { scope.launch { listState.scrollToTopImmediate() } }
+                            )
+                        },
+                        bottomOverlay = {
+                            // NotesTimelineContainer owns BottomCenter alignment for this slot (so
+                            // it can measure the bar's real height and reserve matching list
+                            // padding) — don't re-align here.
+                            QuickActionBottomBar(
+                                modifier = Modifier
+                                    .padding(bottom = 6.dp)
+                                    .zIndex(2f),
+                                onGoTop = { scope.launch { listState.scrollToTopImmediate() } },
+                                onCompose = { currentNavController.navigate(Screen.Composer.new()) },
+                                onRelays = { navController.navigate(Screen.RelayConfig.route) },
+                                onFilters = { navController.navigate(Screen.FeedConfig.route) },
+                                onSettings = {
+                                    navController.navigate(Screen.Settings.route) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                            )
+                        }
+                    ) {
+                            notesFeedSection(
+                                notes = filteredEvents,
+                                eventsById = eventsById,
+                                threadDepthByEventId = threadDepthByEventId,
+                                profileForPubkey = profileForPubkey,
+                                userRepository = viewModel.userRepositoryPublic,
+                                replyCounts = feedState.replyCounts,
+                                reactionCounts = feedState.reactionCounts,
+                                repostCounts = feedState.repostCounts,
+                                zapSatsForEvent = feedState.zapSats,
+                                repostedByPubkeyForEvent = feedState.repostedByPubkeys,
+                                repostedAtForEvent = feedState.repostedAtByEvent,
+                                repostEventForEvent = feedState.repostEventByEvent,
+                                pendingReposts = feedState.pendingReposts,
+                                isLoading = false,
+                                isLoadingMore = feedState.isLoadingMore,
+                                noOlderNotesFound = feedState.olderNotesExhausted,
+                                notesHeaderText = null,
+                                emptyTitle = null,
+                                showBottomSpacer = true,
+                                torDataSourceFactory = viewModel.mediaCacheDataSourceFactory,
+                                isLikedForEvent = isLikedForEvent,
+                                isRepostedForEvent = isRepostedForEvent,
+                                onEventClick = onEventClickStable,
+                                onLike = onLike,
+                                reactionEmojis = reactionEmojis,
+                                onAddReactionEmoji = onAddReactionEmoji,
+                                onRemoveReactionEmoji = onRemoveReactionEmoji,
+                                onRepost = onRepost,
+                                onQuote = onQuoteStable,
+                                onShare = onShare,
+                                onReply = onReplyStable,
+                                onProfileClick = onProfileClickStable,
+                                onEventReferenceClick = onEventReferenceClickStable,
+                                currentUserPubkey = feedState.currentUserPubkey,
+                                onDelete = onDelete,
+                                onMute = onMute,
+                                isPinnedForEvent = isPinnedForEvent,
+                                onPin = onPinStable,
+                                getUrlMetadata = getUrlMetadata,
+                                getEventJson = getEventJson
+                            )
+                    }
                 }
             }
         }
