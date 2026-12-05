@@ -65,3 +65,20 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
 - Several signer accounts with an account switcher.
 - Share-to-Umbra and web note links opening in the app; polls (NIP-88); hashtag autocomplete;
   multiple drafts.
+
+## Network transport
+
+Not UX phases, but they change what the user sets up before the first note loads. Neither may add
+a plaintext path: if the chosen anonymity network is down, Umbra stays offline.
+
+- **Embedded Tor as an alternative to Orbot.** Run a Tor client inside the app so it works
+  without a second app installed, with Orbot kept as a choice (Amethyst offers both, an internal
+  Tor and Orbot; check how it embeds Tor before picking a library). The library must be free of
+  Google services and reproducible to build. This widens the "Tor via Orbot's SOCKS proxy" rule in
+  `AUDIT.md`/`CLAUDE.md` to "Tor via Orbot or the embedded client" and changes what the Tor gate
+  screen checks; the single Tor `OkHttpClient` stays the only network path.
+- **I2P relays.** I2P is a separate anonymity network with its own hidden services (`.i2p`
+  addresses). Clearnet relays reached through I2P depend on a few volunteer outproxies, so the
+  realistic first step is reaching relays hosted *on* I2P through a local I2P router's proxy (for
+  example the i2pd app), while every other relay stays on Tor. The relay list would mark `.i2p`
+  relays, and those would stay disconnected when no I2P router is running.
