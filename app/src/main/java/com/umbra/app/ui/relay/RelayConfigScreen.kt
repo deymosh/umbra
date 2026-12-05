@@ -29,7 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
+import com.umbra.app.ui.nav.AppNavigator
 import com.umbra.app.R
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,7 +53,6 @@ import com.umbra.app.ui.components.UmbraTopAppBarDefaults
 import com.umbra.app.ui.components.relayRoleSection
 import kotlin.OptIn
 import androidx.compose.material3.ExperimentalMaterial3Api
-import com.umbra.app.ui.Screen
 import com.umbra.app.ui.common.resolve
 import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
@@ -65,7 +64,7 @@ import coil3.compose.SubcomposeAsyncImage
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RelayConfigScreen(
-    navController: NavController,
+    navigator: AppNavigator,
     viewModel: RelayConfigViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -97,7 +96,7 @@ fun RelayConfigScreen(
         UmbraTopAppBar(
             title = { Text(stringResource(R.string.relay_config_title)) },
             navigationIcon = {
-                UmbraTopAppBarDefaults.BackNavigationIcon(onClick = { navController.popBackStack() })
+                UmbraTopAppBarDefaults.BackNavigationIcon(onClick = { navigator.back() })
             },
         )
 
@@ -180,7 +179,7 @@ fun RelayConfigScreen(
                 item {
                     RelayTelemetryCard(
                         telemetry = telemetrySnapshot,
-                        onSubscriptionsClick = { navController.navigate(Screen.ActiveSubscriptions.route) }
+                        onSubscriptionsClick = { navigator.openActiveSubscriptions() }
                     )
                 }
             }
@@ -200,7 +199,7 @@ fun RelayConfigScreen(
                 // recomposition-skip for rows whose own data hasn't actually changed.
                 val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setOutboxEnabled(relay.id, enabled) } }
                 val onDelete = remember(relay.id) { { viewModel.removeRelayRole(relay.id, RelayRole.OUTBOX) } }
-                val onOpenDetails = remember(relay.id) { { navController.navigate(Screen.RelayDetails.forRelay(relay.id)) } }
+                val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
                 RelayCard(
                     relay = relay,
                     relayInfo = relay.relayInfo,
@@ -224,7 +223,7 @@ fun RelayConfigScreen(
             ) { relay ->
                 val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setInboxEnabled(relay.id, enabled) } }
                 val onDelete = remember(relay.id) { { viewModel.removeRelayRole(relay.id, RelayRole.INBOX) } }
-                val onOpenDetails = remember(relay.id) { { navController.navigate(Screen.RelayDetails.forRelay(relay.id)) } }
+                val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
                 RelayCard(
                     relay = relay,
                     relayInfo = relay.relayInfo,
@@ -248,7 +247,7 @@ fun RelayConfigScreen(
             ) { relay ->
                 val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setDmEnabled(relay.id, enabled) } }
                 val onDelete = remember(relay.id) { { viewModel.removeRelayRole(relay.id, RelayRole.DM) } }
-                val onOpenDetails = remember(relay.id) { { navController.navigate(Screen.RelayDetails.forRelay(relay.id)) } }
+                val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
                 RelayCard(
                     relay = relay,
                     relayInfo = relay.relayInfo,
@@ -279,7 +278,7 @@ fun RelayConfigScreen(
             ) { relay ->
                 val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setSearchEnabled(relay.id, enabled) } }
                 val onDelete = remember(relay.id) { { viewModel.removeRelayRole(relay.id, RelayRole.SEARCH) } }
-                val onOpenDetails = remember(relay.id) { { navController.navigate(Screen.RelayDetails.forRelay(relay.id)) } }
+                val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
                 RelayCard(
                     relay = relay,
                     relayInfo = relay.relayInfo,
@@ -303,7 +302,7 @@ fun RelayConfigScreen(
             ) { relay ->
                 val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setIndexEnabled(relay.id, enabled) } }
                 val onDelete = remember(relay.id) { { viewModel.removeRelayRole(relay.id, RelayRole.INDEX) } }
-                val onOpenDetails = remember(relay.id) { { navController.navigate(Screen.RelayDetails.forRelay(relay.id)) } }
+                val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
                 RelayCard(
                     relay = relay,
                     relayInfo = relay.relayInfo,
@@ -327,7 +326,7 @@ fun RelayConfigScreen(
                     // Not setInboxEnabled — a discovered relay never carries a real read/inbox
                     // declaration of its own; see RelayConfigViewModel.setDiscoveredRelayEnabled.
                     val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setDiscoveredRelayEnabled(relay.id, enabled) } }
-                    val onOpenDetails = remember(relay.id) { { navController.navigate(Screen.RelayDetails.forRelay(relay.id)) } }
+                    val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
                     RelayCard(
                         relay = relay,
                         relayInfo = relay.relayInfo,
@@ -352,7 +351,7 @@ fun RelayConfigScreen(
                     // Not setInboxEnabled — a discovered relay never carries a real read/inbox
                     // declaration of its own; see RelayConfigViewModel.setDiscoveredRelayEnabled.
                     val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setDiscoveredRelayEnabled(relay.id, enabled) } }
-                    val onOpenDetails = remember(relay.id) { { navController.navigate(Screen.RelayDetails.forRelay(relay.id)) } }
+                    val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
                     RelayCard(
                         relay = relay,
                         relayInfo = relay.relayInfo,
@@ -377,7 +376,7 @@ fun RelayConfigScreen(
                     // Not setInboxEnabled — a discovered relay never carries a real read/inbox
                     // declaration of its own; see RelayConfigViewModel.setDiscoveredRelayEnabled.
                     val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setDiscoveredRelayEnabled(relay.id, enabled) } }
-                    val onOpenDetails = remember(relay.id) { { navController.navigate(Screen.RelayDetails.forRelay(relay.id)) } }
+                    val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
                     RelayCard(
                         relay = relay,
                         relayInfo = relay.relayInfo,

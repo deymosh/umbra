@@ -7,8 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.navigation.NavController
-import com.umbra.app.ui.Screen
+import com.umbra.app.ui.nav.AppNavigator
 import com.umbra.app.ui.components.PrivacyLogoutProgressDialog
 import com.umbra.app.util.logging.UmbraLog
 import kotlinx.coroutines.CancellationException
@@ -23,7 +22,7 @@ private val privacyLogoutLogger = UmbraLog.tag("PrivacyLogout")
  */
 @Composable
 fun rememberPrivacyLogout(
-    navController: NavController,
+    navigator: AppNavigator,
     loginViewModel: LoginViewModel,
     onFinished: () -> Unit = {}
 ): () -> Unit {
@@ -31,7 +30,7 @@ fun rememberPrivacyLogout(
     var inProgress by remember { mutableStateOf(false) }
     val finished by rememberUpdatedState(onFinished)
     if (inProgress) PrivacyLogoutProgressDialog()
-    return remember(navController, loginViewModel) {
+    return remember(navigator, loginViewModel) {
         {
             if (!inProgress) {
                 inProgress = true
@@ -44,10 +43,7 @@ fun rememberPrivacyLogout(
                         privacyLogoutLogger.e(e) { "Logout failed" }
                     }
                     inProgress = false
-                    navController.navigate(Screen.Login.route) {
-                        popUpTo(0) { inclusive = true }
-                        launchSingleTop = true
-                    }
+                    navigator.onSignedOut()
                     finished()
                 }
             }

@@ -36,12 +36,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavController
+import com.umbra.app.ui.nav.AppNavigator
 import com.umbra.app.R
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip25.ReactionEmoji
 import com.umbra.app.domain.nip30.CustomEmoji
-import com.umbra.app.ui.Screen
 import com.umbra.app.ui.components.EmptyState
 import com.umbra.app.ui.common.resolve
 import com.umbra.app.ui.components.ErrorBanner
@@ -60,7 +59,7 @@ import kotlinx.coroutines.flow.conflate
 @Composable
 fun ThreadScreen(
     onBack: () -> Unit,
-    navController: NavController,
+    navigator: AppNavigator,
     viewModel: ThreadViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -91,7 +90,7 @@ fun ThreadScreen(
         { pubkey: String -> profilesState.value[pubkey] ?: profilesState.value[pubkey.lowercase()] }
     }
     val listState = rememberLazyListState()
-    val currentNav by rememberUpdatedState(navController)
+    val currentNav by rememberUpdatedState(navigator)
     val latestThreadEvents by rememberUpdatedState(state.events)
     val onLike = remember(viewModel) {
         { event: Event, content: String, emoji: CustomEmoji? -> viewModel.likeEvent(event, content, emoji) }
@@ -104,16 +103,16 @@ fun ThreadScreen(
     val getUrlMetadata = remember(viewModel) { { url: String -> viewModel.getUrlMetadata(url) } }
     val getEventJson = remember(viewModel) { { event: Event -> viewModel.getEventJson(event) } }
     // Permanently stable — `currentNav` is a delegated State read, so referencing it inside these
-    // lambda bodies always sees the latest NavController without needing a fresh lambda instance.
+    // lambda bodies always sees the latest navigator without needing a fresh lambda instance.
     // Previously built inline at the EventCard call site below, recreated every time this thread's
     // event/count/profile state changed (i.e. constantly while a thread is open), which defeated
     // EventCard's recomposition-skip for every visible row — same class of fix already applied to
     // FeedScreen/NotesFeedSection.
-    val onProfileClickStable = remember { { pubkey: String -> currentNav.navigate(Screen.Profile.forPubkey(pubkey)) } }
-    val onEventReferenceClickStable = remember { { eventId: String -> currentNav.navigate(Screen.Thread.forEvent(eventId)) } }
-    val onOpenThreadStable = remember { { event: Event -> currentNav.navigate(Screen.Thread.forEvent(event.id)) } }
-    val onReplyStable = remember { { event: Event -> currentNav.navigate(Screen.Composer.reply(event.id)) } }
-    val onQuoteStable = remember { { event: Event -> currentNav.navigate(Screen.Composer.quote(event.id)) } }
+    val onProfileClickStable = remember { { pubkey: String -> currentNav.openProfile(pubkey) } }
+    val onEventReferenceClickStable = remember { { eventId: String -> currentNav.openThread(eventId) } }
+    val onOpenThreadStable = remember { { event: Event -> currentNav.openThread(event.id) } }
+    val onReplyStable = remember { { event: Event -> currentNav.reply(event.id) } }
+    val onQuoteStable = remember { { event: Event -> currentNav.quote(event.id) } }
 
     LaunchedEffect(listState) {
         snapshotFlow {

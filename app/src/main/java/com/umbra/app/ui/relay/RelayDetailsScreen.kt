@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
-import com.umbra.app.ui.Screen
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,7 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
+import com.umbra.app.ui.nav.AppNavigator
 import coil3.compose.AsyncImage
 import com.umbra.app.R
 import com.umbra.app.domain.nip11.RelayInfo
@@ -86,7 +85,7 @@ private val NIPS_UMBRA_USES = setOf(1, 9, 11, 42, 45, 50, 65, 77)
 
 @Composable
 fun RelayDetailsScreen(
-    navController: NavController,
+    navigator: AppNavigator,
     relayId: String,
     viewModel: RelayConfigViewModel
 ) {
@@ -144,7 +143,7 @@ fun RelayDetailsScreen(
     RelayDetailsContent(
         relay = relay,
         ownerName = ownerProfile?.getUserDisplayName()?.takeIf { it.isNotBlank() },
-        onOpenOwner = ownerPubkey?.let { pk -> { navController.navigate(Screen.Profile.forPubkey(pk)) } },
+        onOpenOwner = ownerPubkey?.let { pk -> { navigator.openProfile(pk) } },
         relaysLoaded = state.relaysLoaded,
         connectionState = connectionState,
         ownCounts = normalizedUrl?.let { state.relayCounts[it] },
@@ -153,9 +152,9 @@ fun RelayDetailsScreen(
         requests = relayRequests,
         issues = relayIssues,
         currentUserPubkey = state.currentUserPubkey,
-        onNavigateBack = { navController.popBackStack() },
+        onNavigateBack = { navigator.back() },
         onRefreshInfo = { relay?.let { viewModel.loadRelayInfo(it.url, forceRefresh = true) } },
-        onManageRelay = { navController.navigate(Screen.RelayManagement.forRelay(relayId)) },
+        onManageRelay = { navigator.openRelayManagement(relayId) },
         onOpenUrl = { pendingExternalUrl = it }
     )
 

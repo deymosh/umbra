@@ -33,10 +33,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import androidx.navigation.NavController
+import com.umbra.app.ui.nav.AppNavigator
+import com.umbra.app.ui.nav.SettingsPage
 import com.umbra.app.BuildConfig
 import com.umbra.app.R
-import com.umbra.app.ui.Screen
 import com.umbra.app.ui.auth.LoginViewModel
 import com.umbra.app.ui.components.MenuItemRow
 import com.umbra.app.ui.components.UmbraTopAppBar
@@ -57,8 +57,8 @@ import com.umbra.app.util.BatteryOptimizationHelper
  * Provides navigation to relay configuration and feed settings
  */
 @Composable
-fun SettingsScreen(navController: NavController, loginViewModel: LoginViewModel) {
-    val logout = rememberPrivacyLogout(navController, loginViewModel)
+fun SettingsScreen(navigator: AppNavigator, loginViewModel: LoginViewModel) {
+    val logout = rememberPrivacyLogout(navigator, loginViewModel)
     val panicWipeEnabled by loginViewModel.panicWipeEnabled.collectAsStateWithLifecycle()
     val relayAuthMode by loginViewModel.relayAuthMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -71,15 +71,8 @@ fun SettingsScreen(navController: NavController, loginViewModel: LoginViewModel)
     }
 
     SettingsContent(
-        onBack = {
-            val popped = navController.popBackStack()
-            if (!popped) {
-                navController.navigate(Screen.Feed.route) {
-                    launchSingleTop = true
-                }
-            }
-        },
-        onOpen = { route -> navController.navigate(route) },
+        onBack = navigator::backOrHome,
+        onOpen = navigator::openSettingsPage,
         onLogout = logout,
         panicWipeEnabled = panicWipeEnabled,
         onPanicWipeChange = loginViewModel::setPanicWipeEnabled,
@@ -105,7 +98,7 @@ fun SettingsScreen(navController: NavController, loginViewModel: LoginViewModel)
 @Composable
 fun SettingsContent(
     onBack: () -> Unit,
-    onOpen: (route: String) -> Unit,
+    onOpen: (SettingsPage) -> Unit,
     onLogout: () -> Unit,
     versionName: String = BuildConfig.VERSION_NAME,
     panicWipeEnabled: Boolean = false,
@@ -139,19 +132,19 @@ fun SettingsContent(
                         icon = Icons.Outlined.Hub,
                         title = stringResource(R.string.settings_configure_relays_title),
                         subtitle = stringResource(R.string.settings_configure_relays_subtitle),
-                        onClick = { onOpen(Screen.RelayConfig.route) }
+                        onClick = { onOpen(SettingsPage.Relays) }
                     )
                     MenuItemRow(
                         icon = Icons.Outlined.CloudUpload,
                         title = stringResource(R.string.settings_configure_blossom_servers_title),
                         subtitle = stringResource(R.string.settings_configure_blossom_servers_subtitle),
-                        onClick = { onOpen(Screen.BlossomServers.route) }
+                        onClick = { onOpen(SettingsPage.BlossomServers) }
                     )
                     MenuItemRow(
                         icon = Icons.Outlined.DataUsage,
                         title = stringResource(R.string.network_usage_title),
                         subtitle = stringResource(R.string.settings_network_usage_subtitle),
-                        onClick = { onOpen(Screen.NetworkUsage.route) }
+                        onClick = { onOpen(SettingsPage.NetworkUsage) }
                     )
                     MenuItemRow(
                         icon = Icons.Outlined.BatterySaver,
@@ -187,13 +180,13 @@ fun SettingsContent(
                         icon = Icons.Outlined.Tune,
                         title = stringResource(R.string.settings_feed_preferences),
                         subtitle = stringResource(R.string.settings_feed_preferences_subtitle),
-                        onClick = { onOpen(Screen.FeedConfig.route) }
+                        onClick = { onOpen(SettingsPage.FeedFilters) }
                     )
                     MenuItemRow(
                         icon = Icons.Outlined.Palette,
                         title = stringResource(R.string.settings_appearance_title),
                         subtitle = stringResource(R.string.settings_appearance_subtitle),
-                        onClick = { onOpen(Screen.Appearance.route) },
+                        onClick = { onOpen(SettingsPage.Appearance) },
                         showDivider = false
                     )
                 }
@@ -205,19 +198,19 @@ fun SettingsContent(
                         icon = Icons.Outlined.Code,
                         title = stringResource(R.string.settings_developer_options_title),
                         subtitle = stringResource(R.string.settings_developer_options_subtitle),
-                        onClick = { onOpen(Screen.DeveloperOptions.route) }
+                        onClick = { onOpen(SettingsPage.DeveloperOptions) }
                     )
                     MenuItemRow(
                         icon = Icons.Outlined.Memory,
                         title = stringResource(R.string.settings_app_resource_usage_title),
                         subtitle = stringResource(R.string.settings_app_resource_usage_subtitle),
-                        onClick = { onOpen(Screen.AppResourceUsage.route) }
+                        onClick = { onOpen(SettingsPage.AppResourceUsage) }
                     )
                     MenuItemRow(
                         icon = Icons.Outlined.Storage,
                         title = stringResource(R.string.settings_db_inspector_title),
                         subtitle = stringResource(R.string.settings_db_inspector_subtitle),
-                        onClick = { onOpen(Screen.DbInspector.route) },
+                        onClick = { onOpen(SettingsPage.DbInspector) },
                         showDivider = false
                     )
                 }

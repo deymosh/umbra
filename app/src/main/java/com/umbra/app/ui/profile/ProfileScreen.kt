@@ -78,7 +78,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavController
+import com.umbra.app.ui.nav.AppNavigator
 import com.umbra.app.R
 import com.umbra.app.ui.zap.LocalZapLauncher
 import com.umbra.app.ui.zap.ZapTarget
@@ -89,7 +89,6 @@ import com.umbra.app.domain.nip30.CustomEmoji
 import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.domain.repository.UserRepository
-import com.umbra.app.ui.Screen
 import com.umbra.app.ui.common.resolve
 import com.umbra.app.ui.components.CustomEmojiText
 import com.umbra.app.ui.components.PersonRow
@@ -136,7 +135,7 @@ internal enum class ProfileTab {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ProfileScreen(
-    navController: NavController,
+    navigator: AppNavigator,
     viewModel: ProfileViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -153,7 +152,7 @@ fun ProfileScreen(
     val eventsById = remember(profileNotes, state.resolvedQuotedEvents) {
         profileNotes.associateBy { it.id } + state.resolvedQuotedEvents.toMap()
     }
-    val navControllerState = rememberUpdatedState(navController)
+    val navigatorState = rememberUpdatedState(navigator)
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableStateOf(ProfileTab.NOTES) }
     var pendingExternalUrl by remember { mutableStateOf<String?>(null) }
@@ -217,7 +216,7 @@ fun ProfileScreen(
     }
 
     val stableOpenThread = remember {
-        { eventId: String -> navControllerState.value.navigate(Screen.Thread.forEvent(eventId)) }
+        { eventId: String -> navigatorState.value.openThread(eventId) }
     }
     val stableLike = remember {
         { event: Event, content: String, emoji: CustomEmoji? -> viewModel.likeEvent(event, content, emoji) }
@@ -233,10 +232,10 @@ fun ProfileScreen(
     val onEventClickStable = remember { { event: Event -> stableOpenThread(event.id) } }
     val onEventReferenceClickStable = remember { { eventId: String -> stableOpenThread(eventId) } }
     val onReplyStable = remember {
-        { event: Event -> navControllerState.value.navigate(Screen.Composer.reply(event.id)) }
+        { event: Event -> navigatorState.value.reply(event.id) }
     }
     val onQuoteStable = remember {
-        { event: Event -> navControllerState.value.navigate(Screen.Composer.quote(event.id)) }
+        { event: Event -> navigatorState.value.quote(event.id) }
     }
     val onDeleteStable = remember(viewModel) { { event: Event -> viewModel.deleteEvent(event) } }
     val onMuteStable = remember(viewModel) { { targetPubkey: String -> viewModel.muteUser(targetPubkey) } }
@@ -248,7 +247,7 @@ fun ProfileScreen(
     val stableProfileClick = remember(viewModel.pubkey) {
         { clickedPubkey: String ->
             if (!clickedPubkey.equals(viewModel.pubkey, ignoreCase = true)) {
-                navControllerState.value.navigate(Screen.Profile.forPubkey(clickedPubkey))
+                navigatorState.value.openProfile(clickedPubkey)
             }
         }
     }
@@ -284,7 +283,7 @@ fun ProfileScreen(
     val pinnedEventIds = remember(state.pinnedNotes) { state.pinnedNotes.mapTo(HashSet()) { it.id } }
     // pinnedEventIds is a plain remember(key) val, not a State-delegate read — rememberUpdatedState
     // gives the permanently-stable lambda below a way to always see the latest set without being
-    // rebuilt itself (mirrors currentNavController's rememberUpdatedState use elsewhere).
+    // rebuilt itself (mirrors currentNavigator's rememberUpdatedState use elsewhere).
     val currentPinnedEventIds by rememberUpdatedState(pinnedEventIds)
     val isPinnedForEventStable = remember { { eventId: String -> currentPinnedEventIds.contains(eventId) } }
     val latestVisibleNotes by rememberUpdatedState(visibleNotes)
@@ -469,7 +468,7 @@ fun ProfileScreen(
                                 pubkey = followedPubkey,
                                 profile = followedProfile,
                                 userRepository = viewModel.userRepositoryPublic,
-                                onClick = { navController.navigate(Screen.Profile.forPubkey(followedPubkey)) }
+                                onClick = { navigator.openProfile(followedPubkey) }
                             )
                         }
                     }
@@ -481,7 +480,7 @@ fun ProfileScreen(
                         item {
                             RelayStatsCard(
                                 stats = state.relayStats,
-                                onOpenRelayConfig = { navController.navigate(Screen.RelayConfig.route) }
+                                onOpenRelayConfig = { navigator.openRelays() }
                             )
                         }
 
@@ -611,7 +610,7 @@ fun ProfileScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable { navController.navigate(Screen.Profile.forPubkey(mutedPubkey)) }
+                                        .clickable { navigator.openProfile(mutedPubkey) }
                                 )
                                 TextButton(onClick = { viewModel.unmuteUser(mutedPubkey) }) {
                                     Text(stringResource(R.string.unmute_user))
@@ -650,7 +649,7 @@ fun ProfileScreen(
                         scope.launch { pagerState.animateScrollToPage(tabs.indexOf(ProfileTab.FOLLOWS)) }
                     },
                     onToggleFollow = { viewModel.toggleFollow() },
-                    onEditProfile = { navController.navigate(Screen.EditProfile.route) },
+                    onEditProfile = { navigator.openEditProfile() },
                     onMuteUser = { viewModel.muteUser(viewModel.pubkey) },
                     npub = npub,
                     onCopyHex = {
@@ -703,7 +702,7 @@ fun ProfileScreen(
         ProfileTopOverlay(
             title = profile?.getUserDisplayName() ?: viewModel.pubkey.truncatePublicKey(),
             collapseFraction = collapseFraction,
-            onBack = { navController.popBackStack() }
+            onBack = { navigator.back() }
         )
 
         QuickActionBottomBar(
@@ -716,12 +715,10 @@ fun ProfileScreen(
                     headerOffsetPx = 0f
                 }
             },
-            onCompose = { navController.navigate(Screen.Composer.new()) },
-            onRelays = { navController.navigate(Screen.RelayConfig.route) },
+            onCompose = { navigator.compose() },
+            onRelays = { navigator.openRelays() },
             onSettings = {
-                navController.navigate(Screen.Settings.route) {
-                    launchSingleTop = true
-                }
+                navigator.openSettings()
             }
         )
     }

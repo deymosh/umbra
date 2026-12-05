@@ -47,7 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavController
+import com.umbra.app.ui.nav.AppNavigator
 import com.umbra.app.R
 import com.umbra.app.domain.nip86.RelayManagementEntry
 import com.umbra.app.ui.components.ConfirmDialog
@@ -68,7 +68,7 @@ import com.umbra.app.ui.common.resolve
  */
 @Composable
 fun RelayManagementScreen(
-    navController: NavController,
+    navigator: AppNavigator,
     relayUrl: String,
     viewModel: RelayManagementViewModel
 ) {
@@ -78,7 +78,7 @@ fun RelayManagementScreen(
 
     RelayManagementContent(
         state = state,
-        onNavigateBack = { navController.popBackStack() },
+        onNavigateBack = { navigator.back() },
         onAddPubkey = viewModel::addPubkey,
         onRemovePubkey = viewModel::removePubkey,
         onAllowEvent = viewModel::allowEvent,

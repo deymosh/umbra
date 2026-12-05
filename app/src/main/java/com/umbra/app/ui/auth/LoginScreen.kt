@@ -21,9 +21,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
+import com.umbra.app.ui.nav.AppNavigator
 import com.umbra.app.R
-import com.umbra.app.ui.Screen
 import com.umbra.app.ui.common.UiMessage
 import com.umbra.app.ui.components.ExternalUrlWarningDialog
 import com.umbra.app.ui.components.LoadingSpinner
@@ -37,7 +36,7 @@ private const val AMBER_PLAY_STORE_URL = "https://play.google.com/store/apps/det
  */
 @Composable
 fun LoginScreen(
-    navController: NavController,
+    navigator: AppNavigator,
     viewModel: LoginViewModel
 ) {
     val context = LocalContext.current
@@ -62,9 +61,7 @@ fun LoginScreen(
     // Navigate to TorGate when authenticated (including anonymous)
     LaunchedEffect(authState.isAuthenticated) {
         if (authState.isAuthenticated) {
-            navController.navigate(Screen.TorGate.route) {
-                popUpTo(Screen.Login.route) { inclusive = true }
-            }
+            navigator.onSignedIn()
         }
     }
 
