@@ -60,6 +60,11 @@ import com.umbra.app.ui.components.ActionsBottomSheet
 import com.umbra.app.ui.components.ConfirmDialog
 import com.umbra.app.ui.components.ContentWarningPlaceholder
 import com.umbra.app.ui.components.EmojiReactionPickerSheet
+import com.umbra.app.ui.engagement.EngagementTab
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import com.umbra.app.ui.engagement.LocalEngagersLauncher
+import com.umbra.app.ui.engagement.LocalOwnEngagement
 import com.umbra.app.ui.components.ExternalUrlWarningDialog
 import com.umbra.app.ui.components.NoteAuthorLine
 import com.umbra.app.ui.components.NostrTextRenderer
@@ -510,10 +515,35 @@ fun EventCard(
         { url: String -> getUrlMetadataState.value(url) }
     }
     val replyAction = remember(event.id) { { onReplyState.value(event) } }
-    // Tapping Like always opens the reaction picker (see EmojiReactionPickerSheet below) rather
-    // than instantly publishing a plain "+" — the actual reaction is only sent once the user picks
-    // an entry from that sheet.
-    val likeAction = remember(event.id) { { showReactionPicker = true } }
+    // What the user has already done to this note comes from their own stored events, so a like
+    // or repost from an earlier session still shows; the screen's flags cover one still signing.
+    val ownEngagement = LocalOwnEngagement.current
+    val liked = isLiked || ownEngagement.hasReacted(event.id)
+    val reposted = isReposted || ownEngagement.hasReposted(event.id)
+    val zapped = ownEngagement.hasZapped(event.id)
+    // One tap likes ("+"); NIP-25 has no un-like short of a deletion, so a liked note's tap does
+    // nothing. Any other reaction is a long-press away, in the picker. A like still waiting on the
+    // signer blocks a second tap from sending a duplicate, for as long as the signer may take.
+    var likePending by remember(event.id) { mutableStateOf(false) }
+    LaunchedEffect(likePending, liked) {
+        if (likePending && !liked) {
+            delay(LIKE_PENDING_TIMEOUT_MS)
+        }
+        likePending = false
+    }
+    val likedState = rememberUpdatedState(liked)
+    val likeAction = remember(event.id) {
+        {
+            if (!likedState.value && !likePending) {
+                likePending = onLikeState.value(event, "+", null)
+            }
+        }
+    }
+    val pickReactionAction = remember(event.id) { { showReactionPicker = true } }
+    val engagersLauncher = LocalEngagersLauncher.current
+    val engagersAction = remember(event.id, engagersLauncher) {
+        engagersLauncher?.let { launcher -> { tab: EngagementTab -> launcher(event.id, tab) } }
+    }
     val repostAction = remember(event.id) { { onRepostState.value(event) } }
     // Quoting is scoped to kind-1 text notes for now (see ReactionBar's onQuote doc comment) —
     // null hides the chip for any other kind rather than silently no-op'ing on tap.
@@ -914,7 +944,7 @@ fun EventCard(
                     replyCount = replyCount,
                     reactionCount = reactionCount,
                     repostCount = repostCount,
-                    isLiked = isLiked,
+                    isLiked = liked,
                     canSign = !currentUserPubkey.isNullOrBlank(),
                     onReply = replyAction,
                     onLike = likeAction,
@@ -927,7 +957,12 @@ fun EventCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .offset(x = (-8).dp),
-                    isReposted = isReposted
+                    isReposted = reposted,
+                    isZapped = zapped,
+                    onLikeLongPress = pickReactionAction,
+                    onReactionsClick = engagersAction?.let { open -> { open(EngagementTab.REACTIONS) } },
+                    onRepostsClick = engagersAction?.let { open -> { open(EngagementTab.REPOSTS) } },
+                    onZapsClick = engagersAction?.let { open -> { open(EngagementTab.ZAPS) } }
                 )
             }
         }
@@ -940,6 +975,9 @@ fun EventCard(
 }
 
 private val NoteAvatarSize = 42.dp
+
+/** How long a sent like may wait on the signer before another tap may send it again. */
+private const val LIKE_PENDING_TIMEOUT_MS = 30_000L
 
 /** Start inset of a note's text column: 16dp edge + avatar + 12dp gap. */
 private val NoteGutter = 16.dp + NoteAvatarSize + 12.dp

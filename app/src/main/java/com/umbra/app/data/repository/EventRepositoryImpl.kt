@@ -19,7 +19,14 @@ import com.umbra.app.data.repository.policy.FeedRelaySincePolicy
 import com.umbra.app.data.repository.policy.OutboxProfilePolicy
 import com.umbra.app.data.repository.policy.RelayConnectionPolicy
 import com.umbra.app.data.repository.policy.RelayRoleChangePolicy
+import com.umbra.app.domain.crypto.EventCrypto
+import com.umbra.app.domain.engagement.ENGAGER_KINDS
+import com.umbra.app.domain.engagement.NoteEngagers
+import com.umbra.app.domain.engagement.OwnEngagement
+import com.umbra.app.domain.engagement.noteEngagersOf
+import com.umbra.app.domain.engagement.ownEngagementOf
 import com.umbra.app.domain.feed.DefaultFeedFilters
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip01.EventFilter
 import com.umbra.app.domain.nip01.replaceableKey
@@ -169,6 +176,10 @@ class EventRepositoryImpl @Inject constructor(
         // matching MAX_SEEN_IDS/MAX_VERIFIED_IDS above.
         private const val MAX_REPOST_TARGET_FETCH_ATTEMPTS = 2000
         private const val CHANNEL_RESUBSCRIBE_DEBOUNCE_MS = 350L
+        // Newest own reactions/reposts per kind, and newest cached engagement events, read for the
+        // engagers sheet and the filled like/repost/zap chips.
+        private const val OWN_ENGAGEMENT_LIMIT = 2_000
+        private const val SIGNATURE_MEMO_LIMIT = 4_000
         // NIP-77 own-event sync is a heavier, less time-sensitive operation than a channel
         // resubscribe — a longer debounce avoids kicking one off on every minor session tweak
         // right after login while relay lists/outbox discovery are still settling.
@@ -1544,6 +1555,79 @@ class EventRepositoryImpl @Inject constructor(
         }
 
     override fun observeEngagementChanges(): Flow<Unit> = eventIngestCache.engagementChanges
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeNoteEngagers(noteId: String): Flow<NoteEngagers> {
+        val id = noteId.lowercase()
+        val others = observeCachedEvents(OWN_ENGAGEMENT_LIMIT) { it.kind in ENGAGER_KINDS && it.hasTag("e", id) }
+        val own = observeOwnEngagementEvents().map { events -> events.filter { it.hasTag("e", id) } }.distinctUntilChanged()
+        return flow {
+            val verify = memoizedSignatureCheck()
+            emitAll(
+                combine(others, own, eventIngestCache.engagementChanges.onStart { emit(Unit) }) { cached, mine, _ -> cached + mine }
+                    .mapLatest { events ->
+                        val target = getEventById(id)
+                        val unknownRecipients = HashSet<String>()
+                        val engagers = noteEngagersOf(id, events, verify) { link ->
+                            eventIngestCache.zapTrusted(link, target, unknownRecipients)
+                        }
+                        eventIngestCache.lookUpZapSigners(unknownRecipients)
+                        engagers
+                    }
+            )
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
+    }
+
+    /**
+     * [EventCrypto.verifySignature] remembered per event id and signature for one collector, so a
+     * list re-read on every trust update doesn't re-verify every zap request. Bounded; a full
+     * memo starts over.
+     */
+    private fun memoizedSignatureCheck(): (Event) -> Boolean {
+        val verified = ConcurrentHashMap<String, Boolean>()
+        return { event ->
+            if (verified.size > SIGNATURE_MEMO_LIMIT) verified.clear()
+            verified.getOrPut(event.id + event.sig) { EventCrypto.verifySignature(event) }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeOwnEngagement(): Flow<OwnEngagement> =
+        userPreferences.getPublicKeyFlow().flatMapLatest { pubkey ->
+            val self = pubkey?.takeIf(::isCurrentUserPubkey)?.lowercase()
+                ?: return@flatMapLatest flowOf(OwnEngagement())
+            // A receipt names its payer in the zap request it embeds (and usually a `P` tag), so
+            // this cheap text check keeps signature checks to receipts that may be the user's.
+            val receipts = observeCachedEvents(OWN_ENGAGEMENT_LIMIT) { event ->
+                event.kind == Event.KIND_ZAP_RECEIPT &&
+                    (event.hasTag("P", self) || event.getTagValues("description").any { it.contains(self, ignoreCase = true) })
+            }
+            val verify = memoizedSignatureCheck()
+            combine(observeOwnEngagementEvents(), receipts, eventIngestCache.engagementChanges.onStart { emit(Unit) }) { own, zaps, _ ->
+                own to zaps
+            }.mapLatest { (own, zaps) ->
+                val unknownRecipients = HashSet<String>()
+                // The user signed these zap requests and chose who they pay, so only the receipt
+                // signer is checked, and the zapped note needn't still be cached.
+                val engagement = ownEngagementOf(self, own, zaps, verify) { link ->
+                    eventIngestCache.zapSignedByRecipientWallet(link, unknownRecipients)
+                }
+                eventIngestCache.lookUpZapSigners(unknownRecipients)
+                engagement
+            }
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    /** The signed-in user's own reactions and reposts, newest first per kind. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observeOwnEngagementEvents(): Flow<List<Event>> =
+        userPreferences.getPublicKeyFlow().flatMapLatest { pubkey ->
+            val self = pubkey?.takeIf(::isCurrentUserPubkey) ?: return@flatMapLatest flowOf(emptyList())
+            combine(
+                listOf(Event.KIND_REACTION, Event.KIND_REPOST, Event.KIND_GENERIC_REPOST).map { kind ->
+                    encryptedEventDao.observeEventsByPubkeyAndKind(self, kind, OWN_ENGAGEMENT_LIMIT)
+                }
+            ) { lists -> lists.flatMap { entities -> entities.map { it.toDomain() } } }
+        }.flowOn(Dispatchers.IO)
 
     override suspend fun getEngagementCounts(targetIds: Collection<String>): Map<String, EngagementCounts> {
         if (targetIds.isEmpty()) return emptyMap()

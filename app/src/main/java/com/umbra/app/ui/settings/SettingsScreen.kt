@@ -50,6 +50,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.umbra.app.util.BatteryOptimizationHelper
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.umbra.app.domain.nip57.DEFAULT_ZAP_AMOUNTS_SATS
+import com.umbra.app.domain.nip57.MAX_ZAP_PRESETS
+import com.umbra.app.ui.theme.MonoStyle
+import com.umbra.app.ui.zap.formatSats
 
 
 /**
@@ -57,8 +66,13 @@ import com.umbra.app.util.BatteryOptimizationHelper
  * Provides navigation to relay configuration and feed settings
  */
 @Composable
-fun SettingsScreen(navigator: AppNavigator, loginViewModel: LoginViewModel) {
+fun SettingsScreen(
+    navigator: AppNavigator,
+    loginViewModel: LoginViewModel,
+    zapAmountsViewModel: ZapAmountsViewModel = hiltViewModel()
+) {
     val logout = rememberPrivacyLogout(navigator, loginViewModel)
+    val zapPresets by zapAmountsViewModel.presets.collectAsStateWithLifecycle()
     val panicWipeEnabled by loginViewModel.panicWipeEnabled.collectAsStateWithLifecycle()
     val relayAuthMode by loginViewModel.relayAuthMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -79,6 +93,8 @@ fun SettingsScreen(navigator: AppNavigator, loginViewModel: LoginViewModel) {
         relayAuthMode = relayAuthMode,
         onRelayAuthModeChange = loginViewModel::setRelayAuthMode,
         backgroundUnrestricted = unrestricted,
+        zapPresets = zapPresets,
+        onZapPresetsChange = zapAmountsViewModel::save,
         onBackgroundActivityClick = {
             try {
                 val intent = if (unrestricted) {
@@ -106,9 +122,12 @@ fun SettingsContent(
     relayAuthMode: RelayAuthMode = RelayAuthMode.THROWAWAY_KEY,
     onRelayAuthModeChange: (RelayAuthMode) -> Unit = {},
     backgroundUnrestricted: Boolean = true,
-    onBackgroundActivityClick: () -> Unit = {}
+    onBackgroundActivityClick: () -> Unit = {},
+    zapPresets: List<Long> = DEFAULT_ZAP_AMOUNTS_SATS,
+    onZapPresetsChange: (List<Long>) -> Unit = {}
 ) {
     var showRelayAuthModeDialog by remember { mutableStateOf(false) }
+    var showZapAmountsDialog by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -193,6 +212,18 @@ fun SettingsContent(
             }
 
             item {
+                SettingsGroup(title = stringResource(R.string.settings_group_zaps)) {
+                    MenuItemRow(
+                        icon = Icons.Outlined.Bolt,
+                        title = stringResource(R.string.settings_zap_amounts_title),
+                        subtitle = zapPresets.joinToString(" · ") { formatSats(it) },
+                        onClick = { showZapAmountsDialog = true },
+                        showDivider = false
+                    )
+                }
+            }
+
+            item {
                 SettingsGroup(title = stringResource(R.string.settings_developer)) {
                     MenuItemRow(
                         icon = Icons.Outlined.Code,
@@ -271,6 +302,17 @@ fun SettingsContent(
         }
     }
 
+    if (showZapAmountsDialog) {
+        ZapAmountsDialog(
+            current = zapPresets,
+            onSave = { amounts ->
+                showZapAmountsDialog = false
+                onZapPresetsChange(amounts)
+            },
+            onDismiss = { showZapAmountsDialog = false }
+        )
+    }
+
     if (showRelayAuthModeDialog) {
         RelayAuthModePickerDialog(
             current = relayAuthMode,
@@ -331,6 +373,72 @@ internal fun RelayAuthModePickerDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         }
     )
+}
+
+/**
+ * Edits the zap sheet's quick-pick amounts: one field per slot, blank to drop it. Saving
+ * normalizes them (sorted, no duplicates); Reset brings the defaults back.
+ */
+@Composable
+internal fun ZapAmountsDialog(
+    current: List<Long>,
+    onSave: (List<Long>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val fields = remember(current) {
+        mutableStateListOf<String>().apply {
+            repeat(MAX_ZAP_PRESETS) { index -> add(current.getOrNull(index)?.toString().orEmpty()) }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(stringResource(R.string.settings_zap_amounts_title)) },
+        text = {
+            ZapAmountsFields(fields = fields, onChange = { index, value -> fields[index] = value })
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(fields.mapNotNull { it.toLongOrNull() }) }) {
+                Text(stringResource(R.string.settings_zap_amounts_save))
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { onSave(DEFAULT_ZAP_AMOUNTS_SATS) }) {
+                    Text(stringResource(R.string.settings_zap_amounts_reset))
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            }
+        }
+    )
+}
+
+/** [ZapAmountsDialog]'s body, stateless so it can be snapshotted outside a dialog window. */
+@Composable
+internal fun ZapAmountsFields(fields: List<String>, onChange: (Int, String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.settings_zap_amounts_dialog_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        fields.indices.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { index ->
+                    OutlinedTextField(
+                        value = fields[index],
+                        onValueChange = { raw -> onChange(index, raw.filter(Char::isDigit).take(9)) },
+                        modifier = Modifier.weight(1f),
+                        textStyle = MonoStyle,
+                        singleLine = true,
+                        placeholder = { Text("–", style = MonoStyle) },
+                        label = { Text(stringResource(R.string.settings_zap_amount_field, index + 1), maxLines = 1) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**

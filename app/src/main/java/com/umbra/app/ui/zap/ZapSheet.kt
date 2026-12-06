@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.umbra.app.R
-import com.umbra.app.domain.nip57.DEFAULT_ZAP_AMOUNTS_SATS
 import com.umbra.app.domain.nipa3.PaymentTarget
 import com.umbra.app.domain.usecase.ZapFailure
 import com.umbra.app.ui.components.EmptyState
@@ -117,6 +116,7 @@ private fun ZapSheet(target: ZapTarget, onDismiss: () -> Unit) {
             onRetry = viewModel::retry,
             onReload = viewModel::reload,
             noAppFound = openFailed,
+            onZapAmount = viewModel::zapAmount,
             onOpenUri = { pendingUri = it }
         )
     }
@@ -146,6 +146,7 @@ internal fun ZapSheetContent(
     onRetry: () -> Unit,
     onReload: () -> Unit,
     noAppFound: Boolean = false,
+    onZapAmount: (Long) -> Unit = {},
     onOpenUri: (String) -> Unit
 ) {
     val target = state.target ?: return
@@ -194,7 +195,7 @@ internal fun ZapSheetContent(
                 onReload = onReload.takeIf { phase.reason == ZapFailure.ENDPOINT_UNREACHABLE }
             )
             is ZapPhase.InvoiceReady -> InvoiceBlock(phase.bolt11, phase.isZap, onOpenUri, onRetry)
-            ZapPhase.Ready, ZapPhase.Working -> AmountPicker(state, onAmount, onComment, onZap)
+            ZapPhase.Ready, ZapPhase.Working -> AmountPicker(state, onAmount, onComment, onZap, onZapAmount)
             ZapPhase.NoLightning -> if (state.paymentTargets.isEmpty()) {
                 // The payto subscription may still be working; the spinner gives way to
                 // either a targets list or the empty state once it has reported back.
@@ -250,7 +251,8 @@ private fun AmountPicker(
     state: ZapUiState,
     onAmount: (Long) -> Unit,
     onComment: (String) -> Unit,
-    onZap: () -> Unit
+    onZap: () -> Unit,
+    onZapAmount: (Long) -> Unit
 ) {
     val zapColor = UmbraTheme.colors.zap
     val working = state.phase == ZapPhase.Working
@@ -274,16 +276,18 @@ private fun AmountPicker(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             maxItemsInEachRow = 3
         ) {
-            DEFAULT_ZAP_AMOUNTS_SATS.forEach { amount ->
+            // A preset zaps on tap; the field below is for any other amount.
+            state.presets.forEach { amount ->
                 val selected = amount == state.amountSats
                 val allowed = state.maxSats <= 0 || amount in state.minSats..state.maxSats
+                val presetLabel = stringResource(R.string.zap_preset_cd, formatSats(amount))
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .clip(MaterialTheme.shapes.medium)
                         .background(if (selected) zapColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh)
                         .border(1.dp, if (selected) zapColor else MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
-                        .clickable(enabled = allowed && !working) { onAmount(amount) }
+                        .clickable(enabled = allowed && !working, onClickLabel = presetLabel) { onZapAmount(amount) }
                         .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {

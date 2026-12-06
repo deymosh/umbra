@@ -363,12 +363,20 @@ internal class EventIngestCache(
 
     /** Must be used while holding [cachedEventsMutex]: it reads [cachedEvents]. */
     private fun zapTrustLocked(unknownRecipients: MutableSet<String>) = ZapTrust { targetId, link ->
-        val recipient = link.zapRecipient ?: return@ZapTrust false
-        val target = cachedEvents.peek(targetId)
+        zapTrusted(link, cachedEvents.peek(targetId), unknownRecipients)
+    }
+
+    /**
+     * Whether a validated zap [link] counts toward [target] (null when the note isn't known), the
+     * test every engagement read applies. A recipient whose receipt signer isn't known yet is added
+     * to [unknownRecipients] for [lookUpZapSigners]. Reads no cache state, so it needs no lock.
+     */
+    fun zapTrusted(link: EngagementLink, target: Event?, unknownRecipients: MutableSet<String>): Boolean {
+        val recipient = link.zapRecipient ?: return false
         // Skip the network lookup for a zap that could never count toward this note anyway.
         val payable = if (target == null) isCurrentUserPubkey(recipient) else recipient in zapRecipientsOf(target)
-        if (!payable) return@ZapTrust false
-        when (val lookup = zapSignerOf(recipient)) {
+        if (!payable) return false
+        return when (val lookup = zapSignerOf(recipient)) {
             is ZapReceiptSignerDirectory.Lookup.Known ->
                 zapCountsToward(link, target, lookup.signer, isCurrentUserPubkey)
             ZapReceiptSignerDirectory.Lookup.Unknown -> {
@@ -376,6 +384,29 @@ internal class EventIngestCache(
                 false
             }
         }
+    }
+
+    /**
+     * Whether [link]'s receipt is signed by its recipient's LNURL `nostrPubkey`, without asking
+     * whether the note pays that recipient. Only for a zap whose request the signed-in user signed:
+     * they chose the recipient, so only the payment proof is in question, and the note needn't be
+     * cached. Unknown signers go into [unknownRecipients] as in [zapTrusted].
+     */
+    fun zapSignedByRecipientWallet(link: EngagementLink, unknownRecipients: MutableSet<String>): Boolean {
+        val recipient = link.zapRecipient ?: return false
+        val signer = link.zapSigner ?: return false
+        return when (val lookup = zapSignerOf(recipient)) {
+            is ZapReceiptSignerDirectory.Lookup.Known -> lookup.signer?.equals(signer, ignoreCase = true) == true
+            ZapReceiptSignerDirectory.Lookup.Unknown -> {
+                unknownRecipients += recipient
+                false
+            }
+        }
+    }
+
+    /** Starts the receipt-signer lookups [zapTrusted] asked for; [engagementChanges] fires as they land. */
+    fun lookUpZapSigners(recipients: Set<String>) {
+        if (recipients.isNotEmpty()) requestZapSigners(recipients)
     }
 
     private val _engagementChanges = MutableSharedFlow<Unit>(

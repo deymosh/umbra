@@ -14,6 +14,9 @@ import com.umbra.app.domain.relay.RelayIssue
 import com.umbra.app.domain.relay.RelayRequestInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import com.umbra.app.domain.engagement.NoteEngagers
+import com.umbra.app.domain.engagement.OwnEngagement
 
 /**
  * Repository for managing Nostr events
@@ -251,6 +254,16 @@ interface EventRepository {
      * zap recipient's receipt signer was just verified, so their zaps start counting.
      */
     fun observeEngagementChanges(): Flow<Unit> = emptyFlow()
+
+    /**
+     * Who reacted to, reposted and zapped [noteId], from what is already cached (the user's own
+     * reactions and reposts included), updating as more arrives and as zap trust is learned. Only
+     * reads: the caller opens the REQ ([com.umbra.app.domain.engagement.engagerFilters]).
+     */
+    fun observeNoteEngagers(noteId: String): Flow<NoteEngagers> = flowOf(NoteEngagers())
+
+    /** The notes the signed-in user has reacted to, reposted or zapped (see [OwnEngagement]). */
+    fun observeOwnEngagement(): Flow<OwnEngagement> = flowOf(OwnEngagement())
 
     /**
      * Like [getEventById], but falls back to a one-shot relay lookup (a short-lived REQ for

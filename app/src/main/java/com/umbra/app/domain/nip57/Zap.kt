@@ -44,5 +44,23 @@ fun lightningAddressToPayUrl(address: String): String? {
     return "$scheme://$domain/.well-known/lnurlp/$name"
 }
 
-/** Quick-pick zap amounts in sats, smallest first. */
+/** Quick-pick zap amounts in sats, smallest first, until the user sets their own. */
 val DEFAULT_ZAP_AMOUNTS_SATS: List<Long> = listOf(21, 100, 500, 1_000, 5_000, 21_000)
+
+/** How many quick-pick amounts the zap sheet shows: two rows of three. */
+const val MAX_ZAP_PRESETS = 6
+
+/** The largest preset accepted, in sats: one bitcoin. */
+const val MAX_ZAP_PRESET_SATS = 100_000_000L
+
+/**
+ * The user's quick-pick amounts made usable: positive, at most [MAX_ZAP_PRESET_SATS], without
+ * duplicates, smallest first and at most [MAX_ZAP_PRESETS]. Nothing usable left falls back to
+ * [DEFAULT_ZAP_AMOUNTS_SATS].
+ */
+fun normalizeZapPresets(amounts: List<Long>): List<Long> =
+    amounts.filter { it in 1..MAX_ZAP_PRESET_SATS }
+        .distinct()
+        .sorted()
+        .take(MAX_ZAP_PRESETS)
+        .ifEmpty { DEFAULT_ZAP_AMOUNTS_SATS }

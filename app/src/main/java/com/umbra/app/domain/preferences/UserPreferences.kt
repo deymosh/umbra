@@ -99,4 +99,13 @@ interface UserPreferences {
     fun getFeedDefaultsVersion(): Int? = null
 
     fun setFeedDefaultsVersion(version: Int) {}
+
+    /**
+     * The zap sheet's quick-pick amounts in sats, already normalized
+     * ([com.umbra.app.domain.nip57.normalizeZapPresets]). Encrypted at rest, wiped by [clearAll].
+     */
+    fun getZapPresetsFlow(): StateFlow<List<Long>> =
+        kotlinx.coroutines.flow.MutableStateFlow(com.umbra.app.domain.nip57.DEFAULT_ZAP_AMOUNTS_SATS)
+
+    fun setZapPresets(amounts: List<Long>) {}
 }

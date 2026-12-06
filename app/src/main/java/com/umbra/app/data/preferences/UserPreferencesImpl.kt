@@ -4,6 +4,8 @@ import android.content.Context
 import com.umbra.app.data.security.SecurePreferences
 import com.umbra.app.domain.crypto.normalizePubkey
 import com.umbra.app.domain.feed.FeedSource
+import com.umbra.app.domain.nip57.DEFAULT_ZAP_AMOUNTS_SATS
+import com.umbra.app.domain.nip57.normalizeZapPresets
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.relay.RelayAuthMode
 import com.umbra.app.domain.util.JsonUtils
@@ -39,6 +41,13 @@ class UserPreferencesImpl @Inject constructor(
             .orEmpty()
     )
     private val feedSource = MutableStateFlow(FeedSource.decode(encryptedPreferences.getString(KEY_FEED_SOURCE)))
+    private val zapPresets = MutableStateFlow(
+        normalizeZapPresets(
+            encryptedPreferences.getString(KEY_ZAP_PRESETS)
+                ?.let { json -> runCatching { JsonUtils.CompactJson.decodeFromString<List<Long>>(json) }.getOrNull() }
+                .orEmpty()
+        )
+    )
 
     override fun savePublicKey(pubkey: String) {
         val normalized = normalizePubkey(pubkey)
@@ -79,6 +88,7 @@ class UserPreferencesImpl @Inject constructor(
         relayAuthModeFlow.value = RelayAuthMode.THROWAWAY_KEY
         recentSearches.value = emptyList()
         feedSource.value = FeedSource.Filters
+        zapPresets.value = DEFAULT_ZAP_AMOUNTS_SATS
     }
 
     override fun getPublicKeyFlow(): StateFlow<String?> = pubkeyFlow.asStateFlow()
@@ -160,7 +170,20 @@ class UserPreferencesImpl @Inject constructor(
         encryptedPreferences.putString(KEY_FEED_DEFAULTS_VERSION, version.toString())
     }
 
+    override fun getZapPresetsFlow(): StateFlow<List<Long>> = zapPresets.asStateFlow()
+
+    override fun setZapPresets(amounts: List<Long>) {
+        val normalized = normalizeZapPresets(amounts)
+        if (normalized == DEFAULT_ZAP_AMOUNTS_SATS) {
+            encryptedPreferences.remove(KEY_ZAP_PRESETS)
+        } else {
+            encryptedPreferences.putString(KEY_ZAP_PRESETS, JsonUtils.CompactJson.encodeToString(normalized))
+        }
+        zapPresets.value = normalized
+    }
+
     private companion object {
+        const val KEY_ZAP_PRESETS = "zap_presets"
         const val KEY_FEED_SOURCE = "feed_source"
         const val KEY_FEED_DEFAULTS_VERSION = "feed_defaults_version"
         const val KEY_RECENT_SEARCHES = "recent_searches"

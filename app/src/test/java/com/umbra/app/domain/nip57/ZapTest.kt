@@ -22,6 +22,13 @@ class ZapTest {
     }
 
     @Test
+    fun `given user zap presets when normalizing then they are positive, unique, sorted and capped`() {
+        assertEquals(listOf(10L, 50L, 210L), normalizeZapPresets(listOf(210, 0, 50, 10, 50, -5)))
+        assertEquals(MAX_ZAP_PRESETS, normalizeZapPresets((1L..10L).toList()).size)
+        assertEquals(DEFAULT_ZAP_AMOUNTS_SATS, normalizeZapPresets(listOf(0, MAX_ZAP_PRESET_SATS + 1)))
+    }
+
+    @Test
     fun `given malformed address when resolving then null`() {
         assertNull(lightningAddressToPayUrl("no-at-sign"))
         assertNull(lightningAddressToPayUrl("a@b@c.com"))
