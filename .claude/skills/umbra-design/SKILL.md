@@ -39,7 +39,8 @@ subject, make deliberate choices, **spend boldness in one place**.
 `EclipseMark` (brand, animatable `ignition`), `PubkeyEclipseAvatar` (via `UserAvatar`),
 `UmbraIcons.Onion` (the Tor onion — Tor state only), `NetworkStatusPill`, `NoteAuthorLine`,
 `ReactionBar`, `SettingsGroup` + `MenuItemRow`, `ErrorBanner`,
-`EmptyState`, `ActionsBottomSheet`, `ConfirmDialog`, `ExternalUrlWarningDialog`, `ChipBadge`.
+`EmptyState`, `ActionsBottomSheet`, `ConfirmDialog`, `ExternalUrlWarningDialog`, `ChipBadge`,
+`UmbraTabRow` (fixed text tabs with a corona underline: Home, Search).
 Extend these rather than restyling locally.
 App chrome lives in `ui/nav/`: `UmbraBottomBar` (icon-only tabs, corona unread-count badge), `ComposeFab`
 (the eclipse compose button) and `UmbraDrawerContent`, all placed by `UmbraShell`. Screens never

@@ -51,6 +51,7 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 
 - **Feed** — chronological notes and picture posts (NIP-68) with images, video, hashtags, mentions, replies, reposts, reactions, and thread support; pull to refresh, and new notes slide in while you're at the top
 - **Feed switcher** — Home shows Following by default; switch from its title to Global, any saved filter, one of your follow sets or a hashtag you follow, with your filters' hiding rules applied to all of them
+- **Notes and Conversations** — Home's tabs split posts from replies; each reply says who it answers
 - **Threads & comments** — full reply trees that open on the note you tapped, plus NIP-22 comments rendered and composed for anything that isn't a plain note
 - **Hashtag feeds, bookmarks and read later** — follow a tag, save notes to your NIP-51 bookmark list, or keep a private on-device reading queue
 - **Notifications** — replies, mentions, reactions, reposts and zaps grouped per note, a Mentions filter, an unread count on the tab and mark all read

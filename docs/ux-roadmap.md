@@ -59,7 +59,13 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
   hiding rules and changes only whose notes fill the feed. The choice survives restarts (encrypted,
   wiped on logout). Existing installs get Following once, switched off, through a seeded-defaults
   version, so deleting it sticks without a database migration.
-- Notes and Conversations (replies) tabs on Home.
+- **Notes and Conversations tabs — shipped.** Tabs under Home's title split the selected feed into
+  Notes (posts and reposts) and Conversations (replies with a "Replying to" line naming the
+  replied-to author, taken from the parent's author hint or a lone `p` tag when the parent isn't
+  loaded). The tab is a parameter of the one feed query, applied before its limit, and both tabs
+  read the feed's existing relay REQ (replies written by the feed's authors, not replies to them
+  from anyone). The choice survives navigation and process death but not a cold launch. A feed
+  whose first day is empty now pages back in doubling windows, up to about two years.
 - Hashtag pages show notes for that tag even when the home feed excludes it; `#nsfw` becomes a
   tap-to-reveal card under the same user setting instead of being dropped.
 - Relay feeds (browse one relay's notes) and favourite relays as feed sources.
