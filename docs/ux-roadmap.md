@@ -88,8 +88,13 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
 
 ## Phase 4: interactions and moderation
 
-- A complete note menu: report (NIP-56), follow/unfollow, copy link, copy npub, mute thread,
-  long-press. A profile menu with share, report and block.
+- ✅ A complete note menu, opened from ⋯ or by long-pressing the note (links, media and buttons
+  inside it keep their own gestures): follow/unfollow the author, copy link, note id and the
+  author's npub, mute the author, mute the thread (the thread root's id as an `e` tag on the NIP-51
+  mute list) and report. A profile menu with share, mute/unmute, report and block. Reports
+  (NIP-56) offer all seven types plus an optional reason and go to the reporter's own write relays
+  only. Block is the mute list's `p` tag plus an unfollow, after a confirm saying Nostr can't stop
+  the person from reading public notes; the header's mute button moved into this menu.
 - Who reacted, reposted or zapped, from the counts. One-tap like and zap with presets.
 - Profile: followers list, pinned notes at the top for every user, a media grid.
 

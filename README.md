@@ -75,6 +75,7 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 - **Relay pages and favorite relays** — browse one relay's notes (even a relay you don't use, opened read-only over Tor just for the page), star the ones you like (NIP-51 favorite relays) and reach them from Home's feed switcher
 - **Transparency** — per-relay network usage, app resource usage, and an on-device database inspector
 - **Privacy extras** — tracking parameters stripped from opened links, and an optional panic wipe
+- **Note and profile menus** — long-press a note (or tap ⋯) to follow or unfollow its author, copy its link, id or the author's npub, mute the author or the whole thread, or report it (NIP-56); a profile's menu shares, mutes, reports or blocks (mute + unfollow)
 - **Mute list & feed filters** — mute/unmute users with a dedicated review UI (NIP-51), plus editable feed filters (NSFW, excluded hashtags/tags/content) with sensible-but-removable defaults — moderation is always user-controlled, never enforced by the app
 - **NIP-17 / NIP-44 groundwork** — relay-list domain model and partial DM/privacy transport scaffolding is present, though the full encrypted messaging UI is still planned
 
@@ -214,6 +215,7 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP-50 | Search | ✅ Implemented | Full-text event search via relays — a relay-side filter capability negotiated per-relay, not a `domain/nip50` package, since there's no event/tag shape to model |
 | NIP-51 | Lists | ⏳ Partial | Mute (`10000`), pin (`10001`), bookmark (`10003`), interests (`10015`) and favorite relays (`10012`) lists have UI, edited as deltas so other clients' entries survive; remaining list kinds are builder/parser-only and the addressable sets (`30000`/`30003`/`30015`) are missing |
 | NIP-55 | Android Signer Application | ✅ Implemented | Any installed NIP-55 signer (Amber suggested): Android asks which one when several are installed, and every later request goes to the one chosen; `nsec` never touches the device |
+| NIP-56 | Reporting | ✅ Implemented | Report a note or a profile from its menu (all seven report types, optional reason); reports go to your own write relays only. Others' reports aren't read |
 | NIP-57 | Lightning Zaps | ✅ Implemented | Zap requests signed by the NIP-55 signer, LNURL-pay over Tor, invoice handed to the user's wallet; receipts counted on notes and grouped in Notifications |
 | NIP-65 | Relay List Metadata | ✅ Implemented | Domain model and relay metadata workflow in place |
 | NIP-67 | EOSE Completeness Hint | ✅ Implemented | Parses EOSE's optional completeness hint; a `more` hint withholds the feed's per-relay resume watermark instead of assuming full coverage |

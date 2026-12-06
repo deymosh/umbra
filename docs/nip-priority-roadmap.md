@@ -38,7 +38,7 @@ here just because it once appeared — check coverage status first.
 11. NIP-A0 Voice messages
 12. NIP-B0 Web bookmarks
 
-*(NIP-27, 30, 36, 57, 68 and 92 shipped — removed from this tier.)*
+*(NIP-27, 30, 36, 56, 57, 68 and 92 shipped — removed from this tier.)*
 
 ## Deferred (large features, explicitly on hold)
 

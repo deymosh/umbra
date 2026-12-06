@@ -39,7 +39,7 @@ Legend:
 | 52 | Calendar Events | NO | NO | Not social-feed priority for Umbra now. |
 | 53 | Live Streaming and Spaces | YES | NO | No live event chat/space pipeline. |
 | 54 | Wiki | NO | NO | Out of current product scope. |
-| 56 | Reporting | YES | NO | No abuse reporting event workflow. |
+| 56 | Reporting | YES | YES | `domain/nip56` builds kind-1984 reports: a note report types its `e` tag and names the author in a bare `p`, a profile report types the `p`; all seven types are offered (impersonation only for profiles) with an optional free-text reason. Reached from the note menu and the profile menu, signed by the NIP-55 signer, and published to the reporter's own write relays only (never the reported person's inbox). Other people's reports are not read or acted on. |
 | 57 | Lightning Zaps | YES | YES | `domain/nip57` + `SendZapUseCase`: LNURL-pay resolved from `lud16`/`lud06` over Tor, kind-9734 zap request signed by Amber, invoice fetched and handed to the user's own wallet via a `lightning:` intent. Zap chip on notes and profiles; kind-9735 receipts are parsed (`parseZapReceipt`) for counts and grouped in Notifications. |
 | 58 | Badges | NO | PARTIAL | Kind constants only, no complete badge UX. |
 | 59 | Gift Wrap | YES | PARTIAL | Kind constants present, full gift-wrap flow absent. |
