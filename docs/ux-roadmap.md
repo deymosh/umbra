@@ -66,8 +66,14 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
   read the feed's existing relay REQ (replies written by the feed's authors, not replies to them
   from anyone). The choice survives navigation and process death but not a cold launch. A feed
   whose first day is empty now pages back in doubling windows, up to about two years.
-- Hashtag pages show notes for that tag even when the home feed excludes it; `#nsfw` becomes a
-  tap-to-reveal card under the same user setting instead of being dropped.
+- **Hashtag page fix — shipped.** A visit to #tag shows its notes even when the home feed excludes
+  that tag: the ingest gate lifts, for notes an open hashtag page's REQ asked for, only the
+  exclusions matching the visited tag (prefix matches included), and the page re-applies every
+  other exclusion and mute at render time. While the feed hides NSFW, `#nsfw` notes on the page
+  sit behind the content-warning reveal card instead of being dropped. The page's menu mutes or
+  unmutes the tag (NIP-51 mute list), with a "You muted #tag" state. A Followed hashtags screen in
+  the drawer lists the interests list (kind 10015) with Unfollow and an add field. The page pages
+  back in contiguous doubling windows (90, 180, 360 days) from its oldest note.
 - Relay feeds (browse one relay's notes) and favourite relays as feed sources.
 
 ## Phase 4: interactions and moderation

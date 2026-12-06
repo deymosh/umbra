@@ -28,8 +28,8 @@ here just because it once appeared — check coverage status first.
 2. NIP-A4 Public messages — pending: domain builder/parser only, no subscription or UI
 3. NIP-C7 Chats — pending: domain builder/parser only, no chat UI
 4. NIP-A3 Payment targets — editing/publishing your own list (reading and paying is done)
-5. NIP-51 Lists — communities, blocked relays, search relays and interests, plus the addressable
-   sets (`30000`/`30003`/`30015`)
+5. NIP-51 Lists — communities, blocked relays and search relays, plus editing interest sets
+   (`30015`); interests (`10015`), follow sets and bookmark sets are done
 6. NIP-58 Badges — kind constants only, no badge UX
 7. NIP-71 Video events end-to-end
 8. NIP-84 Highlights
