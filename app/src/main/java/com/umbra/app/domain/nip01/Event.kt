@@ -276,6 +276,19 @@ data class Event(
         .firstOrNull { it != null && HEX_PUBKEY_REGEX.matches(it) }
         ?.lowercase()
 
+    /**
+     * Author of the note this one replies to, for a "Replying to" line when the parent itself
+     * isn't loaded: the parent `e` tag's author hint, else the only `p` tag. NIP-10 doesn't order
+     * `p` tags, so with several and no hint the parent's author can't be told from the thread's
+     * other participants and this returns null rather than guess. Null too when this isn't a reply.
+     */
+    fun replyTargetAuthor(): String? {
+        val parentId = threadParentId() ?: return null
+        authorHintFor(parentId)?.let { return it }
+        val pubkeys = getTagValues("p").filter { HEX_PUBKEY_REGEX.matches(it) }.map { it.lowercase() }.distinct()
+        return pubkeys.singleOrNull()
+    }
+
     private fun resolveETagMarker(eTag: List<String>): String? {
         val candidate3 = eTag.getOrNull(3)?.trim()?.lowercase()
         if (candidate3 == "reply" || candidate3 == "root" || candidate3 == "mention") {

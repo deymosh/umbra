@@ -209,10 +209,15 @@ internal class FeedEngagementSchedulingCoordinator(
         // Missing profiles first, then already-cached ones: scheduleProfileHydration's freshness
         // check drops every author still inside the freshness window, so a cached-but-stale
         // profile is refreshed without re-requesting the fresh ones.
-        val authorsToHydrate = notes
-            .sortedBy { it.authorProfile != null }
-            .asSequence()
-            .map { it.event.pubkey.lowercase() }
+        // A reply's "Replying to" line names the replied-to author, who often has no note of
+        // their own in the feed: a missing one is asked for before the cached note authors.
+        val missingAuthors = notes.asSequence().filter { it.authorProfile == null }.map { it.event.pubkey }
+        val missingReplyTargets = notes.asSequence()
+            .filter { it.replyToProfile == null }
+            .mapNotNull { it.event.replyTargetAuthor() }
+        val cachedAuthors = notes.asSequence().filter { it.authorProfile != null }.map { it.event.pubkey }
+        val authorsToHydrate = (missingAuthors + missingReplyTargets + cachedAuthors)
+            .map { it.lowercase() }
             .filter { it.length == 64 && it !in requestedProfileAuthors }
             .distinct()
             .take(80)

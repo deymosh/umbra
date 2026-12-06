@@ -3,6 +3,7 @@
 package com.umbra.app.ui.feed
 
 import com.umbra.app.domain.feed.FeedFilter
+import com.umbra.app.domain.feed.FeedTimeline
 import com.umbra.app.domain.model.FeedNotesResult
 import com.umbra.app.domain.model.NoteView
 import com.umbra.app.domain.model.PendingRepost
@@ -58,7 +59,9 @@ internal data class ComputedFeedSnapshot(
     val repostEventByEvent: Map<String, Event> = emptyMap(),
     /** Reposts known but whose target hasn't resolved yet — rendered as a PendingRepostCard. */
     val pendingReposts: List<PendingRepost> = emptyList(),
-    val oldestAt: Long? = null
+    val oldestAt: Long? = null,
+    /** The Home tab these notes were selected for. */
+    val timeline: FeedTimeline = FeedTimeline.NOTES
 )
 
 // Order-independent so two structurally-equal maps fingerprint the same regardless of
@@ -105,6 +108,7 @@ private fun ComputedFeedSnapshot.stableFingerprint(): Int {
         hash = 31 * hash + profile.nip05VerificationState.hashCode()
     }
     hash = 31 * hash + oldestAt.hashCode()
+    hash = 31 * hash + timeline.hashCode()
     return hash
 }
 
@@ -139,6 +143,8 @@ internal class FeedStateMergeCoordinator(
     private val observeFeedAuthors: (FeedFilter) -> Flow<Set<String>>,
     /** Hashtags the user follows (NIP-51 interests): a follows-scoped feed also shows posts carrying them. */
     private val followedHashtagsFlow: Flow<Set<String>>,
+    /** Home's Notes / Conversations tab: which half of the feed the query selects. */
+    private val timeline: StateFlow<FeedTimeline>,
     private val scope: CoroutineScope,
     private val displayLimit: MutableStateFlow<Int>,
     private val uiState: MutableStateFlow<FeedState>,
@@ -184,13 +190,13 @@ internal class FeedStateMergeCoordinator(
      * For B: we observe an inclusive feed (not limited to a single active filter) and
      * compute which active filters match each event later in the state combine.
      */
-    private val notesFlow: SharedFlow<FeedNotesResult> = combine(
+    private val notesFlow: SharedFlow<Pair<FeedTimeline, FeedNotesResult>> = combine(
         displayLimit,
         userPreferences.getPublicKeyFlow(),
         homeFeedFilterFlow,
         syncedQueryMutesFlow,
-        combine(feedAuthorsFlow, followedHashtagsFlow.distinctUntilChanged(), ::Pair)
-    ) { limit, currentPubkeyRaw, mergedFilter, (syncedMutedPubkeys, syncedMutedHashtags), (feedAuthors, followedHashtags) ->
+        combine(feedAuthorsFlow, followedHashtagsFlow.distinctUntilChanged(), timeline, ::Triple)
+    ) { limit, currentPubkeyRaw, mergedFilter, (syncedMutedPubkeys, syncedMutedHashtags), (feedAuthors, followedHashtags, selectedTimeline) ->
         val currentUserPubkey = currentPubkeyRaw?.takeIf { it.length == 64 }
         val currentNpub = currentUserPubkey?.let {
             runCatching { Bech32Encoder.encodeNpub(it).lowercase() }.getOrNull()
@@ -205,8 +211,9 @@ internal class FeedStateMergeCoordinator(
             currentNpub = currentNpub,
             currentUserPubkey = currentUserPubkey,
             followedHashtagsLower = if (mergedFilter.scopeToFollows) followedHashtags else emptySet(),
-            requiredHashtagsLower = mergedFilter.requiredHashtags
-        )
+            requiredHashtagsLower = mergedFilter.requiredHashtags,
+            timeline = selectedTimeline
+        ).map { result -> selectedTimeline to result }
     }
         .flatMapLatest { it }
         .flowOn(Dispatchers.IO)
@@ -246,7 +253,7 @@ internal class FeedStateMergeCoordinator(
         syncedMuteListFlow,
         userPreferences.getPublicKeyFlow(),
         futureEventRecheckTicker()
-    ) { result, filters, muteList, currentPubkey, _ ->
+    ) { (selectedTimeline, result), filters, muteList, currentPubkey, _ ->
         // Zero active filters means nothing to filter *against*, not "hide everything" — notes
         // itself already reflects mergeActiveFeedFilters' own fallback (DefaultFeedFilters.DEFAULT) at the
         // query/relay-REQ level, so this stage should show what that fallback already fetched
@@ -258,11 +265,7 @@ internal class FeedStateMergeCoordinator(
             // editable, defaults-but-overridable) active FeedFilter(s), so applying the hardcoded
             // baseline too would make it impossible for the user to actually disable a default
             // exclusion. Only the structural kind/reply/"/"-in-tag-name checks apply here.
-            note.event.isTopLevelFeedNote(
-                excludedHashtags = emptySet(),
-                excludedTagNamePrefixes = emptySet(),
-                excludedContentPrefixes = emptySet()
-            ) &&
+            isOnTimeline(note, selectedTimeline) &&
                 !note.event.isFromFuture() &&
                 (note.repostedAt == null || !isTimestampFromFuture(note.repostedAt)) &&
                 (filters.isEmpty() || filters.any { filter -> matchesFilter(note.event, filter) }) &&
@@ -281,7 +284,8 @@ internal class FeedStateMergeCoordinator(
                     visibleNotes.mapNotNull { n ->
                         val pubkey = n.repostedByPubkey ?: return@mapNotNull null
                         n.repostedByProfile?.let { pubkey.lowercase() to it }
-                    }
+                    } +
+                    visibleNotes.mapNotNull { n -> n.replyToProfile?.let { it.pubkey.lowercase() to it } }
                 ).toMap(),
             reactionCounts = visibleNotes.associate { it.event.id to it.reactionCount },
             replyCounts = visibleNotes.associate { it.event.id to it.replyCount },
@@ -302,7 +306,8 @@ internal class FeedStateMergeCoordinator(
             // Taken before the per-filter visibility pass: paging back must continue from the
             // oldest note the window actually loaded, or a stretch of hidden notes at the
             // bottom would make every page re-request the same span.
-            oldestAt = result.notes.minOfOrNull { it.event.createdAt }
+            oldestAt = result.notes.minOfOrNull { it.event.createdAt },
+            timeline = selectedTimeline
         )
     }
         .conflate()
@@ -335,6 +340,7 @@ internal class FeedStateMergeCoordinator(
             isLoading = shouldShowInitialLoading,
             isLoadingMore = stillLoading,
             oldestLoadedAt = computed.oldestAt,
+            timeline = computed.timeline,
             lastOlderAnchor = if (!stillLoading && computed.oldestAt != null) computed.oldestAt else ui.lastOlderAnchor
         )
     }.stateIn(
@@ -342,6 +348,24 @@ internal class FeedStateMergeCoordinator(
         started       = SharingStarted.WhileSubscribed(5_000),
         initialValue  = FeedState(isLoading = true)
     )
+
+    /**
+     * Notes: a top-level kind-1 note (reposted or not). Conversations: a kind-1 reply that wasn't
+     * reposted into the feed (the query never selects reposts for it).
+     */
+    private fun isOnTimeline(note: NoteView, timeline: FeedTimeline): Boolean {
+        val event = note.event
+        val usefulNote = event.isUsefulClientNote(
+            excludedHashtags = emptySet(),
+            excludedTagNamePrefixes = emptySet(),
+            excludedContentPrefixes = emptySet()
+        )
+        if (!usefulNote) return false
+        return when (timeline) {
+            FeedTimeline.NOTES -> !event.isReply()
+            FeedTimeline.CONVERSATIONS -> event.isReply() && note.repostedByPubkey == null
+        }
+    }
 
     /**
      * Determine whether [event] matches [filter] — gates whether the event is included in the

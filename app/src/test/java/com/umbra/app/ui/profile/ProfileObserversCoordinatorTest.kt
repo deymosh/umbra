@@ -285,7 +285,8 @@ class ProfileObserversCoordinatorTest {
             currentNpub: String?,
             currentUserPubkey: String?,
             followedHashtagsLower: Set<String>,
-            requiredHashtagsLower: Set<String>
+            requiredHashtagsLower: Set<String>,
+            timeline: com.umbra.app.domain.feed.FeedTimeline?
         ): Flow<FeedNotesResult> = throw NotImplementedError()
 
         override fun observeProfileNotes(pubkey: String, kind: Int, limit: Int): Flow<FeedNotesResult> =

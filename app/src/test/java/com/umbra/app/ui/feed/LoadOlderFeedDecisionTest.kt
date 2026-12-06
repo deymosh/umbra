@@ -1,6 +1,8 @@
 package com.umbra.app.ui.feed
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -135,5 +137,20 @@ class LoadOlderFeedDecisionTest {
 
         assertFalse(decision.isExhausted)
         assertTrue(decision.shouldFetch)
+    }
+
+    @Test
+    fun `given an empty feed when paging back then each empty page continues where the last ended with twice the window`() {
+        val now = 1_000_000L
+        fun page(n: Int) = nextEmptyFeedPage(
+            nowSecs = now, emptyPagesSoFar = n, initialWindowSecs = 100L, baseWindowSecs = 10L, maxPages = 3
+        )
+
+        // The first page starts where the live REQ's own window ends.
+        assertEquals(EmptyFeedPage(until = now - 100L, windowSeconds = 10L), page(0))
+        // Contiguous: each page's `until` is the previous page's `until - window`.
+        assertEquals(EmptyFeedPage(until = now - 110L, windowSeconds = 20L), page(1))
+        assertEquals(EmptyFeedPage(until = now - 130L, windowSeconds = 40L), page(2))
+        assertNull(page(3))
     }
 }

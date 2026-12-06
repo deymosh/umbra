@@ -2,6 +2,7 @@ package com.umbra.app.data.repository
 
 import com.umbra.app.data.repository.policy.OutboxProfilePolicy
 import com.umbra.app.data.repository.policy.RelayConnectionPolicy
+import com.umbra.app.domain.feed.FeedTimeline
 import com.umbra.app.domain.model.EngagementCounts
 import com.umbra.app.domain.model.NoteView
 import com.umbra.app.domain.nip01.Event
@@ -100,6 +101,38 @@ class RepositoryPolicySuiteTest {
         )
 
         assertEquals(listOf("visible"), result.map { it.id })
+    }
+
+    @Test
+    fun `given a timeline when selecting hybrid notes then the other half is left out before the limit`() {
+        val author = "c".repeat(64)
+        val parent = "d".repeat(64)
+        val replyTags = listOf(listOf("e", parent, "", "reply"))
+        val events = listOf(
+            event("reply-new", author, 50, tags = replyTags),
+            event("reply-old", author, 40, tags = replyTags),
+            event("note", author, 30),
+            event("repost", author, 20, kind = Event.KIND_REPOST, tags = listOf(listOf("e", parent)))
+        )
+        fun select(timeline: FeedTimeline?, limit: Int) = selectHybridFeedNotes(
+            events = events,
+            since = 0,
+            limit = limit,
+            authors = emptySet(),
+            mutedPubkeys = emptySet(),
+            excludedHashtagsLower = emptySet(),
+            includeMentions = true,
+            hideNsfw = true,
+            currentNpub = null,
+            currentUserPubkey = null,
+            followedHashtagsLower = emptySet(),
+            timeline = timeline
+        ).map { it.id }
+
+        // Two replies are newer than the note, yet a limit of 2 still reaches it on Notes.
+        assertEquals(listOf("note", "repost"), select(FeedTimeline.NOTES, limit = 2))
+        assertEquals(listOf("reply-new", "reply-old"), select(FeedTimeline.CONVERSATIONS, limit = 10))
+        assertEquals(listOf("reply-new", "reply-old", "note", "repost"), select(null, limit = 10))
     }
 
     @Test

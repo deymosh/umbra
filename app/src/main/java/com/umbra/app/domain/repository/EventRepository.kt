@@ -3,6 +3,7 @@ package com.umbra.app.domain.repository
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip01.EventFilter
 import com.umbra.app.domain.feed.FeedFilter
+import com.umbra.app.domain.feed.FeedTimeline
 import com.umbra.app.domain.nip45.RelayCountResult
 import com.umbra.app.domain.model.EngagementCounts
 import com.umbra.app.domain.model.EventCacheStats
@@ -444,6 +445,8 @@ interface EventRepository {
      *                of these hashtags (NIP-51 interests).
      * @param requiredHashtagsLower When non-empty, only notes and pictures carrying one of these
      *                hashtags (a hashtag feed source); reposts are left out.
+     * @param timeline When set, only that half of the feed ([FeedTimeline.admits]): Home's Notes
+     *                or Conversations tab. Applied before [limit]. Null selects both.
      *
      * Returns [FeedNotesResult] (not a bare `List<NoteView>`) since a resolution pass can also
      * surface reposts whose target isn't available yet — see [FeedNotesResult.pendingReposts].
@@ -459,7 +462,8 @@ interface EventRepository {
         currentNpub: String? = null,
         currentUserPubkey: String? = null,
         followedHashtagsLower: Set<String> = emptySet(),
-        requiredHashtagsLower: Set<String> = emptySet()
+        requiredHashtagsLower: Set<String> = emptySet(),
+        timeline: FeedTimeline? = null
     ): Flow<FeedNotesResult>
 
     /**

@@ -26,6 +26,7 @@ import com.umbra.app.domain.nip01.replaceableKey
 import com.umbra.app.domain.nip45.RelayCountResult
 import com.umbra.app.domain.nip77.NegentropyItem
 import com.umbra.app.domain.feed.FeedFilter
+import com.umbra.app.domain.feed.FeedTimeline
 import com.umbra.app.domain.model.EventCacheStats
 import com.umbra.app.domain.model.FeedNotesResult
 import com.umbra.app.domain.model.NoteView
@@ -2238,7 +2239,8 @@ class EventRepositoryImpl @Inject constructor(
         currentNpub: String?,
         currentUserPubkey: String?,
         followedHashtagsLower: Set<String>,
-        requiredHashtagsLower: Set<String>
+        requiredHashtagsLower: Set<String>,
+        timeline: FeedTimeline?
     ): Flow<FeedNotesResult> = flow {
         val externalEvents = LinkedHashMap<String, Event>(MAX_IN_MEMORY_EVENT_CACHE)
         var ownEvents = emptyList<Event>()
@@ -2260,7 +2262,11 @@ class EventRepositoryImpl @Inject constructor(
             val eventsById = { id: String -> externalEvents[id] ?: ownEvents.firstOrNull { it.id == id } }
             val resolution = resolveFeedEventsAndScheduleFetches(selectedNotes, eventsById)
             val resolved = resolution.resolved
-            val neededPubkeys = (resolved.map { it.targetEvent.pubkey } + resolved.mapNotNull { it.repostedByPubkey }).distinct()
+            val neededPubkeys = (
+                resolved.map { it.targetEvent.pubkey } +
+                    resolved.mapNotNull { it.repostedByPubkey } +
+                    resolved.mapNotNull { it.targetEvent.replyTargetAuthor() }
+                ).distinct()
             val profiles = userRepository.getProfiles(neededPubkeys)
                 .associateBy { it.pubkey.lowercase() }
             val cachedEngagement = eventIngestCache.engagementFor(resolved.map { it.targetEvent.id })
@@ -2293,7 +2299,8 @@ class EventRepositoryImpl @Inject constructor(
                 currentNpub = currentNpub,
                 currentUserPubkey = currentUserPubkey,
                 followedHashtagsLower = followedHashtagsLower,
-                requiredHashtagsLower = requiredHashtagsLower
+                requiredHashtagsLower = requiredHashtagsLower,
+                timeline = timeline
             )
             emitCurrentFeed()
         }
@@ -2324,7 +2331,8 @@ class EventRepositoryImpl @Inject constructor(
                         currentNpub = currentNpub,
                         currentUserPubkey = currentUserPubkey,
                         followedHashtagsLower = followedHashtagsLower,
-                        requiredHashtagsLower = requiredHashtagsLower
+                        requiredHashtagsLower = requiredHashtagsLower,
+                        timeline = timeline
                     )
                 }
                 is FeedCacheUpdate.OwnSnapshot -> {
@@ -2353,7 +2361,8 @@ class EventRepositoryImpl @Inject constructor(
                             currentNpub = currentNpub,
                             currentUserPubkey = currentUserPubkey,
                             followedHashtagsLower = followedHashtagsLower,
-                            requiredHashtagsLower = requiredHashtagsLower
+                            requiredHashtagsLower = requiredHashtagsLower,
+                            timeline = timeline
                         )
                     } else {
                         val added = addedOwnEvents(newOwnEvents, ownEventIds)
@@ -2371,7 +2380,8 @@ class EventRepositoryImpl @Inject constructor(
                                 currentNpub = currentNpub,
                                 currentUserPubkey = currentUserPubkey,
                                 followedHashtagsLower = followedHashtagsLower,
-                                requiredHashtagsLower = requiredHashtagsLower
+                                requiredHashtagsLower = requiredHashtagsLower,
+                                timeline = timeline
                             )
                         }
                     }
@@ -2393,7 +2403,8 @@ class EventRepositoryImpl @Inject constructor(
                         currentNpub = currentNpub,
                         currentUserPubkey = currentUserPubkey,
                         followedHashtagsLower = followedHashtagsLower,
-                        requiredHashtagsLower = requiredHashtagsLower
+                        requiredHashtagsLower = requiredHashtagsLower,
+                        timeline = timeline
                     )
                 }
                 // Same notes, new counts: only the emission below is needed.

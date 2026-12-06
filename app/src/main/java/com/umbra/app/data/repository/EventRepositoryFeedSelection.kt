@@ -1,5 +1,6 @@
 package com.umbra.app.data.repository
 
+import com.umbra.app.domain.feed.FeedTimeline
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip18.extractRepostTarget
 
@@ -20,7 +21,8 @@ internal fun selectHybridFeedNotes(
     currentNpub: String?,
     currentUserPubkey: String?,
     followedHashtagsLower: Set<String>,
-    requiredHashtagsLower: Set<String> = emptySet()
+    requiredHashtagsLower: Set<String> = emptySet(),
+    timeline: FeedTimeline? = null
 ): List<Event> {
     val normalizedAuthors = authors.mapTo(HashSet(authors.size)) { it.lowercase() }
     val normalizedMuted = mutedPubkeys.mapTo(HashSet(mutedPubkeys.size)) { it.lowercase() }
@@ -31,6 +33,8 @@ internal fun selectHybridFeedNotes(
 
     val filtered = events.asSequence()
         .filter { isFeedEligibleKind(it.kind) && it.createdAt > since }
+        // Notes or conversations: selected before `limit` so one half never crowds out the other.
+        .filter { timeline == null || timeline.admits(it) }
         // A hashtag feed: posts carrying the tag, from anyone. A repost has no tags of its own.
         .filter { event ->
             normalizedRequiredTags.isEmpty() ||
@@ -118,7 +122,8 @@ internal fun updateFeedNotesIncrementally(
     currentNpub: String?,
     currentUserPubkey: String?,
     followedHashtagsLower: Set<String>,
-    requiredHashtagsLower: Set<String> = emptySet()
+    requiredHashtagsLower: Set<String> = emptySet(),
+    timeline: FeedTimeline? = null
 ): List<Event> = selectHybridFeedNotes(
     events = currentNotes + incomingEvents,
     since = since,
@@ -131,7 +136,8 @@ internal fun updateFeedNotesIncrementally(
     currentNpub = currentNpub,
     currentUserPubkey = currentUserPubkey,
     followedHashtagsLower = followedHashtagsLower,
-    requiredHashtagsLower = requiredHashtagsLower
+    requiredHashtagsLower = requiredHashtagsLower,
+    timeline = timeline
 )
 
 /**

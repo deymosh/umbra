@@ -2,6 +2,7 @@
 
 package com.umbra.app.ui.feed
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.umbra.app.R
@@ -13,6 +14,7 @@ import com.umbra.app.domain.media.VideoCacheDataSourceProvider
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.feed.FeedFilter
 import com.umbra.app.domain.feed.DefaultFeedFilters
+import com.umbra.app.domain.feed.FeedTimeline
 import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.relay.normalizeRelayUrl
 import com.umbra.app.domain.profile.UserProfile
@@ -127,6 +129,9 @@ data class FeedState(
     // True once loadOlderFeed() has paged back to LOAD_OLDER_MAX_LOOKBACK_SECS with nothing
     // further found — drives a "no more notes found" row instead of retrying forever.
     val olderNotesExhausted: Boolean = false,
+    // The Home tab [events] were selected for. Lags the selected tab by one query emission right
+    // after a switch, which is how the screen tells the old tab's notes from the new tab's.
+    val timeline: FeedTimeline = FeedTimeline.NOTES,
     val pinnedEventIds: Set<String> = emptySet(),
     // Quoted events resolved via viewport prefetch (see prefetchViewportImages) that aren't
     // already part of `events` — e.g. a note quotes something outside the feed's own visible
@@ -165,6 +170,31 @@ internal fun pinWriteResultMessage(result: Result<Unit>, wasPinned: Boolean): Ui
         val errorRes = if (wasPinned) R.string.error_unpin_note else R.string.error_pin_note
         UiMessage.ResWithArgs(errorRes, result.exceptionOrNull()?.message ?: "")
     }
+
+/** One backward page for a feed with nothing loaded: the REQ window ending at [until]. */
+internal data class EmptyFeedPage(val until: Long, val windowSeconds: Long)
+
+/**
+ * The [emptyPagesSoFar]-th backward page for a feed that has no note to page back from (a quiet
+ * hashtag, a follow set, an empty Conversations tab): it starts where the live REQ's first window
+ * ([initialWindowSecs]) ends and each page that comes back empty doubles the next window, so the
+ * search reaches far back in a few REQs instead of a fixed step at a time. Null once
+ * [maxPages] pages have come back empty — the feed has nothing in the span searched.
+ */
+internal fun nextEmptyFeedPage(
+    nowSecs: Long,
+    emptyPagesSoFar: Int,
+    initialWindowSecs: Long,
+    baseWindowSecs: Long,
+    maxPages: Int
+): EmptyFeedPage? {
+    if (emptyPagesSoFar >= maxPages) return null
+    val searchedBefore = baseWindowSecs * ((1L shl emptyPagesSoFar) - 1)
+    return EmptyFeedPage(
+        until = nowSecs - initialWindowSecs - searchedBefore,
+        windowSeconds = baseWindowSecs shl emptyPagesSoFar
+    )
+}
 
 internal data class LoadOlderFeedDecision(val shouldFetch: Boolean, val isExhausted: Boolean)
 
@@ -230,6 +260,7 @@ internal fun prioritizeOutboxSweepOrder(
  */
 @HiltViewModel
 class FeedViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
     private val eventRepository: EventRepository,
     private val feedRepository: FeedRepository,
     private val reactionEmojiRepository: ReactionEmojiRepository,
@@ -285,6 +316,11 @@ class FeedViewModel @Inject constructor(
         // How far back loadOlderFeed() is willing to page before giving up and showing "no more
         // notes found" instead of retrying forever — see decideLoadOlderFeed's isExhausted.
         private const val LOAD_OLDER_MAX_LOOKBACK_SECS = 2L * 365L * 24 * 60 * 60L
+        // An empty feed pages back from the end of the live REQ's first window (EventRepository's
+        // initial 24 h), one week first, doubling per empty page: 7 pages reach back ~2.4 years.
+        private const val EMPTY_FEED_BASE_WINDOW_SECS = 7 * 24 * 60 * 60L
+        private const val EMPTY_FEED_MAX_PAGES = 7
+        private const val TIMELINE_KEY = "home_timeline"
         // The proactive follow-list-wide metadata sweep (see FEED_OUTBOX_SWEEP) re-runs on this
         // interval so it keeps making forward progress through the whole follow list over a long
         // session, not just once at startup. Tightened from 60s: at the old 60s/60-author pace, a
@@ -306,6 +342,14 @@ class FeedViewModel @Inject constructor(
     private val logger = UmbraLog.tag(TAG)
 
     private var lastLoadOlderAtMs: Long = 0L
+    // Backward pages asked for while the feed had no note to page back from; reset with the window.
+    private var emptyFeedPages = 0
+
+    /**
+     * Home's selected tab. Kept in saved state so it survives navigation and process death, but
+     * not across launches: a cold start opens on Notes.
+     */
+    val timeline: StateFlow<FeedTimeline> = savedStateHandle.getStateFlow(TIMELINE_KEY, FeedTimeline.NOTES)
     // Latest relay list snapshot, kept for resolving a RelayIssue's relayUrl to a Relay.id when a
     // banner is shown — see observeRelayIssues()/errorRelayId. Updated as a side effect of the
     // relayCount combine() in initializeEventStream() rather than a dedicated collector, since
@@ -384,6 +428,7 @@ class FeedViewModel @Inject constructor(
         homeFeedFilter = observeHomeFeedFilter(),
         observeFeedAuthors = observeFeedAuthors::invoke,
         followedHashtagsFlow = observeFollowedHashtags(),
+        timeline = timeline,
         scope = viewModelScope,
         displayLimit = _displayLimit,
         uiState = _uiState,
@@ -673,7 +718,7 @@ class FeedViewModel @Inject constructor(
                 .collect { (merged, feedAuthors) ->
                     // A deep window loaded under the old filters holds rows the user never saw
                     // under the new ones; start over from the newest page.
-                    if (merged != activeFeedFilter) resetDisplayWindow()
+                    if (merged != activeFeedFilter) resetPaging()
                     activeFeedFilter = merged
                     feedEngagementSchedulingCoordinator.resetRequestedProfileAuthors()
                     activeFeedAuthors = feedAuthors
@@ -872,8 +917,13 @@ class FeedViewModel @Inject constructor(
         val state = feedState.value
         if (state.isLoading || state.isLoadingMore || state.olderNotesExhausted) return
 
-        val oldest = state.oldestLoadedAt ?: state.events.minOfOrNull { it.createdAt } ?: return
         val now = System.currentTimeMillis()
+        val oldest = state.oldestLoadedAt ?: state.events.minOfOrNull { it.createdAt }
+        if (oldest == null) {
+            loadOlderIntoEmptyFeed(now)
+            return
+        }
+        emptyFeedPages = 0
         val decision = decideLoadOlderFeed(
             oldest = oldest,
             lastAnchor = state.lastOlderAnchor,
@@ -916,6 +966,45 @@ class FeedViewModel @Inject constructor(
     }
 
     /**
+     * Nothing is loaded to page back from, so there is no anchor note: walk back from the end of
+     * the live REQ's window instead (see [nextEmptyFeedPage]). Without this a feed whose first
+     * window is empty would show its empty state forever.
+     */
+    private fun loadOlderIntoEmptyFeed(nowMs: Long) {
+        if (nowMs - lastLoadOlderAtMs < LOAD_OLDER_DIFFERENT_ANCHOR_COOLDOWN_MS) return
+        val page = nextEmptyFeedPage(
+            nowSecs = nowMs / 1000L,
+            emptyPagesSoFar = emptyFeedPages,
+            initialWindowSecs = FEED_SINCE_SECONDS,
+            baseWindowSecs = EMPTY_FEED_BASE_WINDOW_SECS,
+            maxPages = EMPTY_FEED_MAX_PAGES
+        )
+        if (page == null) {
+            _uiState.update { it.copy(olderNotesExhausted = true) }
+            return
+        }
+        emptyFeedPages++
+        lastLoadOlderAtMs = nowMs
+        _uiState.update { it.copy(isLoadingMore = true, lastOlderAnchor = page.until) }
+        eventRepository.loadOlderEvents(CHANNEL_FEED, page.until, windowSeconds = page.windowSeconds)
+        loadOlderTimeoutJob?.cancel()
+        loadOlderTimeoutJob = viewModelScope.launch {
+            delay(LOAD_OLDER_TIMEOUT_MS)
+            _uiState.update { current ->
+                if (current.lastOlderAnchor == page.until) current.copy(isLoadingMore = false) else current
+            }
+        }
+    }
+
+    /** Shows Home's Notes or Conversations tab; the other tab's paging starts over. */
+    fun selectTimeline(timeline: FeedTimeline) {
+        if (timeline == this.timeline.value) return
+        savedStateHandle[TIMELINE_KEY] = timeline
+        // The window keeps its size: the tab switched back to stays as deep as it was scrolled.
+        resetPaging(keepWindow = true)
+    }
+
+    /**
      * The user is resting at the very top of the list: the older rows the window grew to hold
      * are off screen, so shrink it back and stop paying for them on every re-query.
      */
@@ -934,6 +1023,14 @@ class FeedViewModel @Inject constructor(
             _displayLimit.value = INITIAL_DISPLAY_LIMIT
             _uiState.update { it.copy(olderNotesExhausted = false, lastOlderAnchor = null) }
         }
+    }
+
+    /** Another feed or tab: forget how far back the previous one paged, even an empty one. */
+    private fun resetPaging(keepWindow: Boolean = false) {
+        if (!keepWindow) _displayLimit.value = INITIAL_DISPLAY_LIMIT
+        emptyFeedPages = 0
+        loadOlderTimeoutJob?.cancel()
+        _uiState.update { it.copy(isLoadingMore = false, olderNotesExhausted = false, lastOlderAnchor = null) }
     }
 
     /**
