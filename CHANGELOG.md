@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Notes and Conversations tabs on Home, for whichever feed is selected: Notes shows posts and reposts, Conversations shows replies, each with a "Replying to" line naming the author it answers. Both read the feed's existing relay subscription. Each tab keeps its scroll position; the app opens on Notes
 - A hashtag page's menu mutes or unmutes the tag on your NIP-51 mute list; a muted tag's page says so and offers Unmute
 - A Followed hashtags screen in the drawer: the tags your Following feed reads, each opening its page, with Unfollow and a field to follow a new one
+- Relay pages: "Browse this relay" on Relay details opens that relay's latest notes, read from that relay only, paging back as you scroll. A relay you aren't connected to is opened over Tor just for the page, read-only (nothing is published there and no other request goes to it), says so in the page header, and is closed when you leave. Your mutes and feed filters, NSFW hiding included, still apply
+- Favorite relays (NIP-51 kind 10012): star a relay on its page or on Relay details, and Home's feed switcher lists your favorites, each opening its relay page. Stars publish your favorites list as public `relay` tags, keeping anything other clients added to it
 
 ### Changed
 

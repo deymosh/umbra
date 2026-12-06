@@ -34,7 +34,7 @@ NIP-51 `1000x` *lists* (one per user) are not `3000x` *sets* (many, keyed by `d`
 
 Already implemented:
 - kinds 0, 1, 3, 5 (`DeleteNoteUseCase`), 6, 7, 1111 (NIP-22)
-- 10000 mute, 10001 pin, 10002 NIP-65, 10050 DM relays
+- 10000 mute, 10001 pin, 10002 NIP-65, 10003 bookmarks, 10012 favourite relays (`domain/nip51/FavoriteRelays.kt`), 10015 interests, 10050 DM relays
 - 22242 AUTH
 
 `docs/nip-social-coverage.md` is the source of truth. Candidate NIP-51 kinds and their tags:
