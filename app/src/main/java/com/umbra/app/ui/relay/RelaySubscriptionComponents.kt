@@ -151,6 +151,7 @@ private fun subscriptionTypeLabelRes(type: SubscriptionType): Int = when (type) 
     SubscriptionType.FEED_OUTBOX_SWEEP -> R.string.relay_subscription_type_feed_outbox_sweep
     SubscriptionType.SEARCH_NOTES -> R.string.relay_subscription_type_search_notes
     SubscriptionType.SEARCH_PROFILES -> R.string.relay_subscription_type_search_profiles
+    SubscriptionType.RELAY_FEED -> R.string.relay_subscription_type_relay_feed
     SubscriptionType.EVENT_LOOKUP -> R.string.relay_subscription_type_event_lookup
     SubscriptionType.EVENT_INTERACTIONS -> R.string.relay_subscription_type_event_interactions
     SubscriptionType.PROFILE_BACKFILL -> R.string.relay_subscription_type_profile_backfill
@@ -270,7 +271,7 @@ private val KIND_CHIP_POST_KINDS = setOf(
 private val KIND_CHIP_LIST_KINDS = setOf(
     Event.KIND_METADATA, Event.KIND_CONTACT_LIST, Event.KIND_RELAY_LIST_METADATA, Event.KIND_MUTED_USERS,
     Event.KIND_PINNED_EVENTS, Event.KIND_BOOKMARK_LIST, Event.KIND_COMMUNITIES_LIST,
-    Event.KIND_BLOCKED_RELAYS, Event.KIND_SEARCH_RELAYS, Event.KIND_INTERESTS_LIST, Event.KIND_DM_RELAY_LIST,
+    Event.KIND_BLOCKED_RELAYS, Event.KIND_SEARCH_RELAYS, Event.KIND_FAVORITE_RELAYS, Event.KIND_INTERESTS_LIST, Event.KIND_DM_RELAY_LIST,
     Event.KIND_INDEX_RELAYS
 )
 private val KIND_CHIP_DM_KINDS = setOf(

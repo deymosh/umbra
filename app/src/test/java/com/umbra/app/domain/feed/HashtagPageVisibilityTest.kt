@@ -65,4 +65,31 @@ class HashtagPageVisibilityTest {
         )
         assertEquals(HashtagNoteVisibility.HIDDEN, hashtagNoteVisibility(note("nostr"), "nostr", filter, mutes))
     }
+
+    @Test
+    fun `given a relay page with no visited tag when an excluded hashtag is present then the note is still hidden`() {
+        assertEquals(HashtagNoteVisibility.HIDDEN, hashtagNoteVisibility(note("xitchat"), null, filter, null))
+        // Exclusions match by prefix, so "bit" still hides #bitcoin when no tag was visited.
+        assertEquals(HashtagNoteVisibility.HIDDEN, hashtagNoteVisibility(note("bitcoin"), null, filter, null))
+    }
+
+    @Test
+    fun `given a relay page with no visited tag when the feed hides nsfw then an nsfw note is veiled`() {
+        assertEquals(HashtagNoteVisibility.VEILED, hashtagNoteVisibility(note("art", "nsfw"), null, filter, null))
+    }
+
+    @Test
+    fun `given a relay page with no visited tag when the author or hashtag is muted then the note is hidden`() {
+        assertEquals(
+            HashtagNoteVisibility.HIDDEN,
+            hashtagNoteVisibility(note("nostr"), null, filter.copy(mutedPubkeys = setOf(author)), null)
+        )
+        val mutes = MuteList(
+            ownerPubkey = "b".repeat(64),
+            mutedPubkeys = emptySet(),
+            updatedAt = 1L,
+            items = listOf(MuteItem(MuteItem.Kind.HASHTAG, "nostr", isPrivate = false))
+        )
+        assertEquals(HashtagNoteVisibility.HIDDEN, hashtagNoteVisibility(note("nostr"), null, filter, mutes))
+    }
 }

@@ -112,6 +112,22 @@ interface EventRepository {
     fun subscribeChannel(channelId: String, filters: List<EventFilter>)
 
     /**
+     * [subscribeChannel], but sent to [relayUrl] only, its history pages ([loadOlderEvents])
+     * included. A relay outside the connected set is dialed over Tor for as long as the channel is
+     * open, read-only: no other channel goes to it, nothing is published there, and it never joins
+     * the user's relay list. [clearChannel] closes that temporary connection again.
+     */
+    fun subscribeRelayChannel(channelId: String, relayUrl: String, filters: List<EventFilter>) =
+        subscribeChannel(channelId, filters)
+
+    /**
+     * Cached events of [kinds] that [relayUrl] has delivered, newest first. Updates when the relay
+     * delivers an event, including one already cached from another relay.
+     */
+    fun observeEventsSeenOn(relayUrl: String, kinds: Set<Int>, limit: Int = 300): Flow<List<Event>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+
+    /**
      * Sets (or, with an empty list, clears) extra filters layered on top of [channelId]'s own
      * base filters from [subscribeChannel] — both are sent together as one subscription (NIP-01:
      * multiple filters per REQ, still one subscription slot) rather than as two separate channels.

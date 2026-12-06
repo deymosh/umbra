@@ -84,13 +84,20 @@ class EventLruCache(
     /** Records that [relayUrl] delivered [eventId] — a no-op if [eventId] isn't (or is no longer)
      * cached, so a repeat delivery of an event this cache never stored (or already evicted) can't
      * leak an entry into [relaysByEventId] with nothing in [map] to bound its lifetime. */
-    fun recordRelay(eventId: String, relayUrl: String) {
-        if (!map.containsKey(eventId)) return
-        relaysByEventId.getOrPut(eventId) { mutableSetOf() }.add(relayUrl)
+    fun recordRelay(eventId: String, relayUrl: String): Boolean {
+        if (!map.containsKey(eventId)) return false
+        return relaysByEventId.getOrPut(eventId) { mutableSetOf() }.add(relayUrl)
     }
 
     /** Relay(s) known to have delivered [eventId], if any — empty if unrecorded or evicted. */
     fun getRelays(eventId: String): Set<String> = relaysByEventId[eventId].orEmpty()
+
+    /**
+     * Cached events [relayUrl] has delivered, eldest access first. Iterates rather than looking
+     * each one up: a lookup would count as an access and reorder the cache.
+     */
+    fun eventsSeenOn(relayUrl: String): List<Event> =
+        map.values.filter { relaysByEventId[it.id]?.contains(relayUrl) == true }
 
     fun remove(id: String): Event? {
         relaysByEventId.remove(id)

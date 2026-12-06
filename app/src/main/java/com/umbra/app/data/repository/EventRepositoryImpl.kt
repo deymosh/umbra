@@ -39,6 +39,7 @@ import com.umbra.app.domain.relay.RelayIssue
 import com.umbra.app.domain.relay.RelayRequestInfo
 import com.umbra.app.domain.relay.normalizeRelayUrl
 import com.umbra.app.domain.relay.isLocalNetworkRelayUrl
+import com.umbra.app.domain.relay.isBrowsableRelayUrl
 import com.umbra.app.domain.nip01.NostrValidation
 import com.umbra.app.data.nostr.BackfillAnchorClearer
 import com.umbra.app.data.nostr.NostrClient
@@ -267,6 +268,10 @@ class EventRepositoryImpl @Inject constructor(
     // where both halves are built together in the same place and don't need this.
     private val channelOverlays = ConcurrentHashMap<String, List<EventFilter>>()
     private val lastOverlayFingerprints = ConcurrentHashMap<String, String>()
+    // Channel id → the normalized URL of the one relay it is sent to (subscribeRelayChannel).
+    // Shared with EventChannelRouting, which keeps every other relay off a pinned channel and
+    // every unpinned channel off a relay dialed only for one.
+    private val channelRelayPins = ConcurrentHashMap<String, String>()
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     // Ingest/cache/telemetry collaborator — manually instantiated,
     // following NegentropySyncOrchestrator's/EventChannelRouting's precedent. Owns the LRU cache,
@@ -556,6 +561,7 @@ class EventRepositoryImpl @Inject constructor(
             lastChannelFingerprints.clear()
             channelOverlays.clear()
             lastOverlayFingerprints.clear()
+            channelRelayPins.clear()
 
             historyPageJobs.values.forEach { it.cancel() }
             historyPageJobs.clear()
@@ -657,7 +663,8 @@ class EventRepositoryImpl @Inject constructor(
             _relayRequestsFlow,
             { activeSessionAuthors },
             { feedAuthorsPerRelay },
-            { authorsWithKnownOutbox }
+            { authorsWithKnownOutbox },
+            channelRelayPins
         )
     }
 
@@ -829,6 +836,7 @@ class EventRepositoryImpl @Inject constructor(
             Event.KIND_RELAY_LIST_METADATA, // 10002 — NIP-65 relay list
             Event.KIND_BOOKMARK_LIST,      // 10003 — NIP-51 bookmarks
             Event.KIND_SEARCH_RELAYS,      // 10007 — NIP-51 search relay list
+            Event.KIND_FAVORITE_RELAYS,    // 10012 — NIP-51 favourite relays
             Event.KIND_INTERESTS_LIST,     // 10015 — NIP-51 followed hashtags
             Event.KIND_DM_RELAY_LIST,      // 10050 — NIP-17 DM relay list
             Event.KIND_INDEX_RELAYS,       // 10086 — index relay list
@@ -1062,6 +1070,42 @@ class EventRepositoryImpl @Inject constructor(
         scheduleChannelApply(channelId)
     }
 
+    override fun subscribeRelayChannel(channelId: String, relayUrl: String, filters: List<EventFilter>) {
+        val relay = normalizeRelayUrl(relayUrl)
+        if (!isBrowsableRelayUrl(relay)) return
+        val previous = channelRelayPins.put(channelId, relay)
+        if (previous != null && previous != relay) {
+            // Re-pinned to another relay: close the REQ on the old one, and its connection if
+            // it was only open for this channel.
+            nostrClient.clearChannelSubscription(previous, channelId)?.let { eventChannelRouting.removeSubscriptionInfo(previous, it) }
+            lastChannelFingerprints.remove(channelId)
+            releaseTemporaryRelay(previous)
+        }
+        dialPinnedRelay(relay)
+        subscribeChannel(channelId, filters)
+    }
+
+    /**
+     * Dials [relayUrl] when it has no socket yet: a relay outside the connected set, or one of the
+     * user's relays the idle sweep closed. Once it opens, relayOpenedFlow's reapply sends it the
+     * channels pinned to it, and only those unless it is in the connected set, since every other
+     * channel needs a connected relay (EventChannelRouting.canApplyChannel).
+     */
+    private fun dialPinnedRelay(relayUrl: String) {
+        if (nostrClient.isConnected(relayUrl) || nostrClient.hasActiveSocket(relayUrl)) return
+        nostrClient.connect(relayUrl)
+    }
+
+    /** Closes a relay dialed only for pinned channels once no open channel is pinned to it. */
+    private fun releaseTemporaryRelay(relayUrl: String) {
+        if (connectedRelays.containsKey(relayUrl) || relayUrl in channelRelayPins.values) return
+        nostrClient.forgetRelay(relayUrl)
+    }
+
+    /** The relays [channelId]'s REQ goes to: its pinned relay, or every connected one. */
+    private fun relaysForChannel(channelId: String): Collection<String> =
+        eventChannelRouting.pinnedRelayFor(channelId)?.let(::listOf) ?: connectedRelays.keys
+
     /**
      * Sets (or, with an empty list, clears) [channelId]'s overlay filters — see [channelOverlays]'
      * doc comment. [channelId] must already have its own base filters from [subscribeChannel]; an
@@ -1139,12 +1183,15 @@ class EventRepositoryImpl @Inject constructor(
         // (relayUrl, channelId) entry behind instead of being reclaimed when the channel closes.
         authorHydrationLastSentByRelay.keys.removeIf { it.second == channelId }
 
-        connectedRelays.keys.forEach { relayUrl ->
+        relaysForChannel(channelId).forEach { relayUrl ->
             val subId = nostrClient.clearChannelSubscription(relayUrl, channelId)
             if (subId != null) {
                 eventChannelRouting.removeSubscriptionInfo(relayUrl, subId)
             }
         }
+        // Only the channel that was pinned itself unpins; a history page derived from it closes
+        // without touching the pin its parent still needs.
+        channelRelayPins.remove(channelId)?.let(::releaseTemporaryRelay)
     }
 
     private fun snapshotChannelRelaySubs(channelId: String): Set<Pair<String, String>> =
@@ -1170,7 +1217,7 @@ class EventRepositoryImpl @Inject constructor(
                         nostrClient.resolveChannelId(signal.relayUrl, signal.subscriptionId) == channelId
                 }
             }
-            connectedRelays.keys.forEach { relayUrl ->
+            relaysForChannel(channelId).forEach { relayUrl ->
                 refreshedRelays += relayUrl
                 // The client would skip a REQ whose filters match the last one sent; forgetting
                 // that lets the same REQ go out again, replacing the open subscription in place.
@@ -1540,6 +1587,24 @@ class EventRepositoryImpl @Inject constructor(
     override fun observeEventsWithTag(tagName: String, value: String, kinds: Set<Int>, limit: Int): Flow<List<Event>> =
         observeCachedEvents(limit) { event -> event.kind in kinds && event.hasTag(tagName, value) }
 
+    override fun observeEventsSeenOn(relayUrl: String, kinds: Set<Int>, limit: Int): Flow<List<Event>> {
+        val relay = normalizeRelayUrl(relayUrl)
+        return merge(
+            eventIngestCache.cachedEventsFlow.map { },
+            eventIngestCache.relaySightings.filter { it == relay }.map { }
+        ).onStart { emit(Unit) }
+            .conflate()
+            .map {
+                eventIngestCache.cachedEventsSeenOn(relay).asSequence()
+                    .filter { it.kind in kinds }
+                    .sortedWith(compareByDescending<Event> { it.createdAt }.thenBy { it.id })
+                    .take(limit)
+                    .toList()
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+    }
+
     /** Newest-first slice of the in-memory event cache matching [predicate]. */
     private fun observeCachedEvents(limit: Int, predicate: (Event) -> Boolean): Flow<List<Event>> =
         eventIngestCache.cachedEventsFlow.map { events ->
@@ -1825,6 +1890,9 @@ class EventRepositoryImpl @Inject constructor(
             // waiting for the next debounced scheduleAuthorsPerRelayRefresh().
             recomputeFeedAuthorsPerRelay()
             reapplyPreciseRoutedChannels()
+            // A relay open only for a pinned channel isn't in the relay list, so the loop above
+            // never redials it after the session dropped every socket (Tor loss, stop).
+            channelRelayPins.values.toSet().forEach(::dialPinnedRelay)
             Result.success(Unit)
         } catch (e: Exception) {
             logger.e(e) { "Failed to connect to relays" }
@@ -2097,7 +2165,7 @@ class EventRepositoryImpl @Inject constructor(
                 return@launch
             }
 
-            val pageChannelId = "$channelId-page"
+            val pageChannelId = channelId + PAGE_CHANNEL_SUFFIX
 
             val isNewRequest =
                 pageRequestFingerprint[pageChannelId] != requestFingerprint ||
@@ -2172,7 +2240,7 @@ class EventRepositoryImpl @Inject constructor(
                 return@launch
             }
 
-            val pageChannelId = "$channelId-resync"
+            val pageChannelId = channelId + RESYNC_CHANNEL_SUFFIX
 
             subscribeChannel(pageChannelId, pageFilters)
 
@@ -2241,7 +2309,7 @@ class EventRepositoryImpl @Inject constructor(
         pendingChannelJobs[channelId] = repoScope.launch {
             delay(CHANNEL_RESUBSCRIBE_DEBOUNCE_MS)
             val filters = effectiveChannelFilters(channelId)
-            connectedRelays.keys.forEach { relayUrl ->
+            relaysForChannel(channelId).forEach { relayUrl ->
                 eventChannelRouting.applyChannelToRelay(relayUrl, channelId, filters)
             }
             logger.d { "Channel '$channelId' updated on ${connectedRelays.size} relays" }

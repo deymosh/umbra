@@ -174,4 +174,33 @@ class RelayUrlNormalizerTest {
     fun `given clearnet host declared as wss when normalizing then scheme is unchanged`() {
         assertEquals("wss://relay.damus.io", normalizeRelayUrl("wss://relay.damus.io"))
     }
+
+    @Test
+    fun `given ws wss and onion urls when checking browsable then they are browsable`() {
+        assertTrue(isBrowsableRelayUrl("wss://relay.damus.io"))
+        assertTrue(isBrowsableRelayUrl("ws://relay.damus.io:4848"))
+        assertTrue(isBrowsableRelayUrl("WSS://Relay.Damus.IO/"))
+        assertTrue(isBrowsableRelayUrl("ws://somelongonionaddress1234567890abcdefghijklmnopqrstuvwxyz.onion"))
+    }
+
+    @Test
+    fun `given a non-relay scheme, no scheme or a blank url when checking browsable then it is not browsable`() {
+        assertFalse(isBrowsableRelayUrl("https://x.com"))
+        assertFalse(isBrowsableRelayUrl("relay.damus.io"))
+        assertFalse(isBrowsableRelayUrl(""))
+        assertFalse(isBrowsableRelayUrl("   "))
+    }
+
+    @Test
+    fun `given a private or loopback host when checking browsable then it is not browsable`() {
+        assertFalse(isBrowsableRelayUrl("ws://192.168.1.5"))
+        assertFalse(isBrowsableRelayUrl("ws://localhost"))
+        assertFalse(isBrowsableRelayUrl("wss://127.0.0.1:7777"))
+    }
+
+    @Test
+    fun `given a relay url when reading its host then the scheme, port and path are left out`() {
+        assertEquals("nos.lol", relayHostOf("wss://nos.lol/"))
+        assertEquals("x.com", relayHostOf("wss://x.com:4848"))
+    }
 }

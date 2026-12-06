@@ -105,8 +105,12 @@ import com.umbra.app.ui.profile.ProfileScreen
 import com.umbra.app.ui.profile.EditProfileScreen
 import com.umbra.app.ui.relay.ActiveSubscriptionsScreen
 import com.umbra.app.ui.relay.RelayConfigScreen
+import com.umbra.app.ui.relay.FavoriteRelaysViewModel
 import com.umbra.app.ui.relay.RelayDetailsScreen
+import com.umbra.app.ui.relay.RelayFeedScreen
+import com.umbra.app.ui.relay.RelayFeedViewModel
 import com.umbra.app.ui.relay.RelayManagementScreen
+import com.umbra.app.domain.relay.normalizeRelayUrl
 import com.umbra.app.ui.settings.SettingsScreen
 import com.umbra.app.ui.settings.AppearanceScreen
 import com.umbra.app.ui.settings.AppearanceViewModel
@@ -153,6 +157,9 @@ sealed class Screen(val route: String) {
     object EmojiPacks    : Screen("emoji_packs")
     object Hashtag       : Screen("tag/{tag}") {
         fun forTag(tag: String) = "tag/${Uri.encode(tag.removePrefix("#").lowercase())}"
+    }
+    object RelayFeed     : Screen("relay_feed/{url}") {
+        fun forRelay(relayUrl: String) = "relay_feed/${Uri.encode(normalizeRelayUrl(relayUrl))}"
     }
     // Wraps RelayConfig/RelayDetails/ActiveSubscriptions (see the nested navigation() graph
     // below) so the three share one RelayConfigViewModel instance instead of each getting its
@@ -572,6 +579,17 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                 onQuote = { navigator.quote(it.id) }
             )
         }
+        composable(Screen.RelayFeed.route) {
+            RelayFeedScreen(
+                viewModel = hiltViewModel<RelayFeedViewModel>(),
+                favoritesViewModel = hiltViewModel<FavoriteRelaysViewModel>(),
+                onNavigateBack = { navigator.back() },
+                onOpenThread = { navigator.openThread(it) },
+                onOpenProfile = { navigator.openProfile(it) },
+                onReply = { navigator.reply(it.id) },
+                onQuote = { navigator.quote(it.id) }
+            )
+        }
         composable(Screen.FollowSets.route) {
             FollowSetsScreen(
                 viewModel = followSetsViewModel,
@@ -645,7 +663,8 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                     RelayDetailsScreen(
                         navigator = navigator,
                         relayId = relayId,
-                        viewModel = relayConfigViewModel
+                        viewModel = relayConfigViewModel,
+                        favoritesViewModel = hiltViewModel<FavoriteRelaysViewModel>()
                     )
                 }
             }

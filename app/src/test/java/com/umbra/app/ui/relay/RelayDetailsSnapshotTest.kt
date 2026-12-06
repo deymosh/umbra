@@ -72,7 +72,10 @@ class RelayDetailsSnapshotTest {
                 RelayIssue(relayUrl = relay.url, kind = RelayIssueKind.RATE_LIMIT, rawMessage = "rate-limited: slow down", timestampMs = 1_750_000_030_000L)
             ),
             currentUserPubkey = SnapshotFixtures.BOB,
-            onNavigateBack = {}, onRefreshInfo = {}, onManageRelay = {}, onOpenUrl = {}
+            onNavigateBack = {}, onRefreshInfo = {}, onManageRelay = {}, onOpenUrl = {},
+            isFavorite = true,
+            canEditFavorite = true,
+            onBrowse = {}
         )
     }
 }

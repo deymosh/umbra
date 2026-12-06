@@ -50,6 +50,15 @@ class SubscriptionTypeTest {
     }
 
     @Test
+    fun `given an open relay page's channel id when resolving type then it maps to RELAY_FEED`() {
+        val channelId = NostrChannels.relayFeed("wss://nos.lol")
+
+        assertEquals(SubscriptionType.RELAY_FEED, SubscriptionType.fromChannelId(channelId))
+        // Backfill derives "<channel>-page"; it must classify as the same relay page.
+        assertEquals(SubscriptionType.RELAY_FEED, SubscriptionType.fromChannelId("$channelId-page"))
+    }
+
+    @Test
     fun `given an unrecognized channel id when resolving type then it falls back to OTHER instead of vanishing`() {
         assertEquals(SubscriptionType.OTHER, SubscriptionType.fromChannelId("some-future-channel-kind"))
     }

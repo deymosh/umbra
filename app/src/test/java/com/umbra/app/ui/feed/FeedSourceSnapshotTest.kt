@@ -30,7 +30,11 @@ internal object FeedSwitcherFixtures {
             FeedChoice("30000:${"b".repeat(64)}:devs", "Nostr developers", selected = false),
             FeedChoice("30000:${"b".repeat(64)}:friends", "Friends and family from the old forum days", selected = false)
         ),
-        hashtags = listOf(FeedChoice("bitcoin", "bitcoin", selected = false), FeedChoice("photography", "photography", selected = false))
+        hashtags = listOf(FeedChoice("bitcoin", "bitcoin", selected = false), FeedChoice("photography", "photography", selected = false)),
+        relays = listOf(
+            FeedChoice("wss://nos.lol", "nos.lol", selected = false),
+            FeedChoice("wss://relay.averyveryverylongrelaydomainname.example", "relay.averyveryverylongrelaydomainname.example", selected = false)
+        )
     )
 
     val hashtag = following.copy(

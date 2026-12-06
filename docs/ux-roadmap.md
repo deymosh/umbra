@@ -74,7 +74,17 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
   unmutes the tag (NIP-51 mute list), with a "You muted #tag" state. A Followed hashtags screen in
   the drawer lists the interests list (kind 10015) with Unfollow and an add field. The page pages
   back in contiguous doubling windows (90, 180, 360 days) from its oldest note.
-- Relay feeds (browse one relay's notes) and favourite relays as feed sources.
+- **Relay feeds and favourite relays — shipped.** Relay details opens a relay page: one relay's
+  top-level notes over a channel pinned to that relay (its history pages included), read back from
+  the cache by delivering relay. A relay outside the connected set is dialed over Tor for the
+  page only, carries no other channel and no publishes, never joins the relay list, and closes when
+  the page goes; the header says so. Mutes and every feed exclusion, NSFW hiding included, still
+  apply (no ingest bypass, unlike a hashtag page). Known gaps: the user's own notes don't show
+  (own events skip the in-memory cache that records delivering relays).
+  Paging back runs in contiguous doubling windows from one day (about four months in seven pages).
+  A star on the page and on Relay details edits the NIP-51 favourite relays list (kind 10012,
+  public `relay` tags); Home's switcher lists the favourites as shortcuts that open their pages
+  rather than replacing Home's feed.
 
 ## Phase 4: interactions and moderation
 

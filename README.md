@@ -72,6 +72,7 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 - **Signing** — any installed NIP-55 signer app (Amber suggested); `nsec` never touches Umbra
 - **Anonymous mode** — read-only usage without providing identity
 - **Relays** — connect to clearnet and .onion relays, always routed through TOR; per-relay details, subscriptions, logs and what each relay stores for you
+- **Relay pages and favorite relays** — browse one relay's notes (even a relay you don't use, opened read-only over Tor just for the page), star the ones you like (NIP-51 favorite relays) and reach them from Home's feed switcher
 - **Transparency** — per-relay network usage, app resource usage, and an on-device database inspector
 - **Privacy extras** — tracking parameters stripped from opened links, and an optional panic wipe
 - **Mute list & feed filters** — mute/unmute users with a dedicated review UI (NIP-51), plus editable feed filters (NSFW, excluded hashtags/tags/content) with sensible-but-removable defaults — moderation is always user-controlled, never enforced by the app
@@ -211,7 +212,7 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP-45 | Counting results | ✅ Implemented | COUNT asked only of relays advertising NIP-45; profile note/follower counts (merged by maximum, never summed) and per-relay "stored for you" counts on Relay details. Threads count from the events they already download. HyperLogLog (`hll`) merging not supported |
 | NIP-46 | Nostr Connect | ❌ Not applicable | Umbra signs via **NIP-55** (local Android-intent signing, e.g. Amber), not NIP-46 relay-based remote signing; no NIP-46 code path exists |
 | NIP-50 | Search | ✅ Implemented | Full-text event search via relays — a relay-side filter capability negotiated per-relay, not a `domain/nip50` package, since there's no event/tag shape to model |
-| NIP-51 | Lists | ⏳ Partial | Mute (`10000`), pin (`10001`) and bookmark (`10003`) lists have repository + UI, edited as deltas so other clients' entries survive; remaining list kinds are builder/parser-only and the addressable sets (`30000`/`30003`/`30015`) are missing |
+| NIP-51 | Lists | ⏳ Partial | Mute (`10000`), pin (`10001`), bookmark (`10003`), interests (`10015`) and favorite relays (`10012`) lists have UI, edited as deltas so other clients' entries survive; remaining list kinds are builder/parser-only and the addressable sets (`30000`/`30003`/`30015`) are missing |
 | NIP-55 | Android Signer Application | ✅ Implemented | Any installed NIP-55 signer (Amber suggested): Android asks which one when several are installed, and every later request goes to the one chosen; `nsec` never touches the device |
 | NIP-57 | Lightning Zaps | ✅ Implemented | Zap requests signed by the NIP-55 signer, LNURL-pay over Tor, invoice handed to the user's wallet; receipts counted on notes and grouped in Notifications |
 | NIP-65 | Relay List Metadata | ✅ Implemented | Domain model and relay metadata workflow in place |

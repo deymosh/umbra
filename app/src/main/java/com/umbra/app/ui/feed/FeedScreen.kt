@@ -294,6 +294,7 @@ fun FeedScreen(
                 onSelectFilter = { id -> switchTo { feedSourceViewModel.selectFilter(id) } },
                 onSelectFollowSet = { address -> switchTo { feedSourceViewModel.selectFollowSet(address) } },
                 onSelectHashtag = { tag -> switchTo { feedSourceViewModel.selectHashtag(tag) } },
+                onOpenRelay = navigator::openRelayFeed,
                 onEditFeeds = navigator::openFeedFilters,
                 onDismissRequest = { showFeedSwitcher = false }
             )

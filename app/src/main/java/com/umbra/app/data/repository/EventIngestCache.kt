@@ -223,6 +223,21 @@ internal class EventIngestCache(
      * membership out from under an already-built feed snapshot. */
     val feedRebuildSignals: SharedFlow<Unit> = _feedRebuildSignals.asSharedFlow()
 
+    private val _relaySightings = MutableSharedFlow<String>(
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    /**
+     * The relay URL each time a relay delivers an already-cached event it hadn't delivered before.
+     * No snapshot is emitted for that (it would fire on almost every duplicate frame), so readers
+     * keyed on one relay's deliveries ([EventRepositoryImpl.observeEventsSeenOn]) listen here.
+     */
+    val relaySightings: SharedFlow<String> = _relaySightings.asSharedFlow()
+
+    suspend fun cachedEventsSeenOn(relayUrl: String): List<Event> =
+        cachedEventsMutex.withLock { cachedEvents.eventsSeenOn(relayUrl) }
+
     private val snapshotEmitJob = AtomicReference<Job?>(null)
     private val pendingSnapshotEvents: MutableSet<Event> = ConcurrentHashMap.newKeySet()
     @Volatile
@@ -302,7 +317,8 @@ internal class EventIngestCache(
     /** Records that [relayUrl] also delivered an already-seen, already-processed [eventId] —
      * the dedupe path (this event was already ingested once this session by a different relay). */
     suspend fun recordRelayForSeenEvent(eventId: String, relayUrl: String) {
-        cachedEventsMutex.withLock { cachedEvents.recordRelay(eventId, relayUrl) }
+        val added = cachedEventsMutex.withLock { cachedEvents.recordRelay(eventId, relayUrl) }
+        if (added) _relaySightings.tryEmit(relayUrl)
     }
 
     /**

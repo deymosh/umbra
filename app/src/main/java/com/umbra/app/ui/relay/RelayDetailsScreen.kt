@@ -62,6 +62,7 @@ import com.umbra.app.domain.relay.RelayIssue
 import com.umbra.app.domain.relay.RelayIssueKind
 import com.umbra.app.domain.relay.RelayRequestInfo
 import com.umbra.app.domain.relay.groupByPurpose
+import com.umbra.app.domain.relay.isBrowsableRelayUrl
 import com.umbra.app.domain.relay.normalizeRelayUrl
 import java.text.NumberFormat
 import com.umbra.app.ui.components.ChipBadge
@@ -87,9 +88,11 @@ private val NIPS_UMBRA_USES = setOf(1, 9, 11, 42, 45, 50, 65, 77)
 fun RelayDetailsScreen(
     navigator: AppNavigator,
     relayId: String,
-    viewModel: RelayConfigViewModel
+    viewModel: RelayConfigViewModel,
+    favoritesViewModel: FavoriteRelaysViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val favorites by favoritesViewModel.favorites.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingExternalUrl by remember { mutableStateOf<String?>(null) }
     val relay = state.relays.firstOrNull { it.id == relayId }
@@ -152,6 +155,10 @@ fun RelayDetailsScreen(
         requests = relayRequests,
         issues = relayIssues,
         currentUserPubkey = state.currentUserPubkey,
+        isFavorite = normalizedUrl != null && normalizedUrl in favorites,
+        canEditFavorite = favoritesViewModel.canEdit && relay?.url?.let(::isBrowsableRelayUrl) == true,
+        onToggleFavorite = { relay?.let { favoritesViewModel.toggle(it.url) } },
+        onBrowse = relay?.url?.takeIf(::isBrowsableRelayUrl)?.let { url -> { navigator.openRelayFeed(url) } },
         onNavigateBack = { navigator.back() },
         onRefreshInfo = { relay?.let { viewModel.loadRelayInfo(it.url, forceRefresh = true) } },
         onManageRelay = { navigator.openRelayManagement(relayId) },
@@ -185,7 +192,11 @@ internal fun RelayDetailsContent(
     onNavigateBack: () -> Unit,
     onRefreshInfo: () -> Unit,
     onManageRelay: () -> Unit,
-    onOpenUrl: (String) -> Unit
+    onOpenUrl: (String) -> Unit,
+    isFavorite: Boolean = false,
+    canEditFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
+    onBrowse: (() -> Unit)? = null
 ) {
     Scaffold(
         topBar = {
@@ -193,6 +204,9 @@ internal fun RelayDetailsContent(
                 title = { Text(stringResource(R.string.relay_detail_title)) },
                 navigationIcon = { UmbraTopAppBarDefaults.BackNavigationIcon(onClick = onNavigateBack) },
                 actions = {
+                    if (canEditFavorite && relay != null) {
+                        FavoriteRelayButton(isFavorite = isFavorite, onToggle = onToggleFavorite)
+                    }
                     if (isInfoLoading) {
                         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                             LoadingSpinner(size = 18.dp, strokeWidth = 2.dp)
@@ -229,6 +243,17 @@ internal fun RelayDetailsContent(
         ) {
             item(key = "hero", contentType = "hero") {
                 RelayHero(relay = relay, info = info, connectionState = connectionState)
+            }
+
+            if (onBrowse != null) {
+                item(key = "browse", contentType = "group") {
+                    RelayLinkGroup(
+                        title = stringResource(R.string.relay_browse_title),
+                        row = stringResource(R.string.relay_browse_row),
+                        hint = stringResource(R.string.relay_browse_hint),
+                        onClick = onBrowse
+                    )
+                }
             }
 
             if (refreshResult == false) {
@@ -357,7 +382,12 @@ internal fun RelayDetailsContent(
                 }
                 if (supportsNip86(info)) {
                     item(key = "manage", contentType = "group") {
-                        ManageRelayGroup(onClick = onManageRelay)
+                        RelayLinkGroup(
+                            title = stringResource(R.string.relay_manage_title),
+                            row = stringResource(R.string.relay_manage_row),
+                            hint = stringResource(R.string.relay_manage_hint),
+                            onClick = onManageRelay
+                        )
                     }
                 }
             }
@@ -439,10 +469,13 @@ private fun RelayOwnCountsGroup(counts: RelayOwnCounts) {
     }
 }
 
-/** NIP-86 entry point: one quiet row, shown only when the relay advertises the management API. */
+/**
+ * One quiet row that opens another screen about this relay: its notes, or the NIP-86 management
+ * API when the relay advertises it.
+ */
 @Composable
-private fun ManageRelayGroup(onClick: () -> Unit) {
-    SettingsGroup(title = stringResource(R.string.relay_manage_title)) {
+private fun RelayLinkGroup(title: String, row: String, hint: String, onClick: () -> Unit) {
+    SettingsGroup(title = title) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -453,12 +486,12 @@ private fun ManageRelayGroup(onClick: () -> Unit) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.relay_manage_row),
+                    text = row,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = stringResource(R.string.relay_manage_hint),
+                    text = hint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

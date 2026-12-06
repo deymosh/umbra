@@ -51,6 +51,9 @@ object NostrChannels {
     const val ADDRESS_LOOKUP_PREFIX = "addr"
     // One per open hashtag feed.
     const val HASHTAG_PREFIX = "hashtag"
+    // One per open relay page: notes read from that one relay only (see
+    // EventRepository.subscribeRelayChannel).
+    const val RELAY_FEED_PREFIX = "relay-feed"
     const val DEFAULT_EVENTS = "default-events"
 
     // Public (not private) so SubscriptionType.fromChannelId can classify dynamic, per-pubkey
@@ -135,6 +138,10 @@ object NostrChannels {
         "$ADDRESS_LOOKUP_PREFIX-$kind-${pubkey.take(16)}-${identifier.hashCode().toUInt().toString(16)}"
 
     fun hashtag(tag: String): String = "$HASHTAG_PREFIX-${tag.lowercase().take(32)}"
+
+    // Local bookkeeping only, never sent to a relay, so the URL itself is the key (as in
+    // negentropyFetch).
+    fun relayFeed(relayUrl: String): String = "$RELAY_FEED_PREFIX-${normalizeRelayUrl(relayUrl)}"
 
     /** Shares the profile-backfill prefix so it is classified with that screen's other fetches. */
     fun profilePictures(pubkey: String): String = "$PROFILE_BACKFILL_NOTES_PREFIX-pictures-${pubkey.take(16)}"
