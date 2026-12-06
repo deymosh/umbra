@@ -95,7 +95,15 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
   (NIP-56) offer all seven types plus an optional reason and go to the reporter's own write relays
   only. Block is the mute list's `p` tag plus an unfollow, after a confirm saying Nostr can't stop
   the person from reading public notes; the header's mute button moved into this menu.
-- Who reacted, reposted or zapped, from the counts. One-tap like and zap with presets.
+- ✅ Who reacted, reposted or zapped: a note's reaction, repost or zap count is its own tap
+  target, opening one sheet with Reactions (each person's emoji), Reposts and Zaps tabs. While
+  the sheet is open it keeps its own REQ for every reaction, repost and receipt on the note, so
+  the lists aren't limited to what the feed fetched; muted people are left out. Zaps show the
+  payer, amount and comment when the receipt is signed by the recipient's wallet key; any other
+  receipt is listed set back as "Unverified", without an amount. One tap on Like sends "+" and
+  long-press opens the emoji picker. The zap sheet's preset amounts are editable in Settings and
+  zap on tap. Like, repost and zap chips fill from the user's own stored events and counted
+  receipts, so they stay filled across sessions.
 - Profile: followers list, pinned notes at the top for every user, a media grid.
 
 ## Phase 5: larger features

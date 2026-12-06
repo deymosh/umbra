@@ -31,10 +31,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A complete note menu, also opened by long-pressing a note: follow or unfollow the author, copy the note's link or the author's npub, mute the thread (its root goes on your NIP-51 mute list as an `e` tag, removable from the mute list like any mute), and report the note
 - NIP-56 reports for notes and profiles: pick one of the seven report types (impersonation only for profiles) and optionally say why. Reports are public and signed with your key, and go to your own write relays only, never to the reported person's inbox
 - A profile menu (⋯ in the profile's top bar): share the profile's link, mute or unmute, report, and block. Block asks first, then mutes the person and unfollows them; it says plainly that Nostr can't stop them from reading your public notes
+- Who reacted, reposted or zapped: tap a note's reaction, repost or zap count to open a sheet with Reactions (each person's emoji), Reposts and Zaps tabs. The sheet asks your relays for every reaction, repost and zap receipt on that note while it is open, and leaves out people you muted. Zaps show the payer, amount and comment when the receipt is signed by the recipient's wallet; other receipts are listed as unverified, without an amount
+- Zap amounts in Settings: up to six quick-pick amounts for the zap sheet, kept on-device, encrypted. Tapping one in the zap sheet zaps it right away
 
 ### Changed
 
+- One tap on Like now sends a like (❤); long-press it for the emoji picker
+- Like, repost and zap chips stay filled across sessions: they read your own stored reactions and reposts, and zap receipts for zaps you sent
 - The profile header's mute button moved into the profile menu
+
 - The note menu no longer offers to mute yourself on your own notes
 
 - NIP-45 COUNT is only asked of relays that advertise it, and multi-relay answers are merged by maximum, never summed
