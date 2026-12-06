@@ -806,6 +806,10 @@
     <string name="hashtag_muted_title">You muted #%1$s</string>
     <string name="hashtag_muted_message">Notes tagged with it are hidden everywhere in Umbra.</string>
     <string name="hashtag_unmute">Unmute</string>
+    <string name="followed_hashtags_title">Followed hashtags</string>
+    <string name="followed_hashtags_intro">Notes with these hashtags appear in your Following feed, and each one is a feed you can pick on Home.</string>
+    <string name="followed_hashtags_empty">No followed hashtags yet. Add one below, or tap Follow on a hashtag page.</string>
+    <string name="followed_hashtags_from_set">In an interest set</string>
     <string name="external_url_tracking_removed">Tracking parameters removed from this link.</string>
     <string name="settings_panic_wipe_title">Panic wipe</string>
     <string name="settings_panic_wipe_subtitle">Long-press the feed name at the top of Home to wipe everything instantly, no confirmation</string>

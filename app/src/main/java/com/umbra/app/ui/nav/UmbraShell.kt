@@ -29,6 +29,7 @@ fun UmbraShell(
     onCompose: () -> Unit,
     onDrawerProfile: () -> Unit,
     onDrawerPeopleLists: () -> Unit,
+    onDrawerHashtags: () -> Unit,
     onDrawerReadLater: () -> Unit,
     onDrawerRelays: () -> Unit,
     onDrawerFilters: () -> Unit,
@@ -52,7 +53,8 @@ fun UmbraShell(
                 onLogout = onDrawerLogout,
                 userRepository = userRepository,
                 onReadLater = onDrawerReadLater,
-                onPeopleLists = onDrawerPeopleLists.takeIf { shellState.canSign }
+                onPeopleLists = onDrawerPeopleLists.takeIf { shellState.canSign },
+                onHashtags = onDrawerHashtags.takeIf { shellState.canSign }
             )
         }
     ) {

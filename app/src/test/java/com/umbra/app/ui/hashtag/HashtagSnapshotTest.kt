@@ -64,6 +64,32 @@ class HashtagSnapshotTest {
         Content(HashtagState(tag = "airdrop", isLoading = false, isMuted = true, canEdit = true))
     }
 
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun followedHashtags() = snapshot("Hashtag_followed_list") {
+        FollowedHashtagsContent(
+            state = FollowedHashtagsState(
+                tags = listOf(
+                    FollowedHashtag("astrophotography", listed = true),
+                    FollowedHashtag("eclipse", listed = true),
+                    FollowedHashtag("ramen", listed = false),
+                    FollowedHashtag("averyveryverylonghashtagthatkeepsgoingpastthewidth", listed = true)
+                ),
+                isLoading = false,
+                canEdit = true
+            ),
+            onNavigateBack = {}, onOpenHashtag = {}, onFollow = {}, onUnfollow = {}
+        )
+    }
+
+    @Test
+    fun followedHashtagsEmpty() = snapshot("Hashtag_followed_empty") {
+        FollowedHashtagsContent(
+            state = FollowedHashtagsState(isLoading = false, canEdit = true),
+            onNavigateBack = {}, onOpenHashtag = {}, onFollow = {}, onUnfollow = {}
+        )
+    }
+
     @Composable
     private fun Content(state: HashtagState) = HashtagContent(
         state = state,

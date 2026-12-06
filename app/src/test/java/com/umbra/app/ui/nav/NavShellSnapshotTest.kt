@@ -60,6 +60,7 @@ class NavShellSnapshotTest {
                 onCompose = {},
                 onDrawerProfile = {},
                 onDrawerPeopleLists = {},
+                onDrawerHashtags = {},
                 onDrawerReadLater = {},
                 onDrawerRelays = {},
                 onDrawerFilters = {},
@@ -85,7 +86,8 @@ class NavShellSnapshotTest {
                 onProfile = {}, onRelays = {}, onFilters = {}, onSettings = {}, onLogout = {},
                 userRepository = SnapshotFixtures.userRepository,
                 onReadLater = {},
-                onPeopleLists = {}
+                onPeopleLists = {},
+                onHashtags = {}
             )
         }
     }
