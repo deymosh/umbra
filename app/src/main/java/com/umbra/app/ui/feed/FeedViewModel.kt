@@ -15,6 +15,7 @@ import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.feed.FeedFilter
 import com.umbra.app.domain.feed.DefaultFeedFilters
 import com.umbra.app.domain.feed.FeedTimeline
+import com.umbra.app.domain.feed.nextBackwardPage
 import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.relay.normalizeRelayUrl
 import com.umbra.app.domain.profile.UserProfile
@@ -170,31 +171,6 @@ internal fun pinWriteResultMessage(result: Result<Unit>, wasPinned: Boolean): Ui
         val errorRes = if (wasPinned) R.string.error_unpin_note else R.string.error_pin_note
         UiMessage.ResWithArgs(errorRes, result.exceptionOrNull()?.message ?: "")
     }
-
-/** One backward page for a feed with nothing loaded: the REQ window ending at [until]. */
-internal data class EmptyFeedPage(val until: Long, val windowSeconds: Long)
-
-/**
- * The [emptyPagesSoFar]-th backward page for a feed that has no note to page back from (a quiet
- * hashtag, a follow set, an empty Conversations tab): it starts where the live REQ's first window
- * ([initialWindowSecs]) ends and each page that comes back empty doubles the next window, so the
- * search reaches far back in a few REQs instead of a fixed step at a time. Null once
- * [maxPages] pages have come back empty — the feed has nothing in the span searched.
- */
-internal fun nextEmptyFeedPage(
-    nowSecs: Long,
-    emptyPagesSoFar: Int,
-    initialWindowSecs: Long,
-    baseWindowSecs: Long,
-    maxPages: Int
-): EmptyFeedPage? {
-    if (emptyPagesSoFar >= maxPages) return null
-    val searchedBefore = baseWindowSecs * ((1L shl emptyPagesSoFar) - 1)
-    return EmptyFeedPage(
-        until = nowSecs - initialWindowSecs - searchedBefore,
-        windowSeconds = baseWindowSecs shl emptyPagesSoFar
-    )
-}
 
 internal data class LoadOlderFeedDecision(val shouldFetch: Boolean, val isExhausted: Boolean)
 
@@ -967,15 +943,14 @@ class FeedViewModel @Inject constructor(
 
     /**
      * Nothing is loaded to page back from, so there is no anchor note: walk back from the end of
-     * the live REQ's window instead (see [nextEmptyFeedPage]). Without this a feed whose first
+     * the live REQ's window instead (see [nextBackwardPage]). Without this a feed whose first
      * window is empty would show its empty state forever.
      */
     private fun loadOlderIntoEmptyFeed(nowMs: Long) {
         if (nowMs - lastLoadOlderAtMs < LOAD_OLDER_DIFFERENT_ANCHOR_COOLDOWN_MS) return
-        val page = nextEmptyFeedPage(
-            nowSecs = nowMs / 1000L,
+        val page = nextBackwardPage(
+            fromSecs = nowMs / 1000L - FEED_SINCE_SECONDS,
             emptyPagesSoFar = emptyFeedPages,
-            initialWindowSecs = FEED_SINCE_SECONDS,
             baseWindowSecs = EMPTY_FEED_BASE_WINDOW_SECS,
             maxPages = EMPTY_FEED_MAX_PAGES
         )
