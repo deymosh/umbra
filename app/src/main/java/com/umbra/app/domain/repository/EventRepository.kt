@@ -71,7 +71,8 @@ interface EventRepository {
      */
     /**
      * @param authors When non-empty (i.e. [feedFilter] is scoped to follows), the feed-notes
-     * relay subscription requests only these authors instead of an unscoped firehose.
+     * relay subscription requests only these authors instead of an unscoped firehose. When
+     * [feedFilter] has requiredHashtags (a hashtag feed source), it asks for those hashtags instead.
      */
     fun activateUserSession(pubkey: String?, feedFilter: FeedFilter, authors: Set<String> = emptySet())
 
@@ -441,6 +442,8 @@ interface EventRepository {
      * @param authors When non-empty, restricts results to this author set (follow list / curation).
      * @param followedHashtagsLower With [authors], also lets in notes from anyone that carry one
      *                of these hashtags (NIP-51 interests).
+     * @param requiredHashtagsLower When non-empty, only notes and pictures carrying one of these
+     *                hashtags (a hashtag feed source); reposts are left out.
      *
      * Returns [FeedNotesResult] (not a bare `List<NoteView>`) since a resolution pass can also
      * surface reposts whose target isn't available yet — see [FeedNotesResult.pendingReposts].
@@ -455,7 +458,8 @@ interface EventRepository {
         hideNsfw: Boolean = true,
         currentNpub: String? = null,
         currentUserPubkey: String? = null,
-        followedHashtagsLower: Set<String> = emptySet()
+        followedHashtagsLower: Set<String> = emptySet(),
+        requiredHashtagsLower: Set<String> = emptySet()
     ): Flow<FeedNotesResult>
 
     /**

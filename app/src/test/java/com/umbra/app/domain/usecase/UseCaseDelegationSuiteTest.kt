@@ -1,6 +1,7 @@
 package com.umbra.app.domain.usecase
 
 import com.umbra.app.domain.feed.FeedFilter
+import com.umbra.app.domain.feed.FeedSource
 import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.repository.RelayRepository
 import com.umbra.app.domain.repository.FeedRepository
@@ -121,6 +122,9 @@ class UseCaseDelegationSuiteTest {
         override suspend fun updateMutedAuthors(filterId: String, mutedPubkeys: Set<String>) = Unit
         override suspend fun resetToDefaults() { resetCalled = true }
         override suspend fun ensureDefaultFiltersSeeded() = Unit
+        override fun observeFeedSource(): Flow<FeedSource> = flowOf(FeedSource.Filters)
+        override suspend fun setFeedSource(source: FeedSource) = Unit
+        override suspend fun selectFilter(id: String) = Unit
     }
 }
 

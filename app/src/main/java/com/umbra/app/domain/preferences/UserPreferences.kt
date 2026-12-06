@@ -1,5 +1,6 @@
 package com.umbra.app.domain.preferences
 
+import com.umbra.app.domain.feed.FeedSource
 import com.umbra.app.domain.relay.RelayAuthMode
 import kotlinx.coroutines.flow.StateFlow
 
@@ -88,4 +89,14 @@ interface UserPreferences {
     fun getRecentSearchesFlow(): StateFlow<List<String>> = kotlinx.coroutines.flow.MutableStateFlow(emptyList())
 
     fun setRecentSearches(queries: List<String>) {}
+
+    /** Home's chosen feed source. Encrypted at rest, wiped by [clearAll]. */
+    fun getFeedSourceFlow(): StateFlow<FeedSource> = kotlinx.coroutines.flow.MutableStateFlow(FeedSource.Filters)
+
+    fun setFeedSource(source: FeedSource) {}
+
+    /** The DefaultFeedFilters.VERSION last seeded, or null when never recorded. Wiped by [clearAll]. */
+    fun getFeedDefaultsVersion(): Int? = null
+
+    fun setFeedDefaultsVersion(version: Int) {}
 }

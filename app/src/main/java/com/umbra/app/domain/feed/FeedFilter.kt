@@ -23,20 +23,24 @@ data class FeedFilter(
     // too, alone or alongside the follow list.
     val followSets: Set<String> = emptySet(),
     val createdAtMillis: Long = System.currentTimeMillis(),
-    val updatedAtMillis: Long = System.currentTimeMillis()
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+    // Notes must carry one of these hashtags. Only a hashtag feed source sets it (homeFeedFilter);
+    // it is never saved with a filter.
+    val requiredHashtags: Set<String> = emptySet()
 ) {
     /** The feed is limited to chosen people (follows and/or follow sets) rather than every relay's notes. */
     val isScoped: Boolean get() = scopeToFollows || followSets.isNotEmpty()
 }
 
+/**
+ * The filters a new session starts with. Each is an ordinary filter the user can edit, switch off
+ * or delete; nothing about them is enforced.
+ */
 object DefaultFeedFilters {
-    // The sole filter seeded for a new install — unscoped (every connected relay, not just
-    // follows) with the standard noise-reduction excludes. There is no "Home"/follows-only
-    // filter seeded by default anymore; scopeToFollows is just a regular, user-editable field
-    // on any filter (including this one) rather than something baked into a distinct built-in.
+    /** Every connected relay's notes, with the standard noise-reduction excludes. */
     val DEFAULT = FeedFilter(
         id = "feed_default",
-        name = "Default",
+        name = "Global",
         hideNsfw = true,
         mutedPubkeys = emptySet(),
         excludedTags = FilterDefaults.DEFAULT_EXCLUDED_TAG_NAME_PREFIXES,
@@ -45,6 +49,22 @@ object DefaultFeedFilters {
         isActive = false,
         scopeToFollows = false
     )
+
+    /** The people the user follows (NIP-02) plus posts carrying a hashtag they follow (NIP-51). */
+    val FOLLOWING = DEFAULT.copy(id = "feed_following", name = "Following", scopeToFollows = true)
+
+    /**
+     * Version of the default set. Each default records the version that introduced it, so an
+     * install that already has filters gets a newer default inserted once (and never again after
+     * the user deletes it), see FeedRepository.ensureDefaultFiltersSeeded.
+     */
+    const val VERSION = 2
+
+    /** Each default with the [VERSION] that introduced it, in the order they're listed. */
+    val SEEDS: List<Pair<FeedFilter, Int>> = listOf(FOLLOWING to 2, DEFAULT to 1)
+
+    /** Which default is active on a fresh seed: read-only sessions have no follows to show. */
+    fun initiallyActive(anonymous: Boolean): FeedFilter = if (anonymous) DEFAULT else FOLLOWING
 
     fun create(name: String): FeedFilter = FeedFilter(
         id = "filter_${System.currentTimeMillis()}_${kotlin.random.Random.nextInt(9999)}",
@@ -87,6 +107,10 @@ fun mergeActiveFeedFilters(filters: List<FeedFilter>): FeedFilter {
         // others, so requiring every active filter to agree would make a single
         // scopeToFollows filter unreachable whenever it's active alongside an unscoped one.
         scopeToFollows = filters.any { it.scopeToFollows },
-        followSets = filters.flatMapTo(HashSet()) { it.followSets }
+        followSets = filters.flatMapTo(HashSet()) { it.followSets },
+        // Fixed, not "now": two merges of the same filters must compare equal, or every
+        // distinctUntilChanged downstream lets a repeat through and the feed restarts its window.
+        createdAtMillis = 0L,
+        updatedAtMillis = 0L
     )
 }

@@ -37,4 +37,8 @@ interface FeedFilterDao {
 
     @Query("UPDATE feed_filters SET isActive = :active, updatedAtMillis = :updatedAtMillis WHERE id = :id")
     suspend fun setFilterActive(id: String, active: Boolean, updatedAtMillis: Long)
+
+    /** One statement, so observers never see zero or two filters active in between. */
+    @Query("UPDATE feed_filters SET isActive = (id = :id), updatedAtMillis = :updatedAtMillis WHERE isActive != (id = :id)")
+    suspend fun setOnlyActive(id: String, updatedAtMillis: Long)
 }

@@ -10,6 +10,7 @@ import com.umbra.app.domain.media.MediaDataSourceProvider
 import com.umbra.app.domain.media.VideoCacheDataSourceProvider
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.feed.FeedFilter
+import com.umbra.app.domain.feed.FeedSource
 import com.umbra.app.domain.nip25.ReactionEmoji
 import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.profile.UserProfile
@@ -245,6 +246,9 @@ class ProfileNip05VerificationStateTest {
         override suspend fun updateMutedAuthors(filterId: String, mutedPubkeys: Set<String>) = Unit
         override suspend fun resetToDefaults() = Unit
         override suspend fun ensureDefaultFiltersSeeded() = Unit
+        override fun observeFeedSource(): Flow<FeedSource> = flowOf(FeedSource.Filters)
+        override suspend fun setFeedSource(source: FeedSource) = Unit
+        override suspend fun selectFilter(id: String) = Unit
     }
 
     private class FakeReactionEmojiRepository : ReactionEmojiRepository {

@@ -129,6 +129,34 @@ class RepositoryPolicySuiteTest {
     }
 
     @Test
+    fun `given required hashtags when selecting hybrid notes then only tagged posts from anyone pass`() {
+        val events = listOf(
+            event("tagged", "b".repeat(64), 30, tags = listOf(listOf("t", "photography"))),
+            event("picture", "c".repeat(64), 20, kind = Event.KIND_PICTURE, tags = listOf(listOf("t", "photography"))),
+            event("untagged", "b".repeat(64), 15),
+            event("other", "d".repeat(64), 12, tags = listOf(listOf("t", "bitcoin"))),
+            event("repost", "b".repeat(64), 10, kind = Event.KIND_REPOST, tags = listOf(listOf("e", "e".repeat(64)), listOf("t", "photography")))
+        )
+
+        val result = selectHybridFeedNotes(
+            events = events,
+            since = 0,
+            limit = 10,
+            authors = emptySet(),
+            mutedPubkeys = emptySet(),
+            excludedHashtagsLower = emptySet(),
+            includeMentions = true,
+            hideNsfw = true,
+            currentNpub = null,
+            currentUserPubkey = null,
+            followedHashtagsLower = emptySet(),
+            requiredHashtagsLower = setOf("photography")
+        )
+
+        assertEquals(listOf("tagged", "picture"), result.map { it.id })
+    }
+
+    @Test
     fun `given a repost by a followed author when selecting hybrid notes then it passes through`() {
         val reposter = "b".repeat(64)
         val targetId = "c".repeat(64)

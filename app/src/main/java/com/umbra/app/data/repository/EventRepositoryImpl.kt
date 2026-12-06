@@ -596,6 +596,14 @@ class EventRepositoryImpl @Inject constructor(
 
     override fun activateUserSession(pubkey: String?, feedFilter: FeedFilter, authors: Set<String>) {
         activeUserPubkey = pubkey
+        // A different kind of feed (another filter's scope, a follow set, a hashtag) shares none
+        // of the notes the `since` cursors were advanced over: resuming from them would ask the
+        // relays for only what's newer and leave the new feed empty. A follow-list edit within
+        // the same feed keeps them.
+        if (feedScopeKey(feedFilter, authors) != feedScopeKey(activeFeedFilter, activeSessionAuthors)) {
+            feedSinceByRelay.clear()
+            cachedFeedSince = null
+        }
         activeFeedFilter = feedFilter
         activeSessionAuthors = authors.mapTo(HashSet(authors.size)) { it.lowercase() }
         recomputeFeedAuthorsPerRelay()
@@ -605,6 +613,10 @@ class EventRepositoryImpl @Inject constructor(
         applySessionChannelsToRelay()
         scheduleNegentropySync()
     }
+
+    /** What kind of feed a session asks relays for, ignoring who is on the follow list today. */
+    private fun feedScopeKey(filter: FeedFilter, authors: Set<String>): List<Any> =
+        listOf(filter.scopeToFollows, filter.followSets, filter.requiredHashtags, authors.isEmpty())
 
     override fun setFollowedHashtags(hashtags: Set<String>) {
         val normalized = hashtags.mapNotNullTo(HashSet(hashtags.size)) { tag -> tag.lowercase().takeIf { it.isNotBlank() } }
@@ -756,6 +768,17 @@ class EventRepositoryImpl @Inject constructor(
     private fun feedNotesFilters(now: Long): List<EventFilter> {
         val feedKinds = FEED_NOTE_KINDS + Event.KIND_EVENT_DELETION
         val feedSince = (cachedFeedSince ?: (now - INITIAL_FEED_WINDOW_SECS)).coerceAtMost(now)
+        val requiredHashtags = activeFeedFilter.requiredHashtags
+        if (requiredHashtags.isNotEmpty()) {
+            return listOf(
+                EventFilter(
+                    kinds = setOf(Event.KIND_TEXT_NOTE, Event.KIND_PICTURE),
+                    tagFilters = mapOf("t" to requiredHashtags.map { it.lowercase() }.sorted().take(MAX_FOLLOWED_HASHTAGS_PER_FILTER).toSet()),
+                    since = feedSince,
+                    limit = 100
+                )
+            )
+        }
         if (activeSessionAuthors.isEmpty()) {
             return listOf(EventFilter(kinds = feedKinds, since = feedSince, limit = 100))
         }
@@ -767,7 +790,8 @@ class EventRepositoryImpl @Inject constructor(
                 limit = 100
             )
         }
-        val hashtags = activeFollowedHashtags
+        // Followed hashtags belong to the follows feed only, not to a follow set on its own.
+        val hashtags = if (activeFeedFilter.scopeToFollows) activeFollowedHashtags else emptySet()
         if (hashtags.isEmpty()) return authorFilters
         return authorFilters + EventFilter(
             kinds = setOf(Event.KIND_TEXT_NOTE, Event.KIND_PICTURE),
@@ -2213,7 +2237,8 @@ class EventRepositoryImpl @Inject constructor(
         hideNsfw: Boolean,
         currentNpub: String?,
         currentUserPubkey: String?,
-        followedHashtagsLower: Set<String>
+        followedHashtagsLower: Set<String>,
+        requiredHashtagsLower: Set<String>
     ): Flow<FeedNotesResult> = flow {
         val externalEvents = LinkedHashMap<String, Event>(MAX_IN_MEMORY_EVENT_CACHE)
         var ownEvents = emptyList<Event>()
@@ -2267,7 +2292,8 @@ class EventRepositoryImpl @Inject constructor(
                 hideNsfw = hideNsfw,
                 currentNpub = currentNpub,
                 currentUserPubkey = currentUserPubkey,
-                followedHashtagsLower = followedHashtagsLower
+                followedHashtagsLower = followedHashtagsLower,
+                requiredHashtagsLower = requiredHashtagsLower
             )
             emitCurrentFeed()
         }
@@ -2297,7 +2323,8 @@ class EventRepositoryImpl @Inject constructor(
                         hideNsfw = hideNsfw,
                         currentNpub = currentNpub,
                         currentUserPubkey = currentUserPubkey,
-                        followedHashtagsLower = followedHashtagsLower
+                        followedHashtagsLower = followedHashtagsLower,
+                        requiredHashtagsLower = requiredHashtagsLower
                     )
                 }
                 is FeedCacheUpdate.OwnSnapshot -> {
@@ -2325,7 +2352,8 @@ class EventRepositoryImpl @Inject constructor(
                             hideNsfw = hideNsfw,
                             currentNpub = currentNpub,
                             currentUserPubkey = currentUserPubkey,
-                            followedHashtagsLower = followedHashtagsLower
+                            followedHashtagsLower = followedHashtagsLower,
+                            requiredHashtagsLower = requiredHashtagsLower
                         )
                     } else {
                         val added = addedOwnEvents(newOwnEvents, ownEventIds)
@@ -2342,7 +2370,8 @@ class EventRepositoryImpl @Inject constructor(
                                 hideNsfw = hideNsfw,
                                 currentNpub = currentNpub,
                                 currentUserPubkey = currentUserPubkey,
-                                followedHashtagsLower = followedHashtagsLower
+                                followedHashtagsLower = followedHashtagsLower,
+                                requiredHashtagsLower = requiredHashtagsLower
                             )
                         }
                     }
@@ -2363,7 +2392,8 @@ class EventRepositoryImpl @Inject constructor(
                         hideNsfw = hideNsfw,
                         currentNpub = currentNpub,
                         currentUserPubkey = currentUserPubkey,
-                        followedHashtagsLower = followedHashtagsLower
+                        followedHashtagsLower = followedHashtagsLower,
+                        requiredHashtagsLower = requiredHashtagsLower
                     )
                 }
                 // Same notes, new counts: only the emission below is needed.

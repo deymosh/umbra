@@ -40,6 +40,8 @@ class FeedChromeSnapshotTest {
                         isConnected = false,
                         isTorConnected = false,
                         isTorStarting = true,
+                        feedSwitcher = FeedSwitcherFixtures.following,
+                        onSwitchFeed = {},
                         onAvatarClick = {}
                     )
                     com.umbra.app.ui.components.EmptyState(
@@ -65,6 +67,8 @@ class FeedChromeSnapshotTest {
                             isConnected = true,
                             isTorConnected = true,
                             isTorStarting = false,
+                            feedSwitcher = FeedSwitcherFixtures.following,
+                            onSwitchFeed = {},
                             onAvatarClick = {}
                         )
                         ErrorBanner(message = "relay.damus.io stopped responding. Tap for details.", onDismiss = {}, onClick = {})
@@ -95,9 +99,9 @@ class FeedChromeSnapshotTest {
         snapshot("FeedChrome_topBarStates") {
             SnapshotHost {
                 Column(Modifier.fillMaxWidth()) {
-                    FeedTopBar(SnapshotFixtures.bob, SnapshotFixtures.BOB, 14, true, true, false, {})
-                    FeedTopBar(SnapshotFixtures.bob, SnapshotFixtures.BOB, 14, false, false, true, {})
-                    FeedTopBar(null, null, 0, false, false, false, {})
+                    FeedTopBar(SnapshotFixtures.bob, SnapshotFixtures.BOB, 14, true, true, false, FeedSwitcherFixtures.following, {}, {})
+                    FeedTopBar(SnapshotFixtures.bob, SnapshotFixtures.BOB, 14, false, false, true, FeedSwitcherFixtures.following, {}, {})
+                    FeedTopBar(null, null, 0, false, false, false, FeedSwitcherFixtures.readOnly, {}, {})
                 }
             }
         }

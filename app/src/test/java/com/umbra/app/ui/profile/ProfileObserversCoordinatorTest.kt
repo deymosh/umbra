@@ -284,7 +284,8 @@ class ProfileObserversCoordinatorTest {
             hideNsfw: Boolean,
             currentNpub: String?,
             currentUserPubkey: String?,
-            followedHashtagsLower: Set<String>
+            followedHashtagsLower: Set<String>,
+            requiredHashtagsLower: Set<String>
         ): Flow<FeedNotesResult> = throw NotImplementedError()
 
         override fun observeProfileNotes(pubkey: String, kind: Int, limit: Int): Flow<FeedNotesResult> =

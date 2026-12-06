@@ -19,16 +19,23 @@ internal fun selectHybridFeedNotes(
     hideNsfw: Boolean,
     currentNpub: String?,
     currentUserPubkey: String?,
-    followedHashtagsLower: Set<String>
+    followedHashtagsLower: Set<String>,
+    requiredHashtagsLower: Set<String> = emptySet()
 ): List<Event> {
     val normalizedAuthors = authors.mapTo(HashSet(authors.size)) { it.lowercase() }
     val normalizedMuted = mutedPubkeys.mapTo(HashSet(mutedPubkeys.size)) { it.lowercase() }
     val normalizedExcluded = excludedHashtagsLower.mapTo(HashSet(excludedHashtagsLower.size)) { it.lowercase() }
     val normalizedFollowedTags = followedHashtagsLower.mapTo(HashSet(followedHashtagsLower.size)) { it.lowercase() }
+    val normalizedRequiredTags = requiredHashtagsLower.mapTo(HashSet(requiredHashtagsLower.size)) { it.lowercase() }
     val normalizedCurrentUser = currentUserPubkey?.lowercase()
 
     val filtered = events.asSequence()
         .filter { isFeedEligibleKind(it.kind) && it.createdAt > since }
+        // A hashtag feed: posts carrying the tag, from anyone. A repost has no tags of its own.
+        .filter { event ->
+            normalizedRequiredTags.isEmpty() ||
+                (isHashtagTaggableKind(event.kind) && event.getHashtags().any { it in normalizedRequiredTags })
+        }
         // A follows-scoped feed also takes a post from anyone carrying a followed hashtag
         // (NIP-51 interests). Reposts only ever come from followed authors.
         .filter { event ->
@@ -110,7 +117,8 @@ internal fun updateFeedNotesIncrementally(
     hideNsfw: Boolean,
     currentNpub: String?,
     currentUserPubkey: String?,
-    followedHashtagsLower: Set<String>
+    followedHashtagsLower: Set<String>,
+    requiredHashtagsLower: Set<String> = emptySet()
 ): List<Event> = selectHybridFeedNotes(
     events = currentNotes + incomingEvents,
     since = since,
@@ -122,7 +130,8 @@ internal fun updateFeedNotesIncrementally(
     hideNsfw = hideNsfw,
     currentNpub = currentNpub,
     currentUserPubkey = currentUserPubkey,
-    followedHashtagsLower = followedHashtagsLower
+    followedHashtagsLower = followedHashtagsLower,
+    requiredHashtagsLower = requiredHashtagsLower
 )
 
 /**

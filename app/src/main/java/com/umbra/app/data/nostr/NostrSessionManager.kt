@@ -3,7 +3,6 @@
 package com.umbra.app.data.nostr
 
 import com.umbra.app.domain.feed.FeedFilter
-import com.umbra.app.domain.feed.mergeActiveFeedFilters
 import com.umbra.app.domain.model.NostrChannels
 import com.umbra.app.domain.nostr.NostrSessionController
 import com.umbra.app.domain.relay.Relay
@@ -12,7 +11,6 @@ import com.umbra.app.domain.relay.normalizeRelayUrl
 import com.umbra.app.data.tor.TorRuntimeManager
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.repository.EventRepository
-import com.umbra.app.domain.repository.FeedRepository
 import com.umbra.app.domain.repository.RelayInfoRepository
 import com.umbra.app.data.repository.RelayListDecryptionCoordinator
 import com.umbra.app.domain.repository.RelayRepository
@@ -20,6 +18,7 @@ import com.umbra.app.domain.repository.UserRepository
 import com.umbra.app.domain.usecase.BootstrapOwnProfileUseCase
 import com.umbra.app.domain.usecase.ObserveFeedAuthorsUseCase
 import com.umbra.app.domain.usecase.ObserveFollowedHashtagsUseCase
+import com.umbra.app.domain.usecase.ObserveHomeFeedFilterUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,7 +50,6 @@ import javax.inject.Singleton
 class NostrSessionManager @Inject constructor(
     private val eventRepository: EventRepository,
     private val relayRepository: RelayRepository,
-    private val feedRepository: FeedRepository,
     private val userRepository: UserRepository,
     private val userPreferences: UserPreferences,
     private val torRuntimeManager: TorRuntimeManager,
@@ -60,7 +58,8 @@ class NostrSessionManager @Inject constructor(
     private val bootstrapOwnProfileUseCase: BootstrapOwnProfileUseCase,
     private val relayListDecryptionCoordinator: RelayListDecryptionCoordinator,
     private val observeFollowedHashtags: ObserveFollowedHashtagsUseCase,
-    private val observeFeedAuthors: ObserveFeedAuthorsUseCase
+    private val observeFeedAuthors: ObserveFeedAuthorsUseCase,
+    private val observeHomeFeedFilter: ObserveHomeFeedFilterUseCase
 ) : NostrSessionController {
     companion object {
         private const val TAG = "UmbraNostrSession"
@@ -271,25 +270,23 @@ class NostrSessionManager @Inject constructor(
         bootstrapJob = scope.launch {
             combine(
                 relayRepository.getAllRelays(),
-                feedRepository.getActiveFilters(),
+                observeHomeFeedFilter(),
                 torRuntimeManager.state,
                 userPreferences.getPublicKeyFlow()
-            ) { relays, activeFilters, torState, pubkey ->
-                // Mirrors FeedViewModel.configureReqChannels: merge ALL active filters (not just
-                // the first) — this class used to take feedRepository.getActiveFilters()'s
-                // firstOrNull() and never pass authors at all, so any reconcile() firing after
-                // FeedViewModel's own (correct) activateUserSession() call would silently widen a
-                // scoped feed back to unscoped, or drop a second active filter's excludes/mutes.
+            ) { relays, mergedFilter, torState, pubkey ->
+                // The same filter FeedViewModel subscribes with (ObserveHomeFeedFilterUseCase:
+                // every active filter merged, scoped by Home's feed source), so a reconcile()
+                // firing after the feed's own activateUserSession() can't widen a scoped feed back
+                // to unscoped or drop a second active filter's excludes/mutes.
                 //
                 // authors is a one-shot lookup rather than its own combined Flow: wiring a
                 // reactive contact-list Flow in here previously added a second hydration-driven
                 // re-emission source feeding straight into RELAY_SET_DEBOUNCE_MS below, which
                 // reset that debounce's timer on every contact-list load — delaying first relay
                 // connect (and therefore maybeBootstrapOwnProfile) for every session, including
-                // the common case (DefaultFeedFilters.DEFAULT) that isn't scoped and never uses
-                // authors at all (the use case returns at once then). FeedViewModel follows later
+                // an unscoped feed (Global, a hashtag source) that never uses authors at all (the
+                // use case returns at once then). FeedViewModel follows later
                 // changes to the follow list and sets.
-                val mergedFilter = mergeActiveFeedFilters(activeFilters)
                 val authors = observeFeedAuthors(mergedFilter).first()
                 OrchestratorSnapshot(
                     relays = relays,
