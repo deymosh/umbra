@@ -37,6 +37,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.umbra.app.ui.auth.LoginViewModel
 import com.umbra.app.ui.nav.AppNavigator
 import com.umbra.app.ui.nav.OnTabReselect
@@ -79,9 +80,12 @@ private fun ImmutableMapSnapshot<String, UserProfile>.profileFor(pubkey: String?
 fun FeedScreen(
     navigator: AppNavigator,
     viewModel: FeedViewModel,
-    loginViewModel: LoginViewModel
+    loginViewModel: LoginViewModel,
+    feedSourceViewModel: FeedSourceViewModel = hiltViewModel()
 ) {
     val feedState by viewModel.feedState.collectAsStateWithLifecycle()
+    val feedSwitcher by feedSourceViewModel.state.collectAsStateWithLifecycle()
+    var showFeedSwitcher by rememberSaveable { mutableStateOf(false) }
     val reactionEmojis by viewModel.reactionEmojis.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -204,6 +208,7 @@ fun FeedScreen(
     LaunchedEffect(viewModel) {
         viewModel.shareUrlEffect.collect { url -> shareEventUrl(context, url) }
     }
+
     LaunchedEffect(listState) {
         snapshotFlow {
             val visibleItems = listState.layoutInfo.visibleItemsInfo
@@ -242,10 +247,28 @@ fun FeedScreen(
             isConnected = feedState.isConnected,
             isTorConnected = feedState.isTorConnected,
             isTorStarting = feedState.torStatus == "STARTING_TOR",
+            feedSwitcher = feedSwitcher,
+            onSwitchFeed = { showFeedSwitcher = true },
             onAvatarClick = navigator::openDrawer,
             onStatusClick = { navigator.openRelays() },
-            onWordmarkLongPress = if (panicWipeEnabled) logout else null
+            onTitleLongPress = if (panicWipeEnabled) logout else null
         )
+        if (showFeedSwitcher) {
+            // Another feed starts at its newest note, not at the old feed's scroll position.
+            val switchTo = { select: () -> Unit ->
+                select()
+                scope.launch { listState.scrollToTopImmediate() }
+                Unit
+            }
+            FeedSourceSheet(
+                state = feedSwitcher,
+                onSelectFilter = { id -> switchTo { feedSourceViewModel.selectFilter(id) } },
+                onSelectFollowSet = { address -> switchTo { feedSourceViewModel.selectFollowSet(address) } },
+                onSelectHashtag = { tag -> switchTo { feedSourceViewModel.selectHashtag(tag) } },
+                onEditFeeds = navigator::openFeedFilters,
+                onDismissRequest = { showFeedSwitcher = false }
+            )
+        }
 
         if (feedState.showFeedErrorBanner) {
             feedState.errorMessage?.let { message ->

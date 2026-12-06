@@ -1,7 +1,7 @@
 package com.umbra.app.domain.feed
 
 /**
- * Shared defaults for feed filters.
+ * Shared defaults for feed filters (the seeded filters themselves are DefaultFeedFilters).
  * Centralized so other domain classes can reference the same canonical sets.
  */
 object FilterDefaults {

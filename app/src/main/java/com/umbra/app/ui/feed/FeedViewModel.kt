@@ -41,6 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import com.umbra.app.domain.nip01.NostrEventBuilder
 import com.umbra.app.domain.usecase.ObserveFeedAuthorsUseCase
 import com.umbra.app.domain.usecase.ObserveFollowedHashtagsUseCase
+import com.umbra.app.domain.usecase.ObserveHomeFeedFilterUseCase
 import com.umbra.app.domain.usecase.TrackReferencedAuthorUseCase
 import com.umbra.app.domain.usecase.CheckTorStatusUseCase
 import com.umbra.app.domain.tor.TorRuntimeController
@@ -255,6 +256,7 @@ class FeedViewModel @Inject constructor(
     private val throwawayAuthSigner: ThrowawayAuthSigner,
     observeFollowedHashtags: ObserveFollowedHashtagsUseCase,
     observeFeedAuthors: ObserveFeedAuthorsUseCase,
+    observeHomeFeedFilter: ObserveHomeFeedFilterUseCase,
 ) : ViewModel() {
     val mediaCacheDataSourceFactory get() = videoCacheDataSourceProvider.getCacheDataSourceFactory()
 
@@ -379,6 +381,7 @@ class FeedViewModel @Inject constructor(
         feedRepository = feedRepository,
         muteListRepository = muteListRepository,
         userPreferences = userPreferences,
+        homeFeedFilter = observeHomeFeedFilter(),
         observeFeedAuthors = observeFeedAuthors::invoke,
         followedHashtagsFlow = observeFollowedHashtags(),
         scope = viewModelScope,
@@ -603,9 +606,8 @@ class FeedViewModel @Inject constructor(
                     }
                     .launchIn(this)
 
-                // Get active feed filters (initial snapshot + live updates) and merge
-                val activeFilters = feedRepository.getActiveFilters().first()
-                val merged = feedStateMergeCoordinator.mergeFilters(activeFilters)
+                // Home's filter (initial snapshot here, live updates below)
+                val merged = feedStateMergeCoordinator.homeFeedFilterFlow.first()
                 activeFeedFilter = merged
 
                 // Hand off channel management to the data layer
@@ -662,14 +664,13 @@ class FeedViewModel @Inject constructor(
     private fun observeActiveFeedFilterChanges() {
         activeFilterJob?.cancel()
         activeFilterJob = viewModelScope.launch {
-            // Re-run whenever the active filters change OR the authors they resolve to (follow
-            // list, follow sets) change — both affect which authors the scoped relay REQ asks for.
+            // Re-run whenever Home's filter (active filters, feed source) changes OR the authors it
+            // resolves to (follow list, follow sets) change — both shape the relay REQ.
             combine(
-                feedRepository.getActiveFilters().distinctUntilChanged(),
+                feedStateMergeCoordinator.homeFeedFilterFlow,
                 feedStateMergeCoordinator.feedAuthorsFlow
-            ) { filters, feedAuthors -> filters to feedAuthors }
-                .collect { (filters, feedAuthors) ->
-                    val merged = feedStateMergeCoordinator.mergeFilters(filters)
+            ) { filter, feedAuthors -> filter to feedAuthors }
+                .collect { (merged, feedAuthors) ->
                     // A deep window loaded under the old filters holds rows the user never saw
                     // under the new ones; start over from the newest page.
                     if (merged != activeFeedFilter) resetDisplayWindow()
@@ -680,10 +681,6 @@ class FeedViewModel @Inject constructor(
                 }
         }
     }
-
-    // matchesFilter/mergeFilters moved to FeedStateMergeCoordinator.kt —
-    // mergeFilters is exposed there as an internal method this facade still calls directly (see
-    // above and initializeEventStream()).
 
     private fun configureReqChannels(feedFilter: FeedFilter, feedAuthors: Set<String>) {
         val pubkey = userPreferences.getPublicKey()

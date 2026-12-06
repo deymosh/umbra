@@ -1,5 +1,6 @@
 package com.umbra.app.testutil.fakes
 
+import com.umbra.app.domain.feed.FeedSource
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.relay.RelayAuthMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,8 @@ internal class FakeUserPreferences(
     private val relayAuthMode = MutableStateFlow(initialRelayAuthMode)
     private val privateMutes = MutableStateFlow(true)
     private val recentSearches = MutableStateFlow<List<String>>(emptyList())
+    private val feedSource = MutableStateFlow<FeedSource>(FeedSource.Filters)
+    var seededFeedDefaults: Int? = null
 
     override fun getPrivateMutesFlow(): StateFlow<Boolean> = privateMutes
 
@@ -47,6 +50,8 @@ internal class FakeUserPreferences(
         clearAllCalls += 1
         if (throwOnClearAll) throw IllegalStateException("prefs")
         flow.value = null
+        feedSource.value = FeedSource.Filters
+        seededFeedDefaults = null
     }
 
     override fun getPublicKeyFlow(): StateFlow<String?> = flow
@@ -62,5 +67,17 @@ internal class FakeUserPreferences(
 
     override fun setRecentSearches(queries: List<String>) {
         recentSearches.value = queries
+    }
+
+    override fun getFeedSourceFlow(): StateFlow<FeedSource> = feedSource
+
+    override fun setFeedSource(source: FeedSource) {
+        feedSource.value = source
+    }
+
+    override fun getFeedDefaultsVersion(): Int? = seededFeedDefaults
+
+    override fun setFeedDefaultsVersion(version: Int) {
+        seededFeedDefaults = version
     }
 }

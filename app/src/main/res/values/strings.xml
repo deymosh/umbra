@@ -42,6 +42,19 @@
         <item quantity="one">%d new note</item>
         <item quantity="other">%d new notes</item>
     </plurals>
+    <string name="feed_source_hashtag">#%1$s</string>
+    <plurals name="feed_source_filters">
+        <item quantity="one">%d filter</item>
+        <item quantity="other">%d filters</item>
+    </plurals>
+    <string name="feed_source_everyone">Global</string>
+    <string name="feed_source_missing_list">List</string>
+    <string name="feed_source_switch_cd">%1$s, switch feed</string>
+    <string name="feed_source_section_feeds">Feeds</string>
+    <string name="feed_source_section_lists">Lists</string>
+    <string name="feed_source_section_hashtags">Hashtags</string>
+    <string name="feed_source_edit">Edit feeds</string>
+    <string name="feed_source_selected_cd">Showing</string>
     <string name="share_event_url_chooser">Share note link</string>
     <string name="share_copy_id">Copy ID</string>
     <string name="share_copy_content">Copy text</string>
@@ -784,7 +797,7 @@
     <string name="hashtag_unfollow">Unfollow</string>
     <string name="external_url_tracking_removed">Tracking parameters removed from this link.</string>
     <string name="settings_panic_wipe_title">Panic wipe</string>
-    <string name="settings_panic_wipe_subtitle">Long-press the umbra wordmark to wipe everything instantly, no confirmation</string>
+    <string name="settings_panic_wipe_subtitle">Long-press the feed name at the top of Home to wipe everything instantly, no confirmation</string>
     <string name="read_later_title">Read later</string>
     <string name="read_later_add">Read later (this device only)</string>
     <string name="read_later_remove">Remove from read later</string>

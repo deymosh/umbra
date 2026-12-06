@@ -3,6 +3,7 @@ package com.umbra.app.data.preferences
 import android.content.Context
 import com.umbra.app.data.security.SecurePreferences
 import com.umbra.app.domain.crypto.normalizePubkey
+import com.umbra.app.domain.feed.FeedSource
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.relay.RelayAuthMode
 import com.umbra.app.domain.util.JsonUtils
@@ -37,6 +38,7 @@ class UserPreferencesImpl @Inject constructor(
             ?.let { json -> runCatching { JsonUtils.CompactJson.decodeFromString<List<String>>(json) }.getOrNull() }
             .orEmpty()
     )
+    private val feedSource = MutableStateFlow(FeedSource.decode(encryptedPreferences.getString(KEY_FEED_SOURCE)))
 
     override fun savePublicKey(pubkey: String) {
         val normalized = normalizePubkey(pubkey)
@@ -76,6 +78,7 @@ class UserPreferencesImpl @Inject constructor(
         privateMutes.value = true
         relayAuthModeFlow.value = RelayAuthMode.THROWAWAY_KEY
         recentSearches.value = emptyList()
+        feedSource.value = FeedSource.Filters
     }
 
     override fun getPublicKeyFlow(): StateFlow<String?> = pubkeyFlow.asStateFlow()
@@ -139,7 +142,27 @@ class UserPreferencesImpl @Inject constructor(
         recentSearches.value = queries
     }
 
+    override fun getFeedSourceFlow(): StateFlow<FeedSource> = feedSource.asStateFlow()
+
+    override fun setFeedSource(source: FeedSource) {
+        val encoded = source.encode()
+        if (encoded == null) {
+            encryptedPreferences.remove(KEY_FEED_SOURCE)
+        } else {
+            encryptedPreferences.putString(KEY_FEED_SOURCE, encoded)
+        }
+        feedSource.value = source
+    }
+
+    override fun getFeedDefaultsVersion(): Int? = encryptedPreferences.getString(KEY_FEED_DEFAULTS_VERSION)?.toIntOrNull()
+
+    override fun setFeedDefaultsVersion(version: Int) {
+        encryptedPreferences.putString(KEY_FEED_DEFAULTS_VERSION, version.toString())
+    }
+
     private companion object {
+        const val KEY_FEED_SOURCE = "feed_source"
+        const val KEY_FEED_DEFAULTS_VERSION = "feed_defaults_version"
         const val KEY_RECENT_SEARCHES = "recent_searches"
         const val KEY_RELAY_AUTH_MODE = "relay_auth_mode"
         const val KEY_PANIC_WIPE = "panic_wipe_enabled"

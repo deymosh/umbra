@@ -5,7 +5,11 @@ import com.umbra.app.data.db.mapper.toDomain
 import com.umbra.app.data.db.mapper.toEntity
 import com.umbra.app.domain.feed.DefaultFeedFilters
 import com.umbra.app.domain.feed.FeedFilter
+import com.umbra.app.domain.feed.FeedSource
+import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.repository.FeedRepository
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,9 +27,12 @@ import javax.inject.Singleton
  */
 @Singleton
 class FeedRepositoryImpl @Inject constructor(
-    @Named("encrypted") private val feedFilterDao: FeedFilterDao
+    @Named("encrypted") private val feedFilterDao: FeedFilterDao,
+    private val userPreferences: UserPreferences
 ) : FeedRepository {
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // The process-start seed and a login's seed can overlap; each reads the table, then writes.
+    private val seedLock = Mutex()
 
     init {
         repoScope.launch {
@@ -103,23 +110,47 @@ class FeedRepositoryImpl @Inject constructor(
         updateFilter(filter.copy(mutedPubkeys = mutedPubkeys))
     }
 
-    override suspend fun resetToDefaults() {
+    override suspend fun resetToDefaults() = seedLock.withLock {
         feedFilterDao.deleteAll()
-        feedFilterDao.insertFilters(defaultFilters().map { it.toEntity() })
-        feedFilterDao.setFilterActive(DefaultFeedFilters.DEFAULT.id, true, System.currentTimeMillis())
+        insertAllDefaults()
+        userPreferences.setFeedSource(FeedSource.Filters)
     }
 
-    override suspend fun ensureDefaultFiltersSeeded() {
-        val count = feedFilterDao.countFilters()
-        if (count == 0) {
-            feedFilterDao.insertFilters(defaultFilters().map { it.toEntity() })
-            feedFilterDao.setFilterActive(DefaultFeedFilters.DEFAULT.id, true, System.currentTimeMillis())
-            return
+    override suspend fun ensureDefaultFiltersSeeded() = seedLock.withLock {
+        // Nobody signed in yet: which default starts active depends on the session, so the login
+        // that follows seeds instead.
+        if (userPreferences.getPublicKey() == null) return@withLock
+        if (feedFilterDao.countFilters() == 0) {
+            insertAllDefaults()
+            return@withLock
         }
+        // A table seeded before versions were recorded holds the first default set.
+        val seeded = userPreferences.getFeedDefaultsVersion() ?: 1
+        if (seeded >= DefaultFeedFilters.VERSION) return@withLock
+        DefaultFeedFilters.SEEDS
+            .filter { (filter, since) -> since > seeded && feedFilterDao.getFilterById(filter.id) == null }
+            .forEach { (filter, _) -> feedFilterDao.insertFilter(filter.copy(isActive = false).toEntity()) }
+        userPreferences.setFeedDefaultsVersion(DefaultFeedFilters.VERSION)
     }
 
-    private fun defaultFilters(): List<FeedFilter> = listOf(
-        DefaultFeedFilters.DEFAULT.copy(isActive = true)
-    )
+    override fun observeFeedSource(): Flow<FeedSource> = userPreferences.getFeedSourceFlow()
+
+    override suspend fun setFeedSource(source: FeedSource) = userPreferences.setFeedSource(source)
+
+    override suspend fun selectFilter(id: String) {
+        feedFilterDao.setOnlyActive(id, System.currentTimeMillis())
+        userPreferences.setFeedSource(FeedSource.Filters)
+    }
+
+    private suspend fun insertAllDefaults() {
+        val active = DefaultFeedFilters.initiallyActive(userPreferences.isAnonymousSession()).id
+        val now = System.currentTimeMillis()
+        // Listed order is the switcher's order, which follows createdAtMillis.
+        val entities = DefaultFeedFilters.SEEDS.mapIndexed { index, (filter, _) ->
+            filter.copy(isActive = filter.id == active, createdAtMillis = now + index, updatedAtMillis = now).toEntity()
+        }
+        feedFilterDao.insertFilters(entities)
+        userPreferences.setFeedDefaultsVersion(DefaultFeedFilters.VERSION)
+    }
 }
 

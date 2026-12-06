@@ -4,6 +4,8 @@ package com.umbra.app.ui.feed
 
 import com.umbra.app.domain.feed.DefaultFeedFilters
 import com.umbra.app.domain.feed.FeedFilter
+import com.umbra.app.domain.feed.FeedSource
+import com.umbra.app.domain.feed.homeFeedFilter
 import com.umbra.app.domain.model.FeedNotesResult
 import com.umbra.app.domain.model.NoteView
 import com.umbra.app.domain.nip01.Event
@@ -20,7 +22,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -57,6 +61,9 @@ class FeedStateMergeCoordinatorTest {
         override suspend fun updateMutedAuthors(filterId: String, mutedPubkeys: Set<String>) = Unit
         override suspend fun resetToDefaults() = Unit
         override suspend fun ensureDefaultFiltersSeeded() = Unit
+        override fun observeFeedSource(): Flow<FeedSource> = flowOf(FeedSource.Filters)
+        override suspend fun setFeedSource(source: FeedSource) = Unit
+        override suspend fun selectFilter(id: String) = Unit
     }
 
     /** Delegates every [EventRepository] method to a fresh [FakeEventRepository] except
@@ -75,7 +82,8 @@ class FeedStateMergeCoordinatorTest {
             hideNsfw: Boolean,
             currentNpub: String?,
             currentUserPubkey: String?,
-            followedHashtagsLower: Set<String>
+            followedHashtagsLower: Set<String>,
+            requiredHashtagsLower: Set<String>
         ): Flow<FeedNotesResult> = notes
     }
 
@@ -85,6 +93,7 @@ class FeedStateMergeCoordinatorTest {
         feedRepository: FeedRepository = FakeFeedRepository(),
         muteListRepository: MuteListRepository = FakeMuteListRepository(),
         feedAuthors: Set<String> = emptySet(),
+        feedSource: FeedSource = FeedSource.Filters,
         userPreferences: FakeUserPreferences = FakeUserPreferences(initialPubkey = ownerPubkey),
         followedHashtags: Flow<Set<String>> = flowOf(emptySet()),
         displayLimit: MutableStateFlow<Int> = MutableStateFlow(300),
@@ -96,6 +105,7 @@ class FeedStateMergeCoordinatorTest {
         muteListRepository = muteListRepository,
         observeFeedAuthors = { flowOf(feedAuthors) },
         userPreferences = userPreferences,
+        homeFeedFilter = feedRepository.getActiveFilters().map { homeFeedFilter(it, feedSource) },
         followedHashtagsFlow = followedHashtags,
         scope = scope,
         displayLimit = displayLimit,
@@ -268,13 +278,13 @@ class FeedStateMergeCoordinatorTest {
     }
 
     @Test
-    fun `given an empty filter list when mergeFilters is called then it falls back to DefaultFeedFilters DEFAULT`() = runTest {
+    fun `given no active filters when Home's filter is read then it falls back to DefaultFeedFilters DEFAULT`() = runTest {
         // scope = backgroundScope, not `this` — see the first test's comment: merely constructing
         // FeedStateMergeCoordinator eagerly launches its shareIn/stateIn sharing coroutines, which
         // never complete on their own even with zero subscribers.
         val coordinator = subject(backgroundScope)
 
-        val merged = coordinator.mergeFilters(emptyList())
+        val merged = coordinator.homeFeedFilterFlow.first()
 
         assertEquals(DefaultFeedFilters.DEFAULT, merged)
     }

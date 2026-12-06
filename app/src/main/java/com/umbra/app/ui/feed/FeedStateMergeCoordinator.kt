@@ -14,7 +14,6 @@ import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.repository.FeedRepository
 import com.umbra.app.domain.repository.MuteListRepository
-import com.umbra.app.domain.feed.mergeActiveFeedFilters
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.ui.common.futureEventRecheckTicker
 import com.umbra.app.ui.common.toImmutableSnapshot
@@ -134,6 +133,8 @@ internal class FeedStateMergeCoordinator(
     private val feedRepository: FeedRepository,
     private val muteListRepository: MuteListRepository,
     private val userPreferences: UserPreferences,
+    /** The filter Home follows (ObserveHomeFeedFilterUseCase): active filters scoped by the feed source. */
+    homeFeedFilter: Flow<FeedFilter>,
     /** The authors a filter limits the feed to (ObserveFeedAuthorsUseCase); empty when unscoped. */
     private val observeFeedAuthors: (FeedFilter) -> Flow<Set<String>>,
     /** Hashtags the user follows (NIP-51 interests): a follows-scoped feed also shows posts carrying them. */
@@ -146,7 +147,12 @@ internal class FeedStateMergeCoordinator(
 
     // Active filters flow (may contain multiple active filters, or none — the user is allowed
     // to have zero active filters, in which case the feed shows nothing; no synthetic fallback).
+    // Each note must pass one of them (matchesFilter); what fills the feed is homeFeedFilterFlow's.
     private val activeFiltersFlow = feedRepository.getActiveFilters()
+        .distinctUntilChanged()
+        .shareIn(scope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    internal val homeFeedFilterFlow: SharedFlow<FeedFilter> = homeFeedFilter
         .distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
@@ -166,11 +172,9 @@ internal class FeedStateMergeCoordinator(
         .map { it?.mutedPubkeys.orEmpty() to it?.mutedHashtags.orEmpty() }
         .distinctUntilChanged()
 
-    // The authors the active filters limit the feed to — the follow list and/or chosen follow
-    // sets — which both the feed query and the relay REQ restrict to. Empty when unscoped.
-    internal val feedAuthorsFlow: Flow<Set<String>> = activeFiltersFlow
-        .map { mergeFilters(it) }
-        .distinctUntilChanged()
+    // The authors Home's filter limits the feed to — the follow list and/or chosen follow sets —
+    // which both the feed query and the relay REQ restrict to. Empty when unscoped.
+    internal val feedAuthorsFlow: Flow<Set<String>> = homeFeedFilterFlow
         .flatMapLatest { observeFeedAuthors(it) }
         .distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(5_000), replay = 1)
@@ -183,15 +187,14 @@ internal class FeedStateMergeCoordinator(
     private val notesFlow: SharedFlow<FeedNotesResult> = combine(
         displayLimit,
         userPreferences.getPublicKeyFlow(),
-        activeFiltersFlow,
+        homeFeedFilterFlow,
         syncedQueryMutesFlow,
         combine(feedAuthorsFlow, followedHashtagsFlow.distinctUntilChanged(), ::Pair)
-    ) { limit, currentPubkeyRaw, activeFilters, (syncedMutedPubkeys, syncedMutedHashtags), (feedAuthors, followedHashtags) ->
+    ) { limit, currentPubkeyRaw, mergedFilter, (syncedMutedPubkeys, syncedMutedHashtags), (feedAuthors, followedHashtags) ->
         val currentUserPubkey = currentPubkeyRaw?.takeIf { it.length == 64 }
         val currentNpub = currentUserPubkey?.let {
             runCatching { Bech32Encoder.encodeNpub(it).lowercase() }.getOrNull()
         }
-        val mergedFilter = mergeFilters(activeFilters)
         eventRepository.observeFeedNotes(
             since = 0L,
             limit = limit,
@@ -201,7 +204,8 @@ internal class FeedStateMergeCoordinator(
             hideNsfw = mergedFilter.hideNsfw,
             currentNpub = currentNpub,
             currentUserPubkey = currentUserPubkey,
-            followedHashtagsLower = if (mergedFilter.scopeToFollows) followedHashtags else emptySet()
+            followedHashtagsLower = if (mergedFilter.scopeToFollows) followedHashtags else emptySet(),
+            requiredHashtagsLower = mergedFilter.requiredHashtags
         )
     }
         .flatMapLatest { it }
@@ -244,7 +248,7 @@ internal class FeedStateMergeCoordinator(
         futureEventRecheckTicker()
     ) { result, filters, muteList, currentPubkey, _ ->
         // Zero active filters means nothing to filter *against*, not "hide everything" — notes
-        // itself already reflects mergeFilters' own fallback (DefaultFeedFilters.DEFAULT) at the
+        // itself already reflects mergeActiveFeedFilters' own fallback (DefaultFeedFilters.DEFAULT) at the
         // query/relay-REQ level, so this stage should show what that fallback already fetched
         // instead of vacuously failing every note's filters.any{} check.
         val visibleNotes = result.notes.filter { note ->
@@ -363,12 +367,4 @@ internal class FeedStateMergeCoordinator(
 
         return true
     }
-
-    // internal (not private): FeedViewModel's facade still calls this directly from
-    // initializeEventStream() and observeActiveFeedFilterChanges() — filters may legitimately be
-    // empty (the user can have zero active filters) — see mergeActiveFeedFilters' own doc comment
-    // for the DEFAULT fallback this relies on. Shared with NostrSessionManager so the app-level
-    // baseline subscription can't compute a different "current feed filter" than the feed screen
-    // itself.
-    internal fun mergeFilters(filters: List<FeedFilter>): FeedFilter = mergeActiveFeedFilters(filters)
 }
