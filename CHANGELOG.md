@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A feed switcher in Home's top bar: your saved filters (Following and Global to start), your follow sets and the hashtags you follow. Your feed filters' hiding rules (mutes, NSFW, excluded tags) apply to every choice, and the choice is remembered across launches, encrypted, until logout
 - A Following filter (the people you follow plus posts carrying a hashtag you follow) is seeded next to Global and starts active for signed-in sessions; read-only sessions start on Global. Installs that already have filters get it once, switched off, and a deleted Following never comes back
 - Notes and Conversations tabs on Home, for whichever feed is selected: Notes shows posts and reposts, Conversations shows replies, each with a "Replying to" line naming the author it answers. Both read the feed's existing relay subscription. Each tab keeps its scroll position; the app opens on Notes
+- A hashtag page's menu mutes or unmutes the tag on your NIP-51 mute list; a muted tag's page says so and offers Unmute
+- A Followed hashtags screen in the drawer: the tags your Following feed reads, each opening its page, with Unfollow and a field to follow a new one
 
 ### Changed
 
@@ -41,6 +43,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Search moved from the home feed's top bar into the Search tab
 - Home's top bar shows the feed's name instead of the umbra wordmark; the optional panic wipe is now a long-press on that name
 - The seeded unscoped filter is called Global (it was Default)
+- While NSFW is hidden, a hashtag page shows its `#nsfw` notes behind a tap-to-reveal card instead of leaving them out
+- A hashtag page that finds nothing older pages back in contiguous 90-, 180- and 360-day windows instead of re-searching overlapping ones
 
 ### Fixed
 
@@ -52,6 +56,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Replies no longer take up room in Home's notes window before being hidden, so a reply-heavy follow list fills the feed with more posts
 - A feed with nothing in its first day (a quiet hashtag or follow set, an empty Conversations tab) looks further back instead of staying empty, and says so when two years turn up nothing
 - "Replying to" names the replied-to author even when the parent note isn't loaded, instead of showing part of an event id
+- Opening a hashtag that your feed filters exclude (or that an exclusion matches by prefix, like "bit" for #bitcoin) shows its notes instead of an empty page; your mutes and other exclusions still apply there
+- Other users' picture posts (NIP-68) show on Home's Notes tab: two checks that only accepted kind-1 notes dropped them on arrival and again before display
 
 ## [0.1.0] - 2026-09-05
 

@@ -6,6 +6,8 @@ import com.umbra.app.data.nostr.launchReplacing
 import com.umbra.app.data.repository.cache.EventLruCache
 import com.umbra.app.domain.crypto.EventCrypto
 import com.umbra.app.domain.feed.FeedFilter
+import com.umbra.app.domain.feed.NSFW_HASHTAG
+import com.umbra.app.domain.feed.notExcluding
 import com.umbra.app.domain.model.EngagementCounts
 import com.umbra.app.domain.model.EngagementLink
 import com.umbra.app.domain.model.EventCacheStats
@@ -154,6 +156,8 @@ internal class EventIngestCache(
     private val isPendingEventLookupId: (String) -> Boolean,
     private val isRequestedBySubscription: (Event) -> Boolean,
     private val isPinnedProfileAuthor: (String) -> Boolean,
+    // Lowercase tags of the open hashtag pages whose REQ asked for this note (see shouldPersistEvent).
+    private val hashtagPageTagsRequesting: (Event) -> Set<String> = { emptySet() },
     private val isWiping: () -> Boolean,
     private val zapSignerOf: (String) -> ZapReceiptSignerDirectory.Lookup = { ZapReceiptSignerDirectory.Lookup.Unknown },
     private val requestZapSigners: (Set<String>) -> Unit = {}
@@ -545,10 +549,15 @@ internal class EventIngestCache(
         // not the unconditional hardcoded defaults isUsefulClientNote() falls back to for callers
         // with no live filter to pass (e.g. ProfileScreen).
         val filter = activeFeedFilter()
+        val isNote = event.kind == Event.KIND_TEXT_NOTE || event.kind == Event.KIND_PICTURE
+        // An explicit #tag visit isn't blocked by the home feed excluding that same tag, and keeps
+        // #nsfw notes, which the page veils behind a reveal card instead. Every other exclusion
+        // still applies, and the page re-checks them all when it renders.
+        val visitedTags = if (isNote) hashtagPageTagsRequesting(event) else emptySet()
         // Picture posts (NIP-68) go through the same user-owned hashtag/prefix filters as notes.
-        if ((event.kind == Event.KIND_TEXT_NOTE || event.kind == Event.KIND_PICTURE) &&
-            !event.isUsefulClientNote(
-                excludedHashtags = filter.excludedHashtags,
+        if (isNote &&
+            !event.passesContentExclusions(
+                excludedHashtags = filter.excludedHashtags.notExcluding(visitedTags),
                 excludedTagNamePrefixes = filter.excludedTags,
                 excludedContentPrefixes = filter.excludedContentPrefixes
             )
@@ -567,7 +576,7 @@ internal class EventIngestCache(
         if (filter.mutedPubkeys.any { it.equals(event.pubkey, ignoreCase = true) }) return false
 
         // NSFW hiding
-        if (filter.hideNsfw && event.hasAnyHashtag(setOf("nsfw"))) return false
+        if (filter.hideNsfw && visitedTags.isEmpty() && event.hasAnyHashtag(setOf(NSFW_HASHTAG))) return false
 
         return true
     }

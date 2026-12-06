@@ -53,7 +53,7 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 - **Feed switcher** — Home shows Following by default; switch from its title to Global, any saved filter, one of your follow sets or a hashtag you follow, with your filters' hiding rules applied to all of them
 - **Notes and Conversations** — Home's tabs split posts from replies; each reply says who it answers
 - **Threads & comments** — full reply trees that open on the note you tapped, plus NIP-22 comments rendered and composed for anything that isn't a plain note
-- **Hashtag feeds, bookmarks and read later** — follow a tag, save notes to your NIP-51 bookmark list, or keep a private on-device reading queue
+- **Hashtag feeds, bookmarks and read later** — open any tag (even one your filters hide from Home), follow or mute it, manage followed hashtags from the drawer, save notes to your NIP-51 bookmark list, or keep a private on-device reading queue
 - **Notifications** — replies, mentions, reactions, reposts and zaps grouped per note, a Mentions filter, an unread count on the tab and mark all read
 - **Bottom-bar navigation** — Home, Search, Notifications, Bookmarks and Profile tabs that each keep their own back stack, a compose button, and a drawer for relays, filters, lists and settings
 - **Profiles** — notes, replies, pictures, pinned notes, counters (NIP-45 COUNT where relays support it) and NIP-05 verification state
@@ -205,7 +205,7 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP-25 | Reactions | ✅ Implemented | Reaction event types and engagement flow are in the domain and feed path |
 | NIP-27 | Text Note References | ✅ Implemented | Mention/reference parsing and rendering, plus outgoing `p`/`q` tagging on compose |
 | NIP-30 | Custom Emoji | ✅ Implemented | `:shortcode:` emoji render in notes and reactions; the composer suggests your own emoji (kind-`10030` list plus referenced `30030` sets) as you type `:` and tags the ones a note uses |
-| NIP-36 | Sensitive Content | ✅ Implemented | Reads/builds the `content-warning` tag; wired into the feed's NSFW filter and the composer's "mark as sensitive" toggle |
+| NIP-36 | Sensitive Content | ✅ Implemented | Reads/builds the `content-warning` tag; wired into the feed's NSFW filter, the hashtag page's `#nsfw` reveal card and the composer's "mark as sensitive" toggle |
 | NIP-42 | Client Authentication | ✅ Implemented | AUTH challenge/response, with active subscriptions replayed to the relay after a successful login |
 | NIP-44 | Encrypted payloads | ⏳ Partial | Envelope model and domain scaffold exist; cryptographic payload pipeline remains incomplete |
 | NIP-45 | Counting results | ✅ Implemented | COUNT asked only of relays advertising NIP-45; profile note/follower counts (merged by maximum, never summed) and per-relay "stored for you" counts on Relay details. Threads count from the events they already download. HyperLogLog (`hll`) merging not supported |

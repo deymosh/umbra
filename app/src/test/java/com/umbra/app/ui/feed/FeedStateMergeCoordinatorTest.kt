@@ -308,6 +308,13 @@ class FeedStateMergeCoordinatorTest {
         advanceUntilIdle()
         assertEquals(listOf("top-level"), coordinator.computedFeedFlow.value.events.map { it.id })
 
+        // A NIP-68 picture post belongs on Notes beside top-level kind-1 notes.
+        val picture = noteView("picture").let { it.copy(event = it.event.copy(kind = Event.KIND_PICTURE)) }
+        notesChannel.emit(FeedNotesResult(notes = notes.notes + picture))
+        awaitRealDispatch()
+        advanceUntilIdle()
+        assertEquals(setOf("top-level", "picture"), coordinator.computedFeedFlow.value.events.mapTo(HashSet()) { it.id })
+
         timeline.value = FeedTimeline.CONVERSATIONS
         awaitRealDispatch()
         advanceUntilIdle()

@@ -52,6 +52,7 @@ class EventIngestCacheTest {
         isPendingEventLookupId: (String) -> Boolean = { false },
         isRequestedBySubscription: (Event) -> Boolean = { false },
         isPinnedProfileAuthor: (String) -> Boolean = { false },
+        hashtagPageTagsRequesting: (Event) -> Set<String> = { emptySet() },
         isWiping: () -> Boolean = { false }
     ): EventIngestCache = EventIngestCache(
         repoScope = scope,
@@ -63,6 +64,7 @@ class EventIngestCacheTest {
         isPendingEventLookupId = isPendingEventLookupId,
         isRequestedBySubscription = isRequestedBySubscription,
         isPinnedProfileAuthor = isPinnedProfileAuthor,
+        hashtagPageTagsRequesting = hashtagPageTagsRequesting,
         isWiping = isWiping
     )
 
@@ -538,6 +540,32 @@ class EventIngestCacheTest {
         val ev = event(kind = Event.KIND_TEXT_NOTE, tags = listOf(listOf("t", "spam")))
 
         assertTrue(cache.shouldPersistEvent(ev))
+    }
+
+    @Test
+    fun `given an open hashtag page asked for a note when the feed excludes that tag or hides nsfw then it is kept`() = runTest {
+        val filter = permissiveFilter().copy(hideNsfw = true, excludedHashtags = setOf("spam", "other"))
+        val cache = subject(
+            this,
+            activeFeedFilter = { filter },
+            hashtagPageTagsRequesting = { ev -> if (ev.getHashtags().contains("spam")) setOf("spam") else emptySet() }
+        )
+
+        assertTrue(cache.shouldPersistEvent(event(kind = Event.KIND_TEXT_NOTE, tags = listOf(listOf("t", "spam")))))
+        assertTrue(cache.shouldPersistEvent(event(kind = Event.KIND_TEXT_NOTE, tags = listOf(listOf("t", "spam"), listOf("t", "nsfw")))))
+        // Only the visited tag is lifted; another excluded tag on the same note still drops it.
+        assertFalse(cache.shouldPersistEvent(event(kind = Event.KIND_TEXT_NOTE, tags = listOf(listOf("t", "spam"), listOf("t", "other")))))
+        // No hashtag page asked for this one, so the feed's NSFW hiding applies.
+        assertFalse(cache.shouldPersistEvent(event(kind = Event.KIND_TEXT_NOTE, tags = listOf(listOf("t", "nsfw")))))
+    }
+
+    @Test
+    fun `given a picture post when persist eligibility is evaluated then the note exclusions decide it`() = runTest {
+        val filter = permissiveFilter().copy(excludedHashtags = setOf("spam"))
+        val cache = subject(this, activeFeedFilter = { filter })
+
+        assertTrue(cache.shouldPersistEvent(event(kind = Event.KIND_PICTURE, tags = listOf(listOf("t", "eclipse")))))
+        assertFalse(cache.shouldPersistEvent(event(kind = Event.KIND_PICTURE, tags = listOf(listOf("t", "spam")))))
     }
 
     @Test

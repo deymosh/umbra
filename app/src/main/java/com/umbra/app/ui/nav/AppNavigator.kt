@@ -50,6 +50,7 @@ interface AppNavigator {
     /** Switches to the Bookmarks tab. */
     fun openBookmarks()
     fun openFollowSets()
+    fun openFollowedHashtags()
     fun openReadLater()
     fun openEditProfile()
     fun openRelays()
@@ -96,6 +97,7 @@ private class NavControllerAppNavigator(
     override fun openNotifications() = shell.selectTab(UmbraTab.Notifications)
     override fun openBookmarks() = shell.selectTab(UmbraTab.Bookmarks)
     override fun openFollowSets() = nav.navigate(Screen.FollowSets.route)
+    override fun openFollowedHashtags() = nav.navigate(Screen.FollowedHashtags.route)
     override fun openReadLater() = nav.navigate(Screen.ReadLater.route)
     override fun openEditProfile() = nav.navigate(Screen.EditProfile.route)
     override fun openRelays() = nav.navigate(Screen.RelayConfig.route)

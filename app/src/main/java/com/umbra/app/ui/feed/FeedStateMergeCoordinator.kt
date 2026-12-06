@@ -350,21 +350,19 @@ internal class FeedStateMergeCoordinator(
     )
 
     /**
-     * Notes: a top-level kind-1 note (reposted or not). Conversations: a kind-1 reply that wasn't
-     * reposted into the feed (the query never selects reposts for it).
+     * Notes: a top-level kind-1 note or a NIP-68 picture (reposted or not). Conversations: a
+     * kind-1 reply that wasn't reposted into the feed (the query never selects reposts for it).
      */
     private fun isOnTimeline(note: NoteView, timeline: FeedTimeline): Boolean {
         val event = note.event
-        val usefulNote = event.isUsefulClientNote(
+        if (event.kind != Event.KIND_TEXT_NOTE && event.kind != Event.KIND_PICTURE) return false
+        val structurallyValid = event.passesContentExclusions(
             excludedHashtags = emptySet(),
             excludedTagNamePrefixes = emptySet(),
             excludedContentPrefixes = emptySet()
         )
-        if (!usefulNote) return false
-        return when (timeline) {
-            FeedTimeline.NOTES -> !event.isReply()
-            FeedTimeline.CONVERSATIONS -> event.isReply() && note.repostedByPubkey == null
-        }
+        if (!structurallyValid || !timeline.admits(event)) return false
+        return timeline == FeedTimeline.NOTES || note.repostedByPubkey == null
     }
 
     /**

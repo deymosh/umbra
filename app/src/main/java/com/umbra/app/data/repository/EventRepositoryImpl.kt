@@ -286,6 +286,7 @@ class EventRepositoryImpl @Inject constructor(
             isPendingEventLookupId = { it in pendingEventLookupIds },
             isRequestedBySubscription = ::isRequestedByActiveSubscription,
             isPinnedProfileAuthor = { pinnedProfileAuthors.contains(it) },
+            hashtagPageTagsRequesting = ::hashtagPageTagsRequesting,
             isWiping = { isWiping.get() },
             zapSignerOf = { zapReceiptSigners.signerFor(it) },
             requestZapSigners = { zapReceiptSigners.request(it) }
@@ -1102,6 +1103,28 @@ class EventRepositoryImpl @Inject constructor(
             any { it.kinds.isNotEmpty() && it.matchesTagsAndIds(event) }
         return channelFilters.values.any { it.requests(event) } ||
             channelOverlays.values.any { it.requests(event) }
+    }
+
+    /**
+     * Tags of the open hashtag pages ([NostrChannels.hashtag]) whose REQ asked for [event]: its
+     * kind, and one of its hashtags compared ignoring case, as the page itself reads them back.
+     */
+    private fun hashtagPageTagsRequesting(event: Event): Set<String> {
+        var eventTags: List<String>? = null
+        var requested: MutableSet<String>? = null
+        for ((channelId, filters) in channelFilters) {
+            if (!channelId.startsWith(NostrChannels.HASHTAG_PREFIX + "-")) continue
+            for (filter in filters) {
+                if (event.kind !in filter.kinds) continue
+                val pageTags = filter.tagFilters["t"] ?: continue
+                val hashtags = eventTags ?: event.getHashtags().also { eventTags = it }
+                pageTags.forEach { tag ->
+                    val lower = tag.lowercase()
+                    if (lower in hashtags) (requested ?: HashSet<String>().also { requested = it }).add(lower)
+                }
+            }
+        }
+        return requested ?: emptySet()
     }
 
     override fun clearChannel(channelId: String) {

@@ -59,6 +59,8 @@ import com.umbra.app.ui.bookmarks.BookmarksViewModel
 import com.umbra.app.ui.bookmarks.LocalBookmarks
 import com.umbra.app.ui.lists.FollowSetsScreen
 import com.umbra.app.ui.lists.FollowSetsViewModel
+import com.umbra.app.ui.hashtag.FollowedHashtagsScreen
+import com.umbra.app.ui.hashtag.FollowedHashtagsViewModel
 import com.umbra.app.ui.lists.LocalPeopleLists
 import com.umbra.app.ui.mutes.MuteListScreen
 import com.umbra.app.ui.mutes.MuteListViewModel
@@ -146,6 +148,7 @@ sealed class Screen(val route: String) {
     object ReadLater     : Screen("read_later")
     object Bookmarks     : Screen("bookmarks")
     object FollowSets    : Screen("follow-sets")
+    object FollowedHashtags : Screen("followed-hashtags")
     object MuteList      : Screen("mute-list")
     object EmojiPacks    : Screen("emoji_packs")
     object Hashtag       : Screen("tag/{tag}") {
@@ -481,6 +484,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
         onCompose = navigator::compose,
         onDrawerProfile = { navigator.openTab(UmbraTab.Profile); shell.closeDrawer() },
         onDrawerPeopleLists = { navigator.openFollowSets(); shell.closeDrawer() },
+        onDrawerHashtags = { navigator.openFollowedHashtags(); shell.closeDrawer() },
         onDrawerReadLater = { navigator.openReadLater(); shell.closeDrawer() },
         onDrawerRelays = { navigator.openRelays(); shell.closeDrawer() },
         onDrawerFilters = { navigator.openFeedFilters(); shell.closeDrawer() },
@@ -573,6 +577,13 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                 viewModel = followSetsViewModel,
                 onNavigateBack = { navigator.back() },
                 onOpenProfile = { navigator.openProfile(it) }
+            )
+        }
+        composable(Screen.FollowedHashtags.route) {
+            FollowedHashtagsScreen(
+                viewModel = hiltViewModel<FollowedHashtagsViewModel>(),
+                onNavigateBack = { navigator.back() },
+                onOpenHashtag = { navigator.openHashtag(it) }
             )
         }
         composable(Screen.MuteList.route) {
