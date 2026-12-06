@@ -797,9 +797,15 @@
     <string name="network_usage_reset_message">This clears this session\'s counters and the running total.</string>
     <string name="hashtag_loading">Looking for #%1$s over Tor…</string>
     <string name="hashtag_empty">No notes tagged #%1$s yet</string>
-    <string name="hashtag_empty_message">Notes appear as your relays return them. Your feed filters and mutes apply here too.</string>
+    <string name="hashtag_empty_message">Notes appear as your relays return them. Your mutes and other feed filters still apply.</string>
     <string name="hashtag_follow">Follow</string>
     <string name="hashtag_unfollow">Unfollow</string>
+    <string name="hashtag_menu_cd">More options</string>
+    <string name="hashtag_mute_tag">Mute #%1$s</string>
+    <string name="hashtag_unmute_tag">Unmute #%1$s</string>
+    <string name="hashtag_muted_title">You muted #%1$s</string>
+    <string name="hashtag_muted_message">Notes tagged with it are hidden everywhere in Umbra.</string>
+    <string name="hashtag_unmute">Unmute</string>
     <string name="external_url_tracking_removed">Tracking parameters removed from this link.</string>
     <string name="settings_panic_wipe_title">Panic wipe</string>
     <string name="settings_panic_wipe_subtitle">Long-press the feed name at the top of Home to wipe everything instantly, no confirmation</string>

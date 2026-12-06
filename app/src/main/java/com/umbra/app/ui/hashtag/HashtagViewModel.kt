@@ -4,6 +4,9 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.umbra.app.domain.feed.HashtagNoteVisibility
+import com.umbra.app.domain.feed.hashtagNoteVisibility
+import com.umbra.app.domain.feed.nextBackwardPage
 import com.umbra.app.domain.media.VideoCacheDataSourceProvider
 import com.umbra.app.domain.model.NostrChannels
 import com.umbra.app.domain.nip01.Event
@@ -11,16 +14,19 @@ import com.umbra.app.domain.nip01.EventFilter
 import com.umbra.app.domain.nip01.NostrEventBuilder
 import com.umbra.app.domain.nip30.CustomEmoji
 import com.umbra.app.domain.nip51.ListEdit
+import com.umbra.app.domain.nip51.MuteItem
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.repository.MuteListRepository
 import com.umbra.app.domain.repository.UserRepository
 import com.umbra.app.domain.usecase.ObserveFollowedHashtagsUseCase
+import com.umbra.app.domain.usecase.ObserveHomeFeedFilterUseCase
 import com.umbra.app.domain.usecase.TrackReferencedAuthorUseCase
 import com.umbra.app.ui.common.InteractionActionsCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,30 +36,39 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** A note on the hashtag page; [veiled] notes show a reveal card instead of their content. */
+@Immutable
+data class HashtagNote(val event: Event, val veiled: Boolean = false)
 
 @Immutable
 data class HashtagState(
     val tag: String,
-    val notes: List<Event> = emptyList(),
+    val notes: List<HashtagNote> = emptyList(),
     val profiles: Map<String, UserProfile> = emptyMap(),
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
-    /** A page came back with nothing older than what was already shown. */
+    /** Paging back found nothing older in the span it searches. */
     val olderExhausted: Boolean = false,
     /** The tag is on the user's NIP-51 interests list, so their follows feed shows it too. */
     val isFollowed: Boolean = false,
-    val canFollow: Boolean = false
+    /** The tag is on the user's NIP-51 mute list, so its notes are hidden everywhere. */
+    val isMuted: Boolean = false,
+    /** Following and muting publish list edits, so they need a signer. */
+    val canEdit: Boolean = false
 )
 
 /**
  * Notes tagged `#tag`, fetched with a dedicated `#t` subscription and read back from the event
- * cache — so the user's own feed filters (excluded hashtags, NSFW) still decide what is kept, and
- * their mute list is applied on top.
+ * cache. An explicit visit shows the tag even when the home feed excludes it (the ingest gate lets
+ * this channel's notes through too); every other feed exclusion and mute still applies, and #nsfw
+ * notes are veiled rather than hidden while the feed hides NSFW ([hashtagNoteVisibility]).
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HashtagViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -64,6 +79,7 @@ class HashtagViewModel @Inject constructor(
     private val trackReferencedAuthor: TrackReferencedAuthorUseCase,
     private val videoCacheDataSourceProvider: VideoCacheDataSourceProvider,
     observeFollowedHashtags: ObserveFollowedHashtagsUseCase,
+    observeHomeFeedFilter: ObserveHomeFeedFilterUseCase,
     coordinatorFactory: InteractionActionsCoordinator.Factory
 ) : ViewModel() {
 
@@ -71,7 +87,7 @@ class HashtagViewModel @Inject constructor(
     private val channelId = NostrChannels.hashtag(tag)
     private val actions = coordinatorFactory.create(viewModelScope)
 
-    private val _state = MutableStateFlow(HashtagState(tag = tag, canFollow = actions.canSignEvents()))
+    private val _state = MutableStateFlow(HashtagState(tag = tag, canEdit = actions.canSignEvents()))
     val state: StateFlow<HashtagState> = _state.asStateFlow()
 
     private val _shareUrl = MutableSharedFlow<String>()
@@ -79,6 +95,10 @@ class HashtagViewModel @Inject constructor(
 
     val userRepositoryPublic: UserRepository get() = userRepository
     val mediaDataSourceFactory get() = videoCacheDataSourceProvider.getCacheDataSourceFactory()
+
+    // How many of the newest cached notes with the tag the page reads. Each page grows it, or the
+    // older notes a page brings would arrive outside the window and never show.
+    private val window = MutableStateFlow(INITIAL_WINDOW)
 
     init {
         viewModelScope.launch {
@@ -91,18 +111,33 @@ class HashtagViewModel @Inject constructor(
         val me = userPreferences.getPublicKey()
         val mutes = if (me.isNullOrBlank()) flowOf(null) else muteListRepository.getMuteList(me)
         viewModelScope.launch {
-            combine(eventRepository.observeEventsWithTag("t", tag, setOf(Event.KIND_TEXT_NOTE)), mutes) { notes, muteList ->
-                notes.filterNot { it.isFromFuture() || muteList?.hides(it) == true }
-            }.collect { notes ->
-                val authors = notes.map { it.pubkey.lowercase() }.toSet()
+            combine(
+                window.flatMapLatest { limit -> eventRepository.observeEventsWithTag("t", tag, setOf(Event.KIND_TEXT_NOTE), limit) },
+                mutes,
+                observeHomeFeedFilter()
+            ) { tagged, muteList, filter ->
+                val shown = tagged.mapNotNull { note ->
+                    if (note.isFromFuture()) return@mapNotNull null
+                    when (hashtagNoteVisibility(note, tag, filter, muteList)) {
+                        HashtagNoteVisibility.HIDDEN -> null
+                        HashtagNoteVisibility.VEILED -> HashtagNote(note, veiled = true)
+                        HashtagNoteVisibility.SHOWN -> HashtagNote(note)
+                    }
+                }
+                Triple(tagged.minOfOrNull { it.createdAt }, shown, muteList?.mutedHashtags?.contains(tag) == true)
+            }.collect { (oldest, notes, isMuted) ->
+                val authors = notes.mapTo(HashSet()) { it.event.pubkey.lowercase() }
                 val profiles = userRepository.getProfilesByPubkey(authors)
                 authors.filterNot { it in profiles }.forEach { trackReferencedAuthor(it) }
+                // Paging anchors on the oldest note in the window, hidden ones included, so a page
+                // of muted notes still moves the search back.
+                val pageArrived = oldest != null && pagedFrom.let { it != null && oldest < it }
+                oldestTaggedAt = oldest
                 _state.update { current ->
-                    val anchor = requestedOlderAnchor
-                    val pageArrived = anchor != null && (notes.minOfOrNull { it.createdAt } ?: Long.MAX_VALUE) < anchor
                     current.copy(
                         notes = notes,
                         profiles = profiles,
+                        isMuted = isMuted,
                         isLoading = false,
                         isLoadingMore = current.isLoadingMore && !pageArrived
                     )
@@ -111,33 +146,39 @@ class HashtagViewModel @Inject constructor(
         }
     }
 
-    private var requestedOlderAnchor: Long? = null
-    private var emptyPagesAtAnchor = 0
+    private var oldestTaggedAt: Long? = null
+    private var pagedFrom: Long? = null
+    private var emptyPages = 0
     private var olderPageTimeout: Job? = null
 
     /**
-     * Asks relays for the page of `#tag` notes just older than the oldest one shown. A page that
+     * Asks relays for the page of `#tag` notes just older than the oldest one cached. A page that
      * brings nothing older (common over Tor: a slow relay, a partial answer) doesn't end paging:
-     * the next try from the same note looks twice as far back, and only after
-     * [MAX_EMPTY_PAGES] such tries is the tag taken to have nothing older.
+     * the next page continues where it ended with twice the window ([nextBackwardPage]), and
+     * only after [MAX_EMPTY_PAGES] such pages is the tag taken to have nothing older.
      */
     fun loadOlder() {
         val current = _state.value
         if (current.isLoading || current.isLoadingMore || current.olderExhausted) return
-        val oldest = current.notes.minOfOrNull { it.createdAt } ?: return
-        if (oldest == requestedOlderAnchor) {
-            emptyPagesAtAnchor++
-            if (emptyPagesAtAnchor >= MAX_EMPTY_PAGES) {
-                _state.update { it.copy(olderExhausted = true) }
-                return
-            }
-        } else {
-            emptyPagesAtAnchor = 0
+        val oldest = oldestTaggedAt ?: return
+        if (oldest != pagedFrom) {
+            pagedFrom = oldest
+            emptyPages = 0
         }
-        requestedOlderAnchor = oldest
+        val page = nextBackwardPage(
+            fromSecs = oldest,
+            emptyPagesSoFar = emptyPages,
+            baseWindowSecs = OLDER_PAGE_WINDOW_SECS,
+            maxPages = MAX_EMPTY_PAGES
+        )
+        if (page == null) {
+            _state.update { it.copy(olderExhausted = true) }
+            return
+        }
+        emptyPages++
         _state.update { it.copy(isLoadingMore = true) }
-        val window = OLDER_PAGE_WINDOW_SECS shl emptyPagesAtAnchor
-        eventRepository.loadOlderEvents(channelId, oldest, windowSeconds = window, limit = FETCH_LIMIT)
+        window.update { (it + FETCH_LIMIT).coerceAtMost(MAX_WINDOW) }
+        eventRepository.loadOlderEvents(channelId, page.until, windowSeconds = page.windowSeconds, limit = FETCH_LIMIT)
         olderPageTimeout?.cancel()
         olderPageTimeout = viewModelScope.launch {
             delay(OLDER_PAGE_TIMEOUT_MS)
@@ -155,6 +196,12 @@ class HashtagViewModel @Inject constructor(
             buildEventJson = { actions.buildListEdit(Event.KIND_INTERESTS_LIST, edit, fallbackValues = emptySet()) },
             currentUserHex = userPreferences.getPublicKey()
         )
+    }
+
+    /** Puts the tag on the user's NIP-51 mute list, or takes it off. */
+    fun toggleMute() {
+        if (!actions.canSignEvents()) return
+        actions.editMuteList(MuteItem.Kind.HASHTAG, tag, mute = !_state.value.isMuted)
     }
 
     fun like(event: Event, content: String, emoji: CustomEmoji?): Boolean {
@@ -198,10 +245,15 @@ class HashtagViewModel @Inject constructor(
 
     private companion object {
         const val FETCH_LIMIT = 200
+        const val INITIAL_WINDOW = 300
+        // Bounded like the home feed's render window; the event cache is bounded anyway.
+        const val MAX_WINDOW = 2_000
         // Hashtags are sparse compared to a follow feed, so each page looks back a long way.
         const val OLDER_PAGE_WINDOW_SECS = 90L * 24 * 60 * 60
-        // Empty tries from one note before giving up: windows of 90, 180, 360 and 720 days.
-        const val MAX_EMPTY_PAGES = 4
+        // Empty pages from one note before giving up: 90, 180 and 360 days back to back, about
+        // 21 months. A fourth would ask for 720 days, past the 365-day page cap loadOlderEvents
+        // applies, and leave a gap.
+        const val MAX_EMPTY_PAGES = 3
         // A page retries once after 15 s (EventRepositoryImpl), so give it both attempts.
         const val OLDER_PAGE_TIMEOUT_MS = 32_000L
     }
