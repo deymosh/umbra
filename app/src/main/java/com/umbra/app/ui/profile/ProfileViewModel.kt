@@ -718,45 +718,43 @@ class ProfileViewModel @Inject constructor(
             return
         }
 
-        viewModelScope.launch {
-            val wasFollowing = state.value.isFollowing
-            _state.update { it.copy(isFollowActionInFlight = true) }
-
-            interactionActionsCoordinator.requestSignAndPublish(
-                buildEventJson = {
-                    interactionActionsCoordinator.buildListEdit(
-                        Event.KIND_CONTACT_LIST,
-                        if (wasFollowing) ListEdit("p", remove = setOf(pubkey)) else ListEdit("p", add = setOf(pubkey)),
-                        fallbackValues = contactListRepository.getCurrentFollowedPubkeys()
-                    )
-                },
-                currentUserHex = userPreferences.getPublicKey(),
-                onSigned = {
-                    val result = if (wasFollowing) {
-                        contactListRepository.unfollow(pubkey)
+        val wasFollowing = state.value.isFollowing
+        _state.update { it.copy(isFollowActionInFlight = true) }
+        interactionActionsCoordinator.editContactList(
+            pubkey = pubkey,
+            follow = !wasFollowing,
+            onDone = { result ->
+                _state.update { state ->
+                    if (result.isSuccess) {
+                        state.copy(isFollowActionInFlight = false)
                     } else {
-                        contactListRepository.follow(pubkey)
+                        state.copy(
+                            isFollowing = wasFollowing,
+                            errorMessage = UiMessage.Res(R.string.error_follow_action_failed),
+                            isFollowActionInFlight = false
+                        )
                     }
-
-                    _state.update { state ->
-                        if (result.isSuccess) {
-                            state.copy(isFollowActionInFlight = false)
-                        } else {
-                            state.copy(
-                                isFollowing = wasFollowing,
-                                errorMessage = UiMessage.Res(R.string.error_follow_action_failed),
-                                isFollowActionInFlight = false
-                            )
-                        }
-                    }
-                },
-                onRejected = {
-                    // Amber sign was cancelled/failed — nothing was mutated, so just clear the
-                    // in-flight affordance (no repository state to roll back).
-                    _state.update { it.copy(isFollowActionInFlight = false) }
                 }
-            )
+            },
+            // A refused sign mutated nothing, so only the in-flight affordance clears.
+            onRejected = { _state.update { it.copy(isFollowActionInFlight = false) } }
+        )
+    }
+
+    /**
+     * Blocks this person the only way Nostr allows: Umbra hides them (their `p` on the NIP-51 mute
+     * list) and the user stops following them. They can still read the user's public notes.
+     * The unfollow is asked for only once the mute is signed, so a refused mute changes nothing.
+     */
+    fun block() {
+        if (!userPreferences.canSignWithAmber()) {
+            _state.update { it.copy(errorMessage = UiMessage.Res(R.string.error_anonymous_read_only_publish)) }
+            return
         }
+        if (isCurrentUserProfile()) return
+        interactionActionsCoordinator.editMuteList(MuteItem.Kind.PERSON, pubkey.lowercase(), mute = true, onSigned = {
+            if (_state.value.isFollowing) interactionActionsCoordinator.editContactList(pubkey, follow = false)
+        })
     }
 
     private fun loadProfile() {

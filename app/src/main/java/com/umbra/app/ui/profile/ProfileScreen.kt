@@ -107,6 +107,18 @@ import com.umbra.app.ui.components.notesFeedSection
 import com.umbra.app.ui.components.normalizeExternalUrl
 import com.umbra.app.ui.components.launchExternalUrl
 import com.umbra.app.ui.components.shareEventUrl
+import com.umbra.app.ui.components.shareText
+import com.umbra.app.ui.components.ActionItem
+import com.umbra.app.ui.components.ActionsBottomSheet
+import com.umbra.app.ui.components.ConfirmDialog
+import com.umbra.app.ui.moderation.LocalModeration
+import com.umbra.app.domain.nip56.ReportTarget
+import com.umbra.app.domain.usecase.profileShareUrl
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Share
 import com.umbra.app.ui.components.media.UserAvatar
 import com.umbra.app.ui.components.media.rememberRetryingAsyncImagePainter
 import com.umbra.app.ui.components.truncatePublicKey
@@ -157,6 +169,8 @@ fun ProfileScreen(
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableStateOf(ProfileTab.NOTES) }
     var pendingExternalUrl by remember { mutableStateOf<String?>(null) }
+    var showProfileMenu by remember { mutableStateOf(false) }
+    var showBlockConfirm by remember { mutableStateOf(false) }
     val canSign = viewModel.canSignEvents()
     val isOwnProfile = viewModel.isCurrentUserProfile()
     val resolveProfileForPubkey = remember(profile, state.followedProfiles, state.profiles, viewModel.pubkey) {
@@ -270,6 +284,43 @@ fun ProfileScreen(
                 pendingExternalUrl = null
             },
             onDismiss = { pendingExternalUrl = null }
+        )
+    }
+
+    val displayName = profile?.getUserDisplayName() ?: viewModel.pubkey.truncatePublicKey()
+    if (showProfileMenu) {
+        ActionsBottomSheet(
+            actions = profileMenuItems(
+                isOwnProfile = isOwnProfile,
+                canSign = canSign,
+                isMuted = viewModel.pubkey.lowercase() in state.mutedPubkeys,
+                onShare = { shareText(context, profileShareUrl(viewModel.pubkey), context.getString(R.string.share_profile_url_chooser)) },
+                onToggleMute = {
+                    if (viewModel.pubkey.lowercase() in state.mutedPubkeys) {
+                        viewModel.unmuteUser(viewModel.pubkey)
+                    } else {
+                        viewModel.muteUser(viewModel.pubkey)
+                    }
+                },
+                onReport = LocalModeration.current?.let { moderation ->
+                    { moderation.report(ReportTarget.Profile(viewModel.pubkey)) }
+                },
+                onBlock = { showBlockConfirm = true }
+            ),
+            onDismissRequest = { showProfileMenu = false }
+        )
+    }
+    if (showBlockConfirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.block_title, displayName),
+            message = stringResource(R.string.block_message),
+            confirmLabel = stringResource(R.string.profile_menu_block),
+            onConfirm = {
+                viewModel.block()
+                showBlockConfirm = false
+            },
+            onDismiss = { showBlockConfirm = false },
+            isDestructive = true
         )
     }
 
@@ -656,7 +707,6 @@ fun ProfileScreen(
                     },
                     onToggleFollow = { viewModel.toggleFollow() },
                     onEditProfile = { navigator.openEditProfile() },
-                    onMuteUser = { viewModel.muteUser(viewModel.pubkey) },
                     npub = npub,
                     onCopyHex = {
                         scope.launch {
@@ -708,7 +758,8 @@ fun ProfileScreen(
         ProfileTopOverlay(
             title = profile?.getUserDisplayName() ?: viewModel.pubkey.truncatePublicKey(),
             collapseFraction = collapseFraction,
-            onBack = onBack
+            onBack = onBack,
+            onMenu = { showProfileMenu = true }
         )
     }
 }
@@ -726,7 +777,6 @@ internal fun ProfileHero(
     onFollowingClick: () -> Unit,
     onToggleFollow: () -> Unit,
     onEditProfile: () -> Unit,
-    onMuteUser: () -> Unit,
     npub: String,
     onCopyHex: () -> Unit,
     onCopyNpub: () -> Unit,
@@ -852,21 +902,6 @@ internal fun ProfileHero(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                                 contentDescription = stringResource(R.string.profile_add_to_list),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                    if (canSign) {
-                        IconButton(
-                            onClick = onMuteUser,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.VolumeOff,
-                                contentDescription = stringResource(R.string.mute_user),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1142,6 +1177,35 @@ private fun ProfileTab.labelRes(): Int = when (this) {
     ProfileTab.PICTURES -> R.string.profile_tab_pictures
 }
 
+/**
+ * The profile kebab: share for everyone; mute, report and block for someone else's profile when
+ * the session can sign. Block is a confirm-first destructive row, set apart with report.
+ */
+@Composable
+internal fun profileMenuItems(
+    isOwnProfile: Boolean,
+    canSign: Boolean,
+    isMuted: Boolean,
+    onShare: () -> Unit,
+    onToggleMute: () -> Unit,
+    onReport: (() -> Unit)?,
+    onBlock: () -> Unit
+): List<ActionItem> = buildList {
+    add(ActionItem(Icons.Outlined.Share, stringResource(R.string.profile_menu_share), onClick = onShare))
+    if (isOwnProfile || !canSign) return@buildList
+    add(
+        ActionItem(
+            if (isMuted) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+            stringResource(if (isMuted) R.string.unmute_user else R.string.mute_user),
+            onClick = onToggleMute
+        )
+    )
+    if (onReport != null) {
+        add(ActionItem(Icons.Outlined.Flag, stringResource(R.string.profile_menu_report), destructive = true, onClick = onReport))
+    }
+    add(ActionItem(Icons.Outlined.Block, stringResource(R.string.profile_menu_block), destructive = true, onClick = onBlock))
+}
+
 /** Tabs backed by the paged note history (the others are complete in memory). */
 private val PAGED_TABS = setOf(ProfileTab.NOTES, ProfileTab.REPLIES)
 
@@ -1153,7 +1217,8 @@ private val PAGED_TABS = setOf(ProfileTab.NOTES, ProfileTab.REPLIES)
 internal fun ProfileTopOverlay(
     title: String,
     collapseFraction: Float,
-    onBack: (() -> Unit)?
+    onBack: (() -> Unit)?,
+    onMenu: (() -> Unit)? = null
 ) {
     val barAlpha = ((collapseFraction - 0.75f) / 0.25f).coerceIn(0f, 1f)
     Row(
@@ -1166,17 +1231,20 @@ internal fun ProfileTopOverlay(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // Scrim circles so the buttons read on any banner, fading into plain icons on the bar.
+        val buttonScrim = Color.Black.copy(alpha = 0.45f * (1f - barAlpha))
+        val buttonTint = Color.White.copy(alpha = 1f - barAlpha).compositeOver(MaterialTheme.colorScheme.onSurface.copy(alpha = barAlpha))
         if (onBack != null) {
             IconButton(
                 onClick = onBack,
                 modifier = Modifier
                     .size(40.dp)
-                    .background(Color.Black.copy(alpha = 0.45f * (1f - barAlpha)), CircleShape)
+                    .background(buttonScrim, CircleShape)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.back),
-                    tint = Color.White.copy(alpha = 1f - barAlpha).compositeOver(MaterialTheme.colorScheme.onSurface.copy(alpha = barAlpha))
+                    tint = buttonTint
                 )
             }
         } else {
@@ -1188,8 +1256,23 @@ internal fun ProfileTopOverlay(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = barAlpha),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
+        if (onMenu != null) {
+            IconButton(
+                onClick = onMenu,
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(buttonScrim, CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = stringResource(R.string.event_more_actions),
+                    tint = buttonTint
+                )
+            }
+        }
     }
 }
 

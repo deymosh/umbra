@@ -3,6 +3,7 @@ package com.umbra.app.ui.common
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip55.AmberSignerGateway
 import com.umbra.app.domain.preferences.UserPreferences
+import com.umbra.app.domain.repository.ContactListRepository
 import com.umbra.app.domain.repository.MuteListRepository
 import com.umbra.app.domain.repository.PinListRepository
 import com.umbra.app.domain.usecase.BuildEventShareUrlUseCase
@@ -39,6 +40,7 @@ import javax.inject.Inject
 class InteractionActionsCoordinator(
     private val userPreferences: UserPreferences,
     private val muteListRepository: MuteListRepository,
+    private val contactListRepository: ContactListRepository,
     private val pinListRepository: PinListRepository,
     private val amberSignerGateway: AmberSignerGateway,
     private val publishSignedEventUseCase: PublishSignedEventUseCase,
@@ -57,6 +59,7 @@ class InteractionActionsCoordinator(
     class Factory @Inject constructor(
         private val userPreferences: UserPreferences,
         private val muteListRepository: MuteListRepository,
+        private val contactListRepository: ContactListRepository,
         private val pinListRepository: PinListRepository,
         private val amberSignerGateway: AmberSignerGateway,
         private val publishSignedEventUseCase: PublishSignedEventUseCase,
@@ -66,7 +69,7 @@ class InteractionActionsCoordinator(
         private val buildOwnListEdit: BuildOwnListEditUseCase
     ) {
         fun create(scope: CoroutineScope) = InteractionActionsCoordinator(
-            userPreferences, muteListRepository, pinListRepository, amberSignerGateway,
+            userPreferences, muteListRepository, contactListRepository, pinListRepository, amberSignerGateway,
             publishSignedEventUseCase, deleteNoteUseCase, removeDeletedNoteFromCacheUseCase,
             buildEventShareUrlUseCase, buildOwnListEdit, scope
         )
@@ -179,6 +182,40 @@ class InteractionActionsCoordinator(
             },
             currentUserHex = owner,
             onSigned = onSigned
+        )
+    }
+
+    /**
+     * Follows [pubkey] or unfollows them on the user's kind-3 contact list, rebuilt at sign time
+     * from the latest published version like [editMuteList]. The cached list changes only once the
+     * signer confirms; [onDone] gets whether that local commit worked, [onRejected] a refused sign.
+     */
+    fun editContactList(
+        pubkey: String,
+        follow: Boolean,
+        onDone: suspend (Result<Unit>) -> Unit = {},
+        onRejected: suspend () -> Unit = {}
+    ) {
+        val owner = userPreferences.getPublicKey()?.takeIf { it.length == 64 }?.lowercase()
+        val target = pubkey.lowercase()
+        if (owner == null || target == owner) {
+            // Nothing to sign; still settle the caller's in-flight state.
+            scope.launch { onRejected() }
+            return
+        }
+        requestSignAndPublish(
+            buildEventJson = {
+                buildListEdit(
+                    Event.KIND_CONTACT_LIST,
+                    if (follow) ListEdit("p", add = setOf(target)) else ListEdit("p", remove = setOf(target)),
+                    fallbackValues = contactListRepository.getCurrentFollowedPubkeys()
+                )
+            },
+            currentUserHex = owner,
+            onSigned = {
+                onDone(if (follow) contactListRepository.follow(target) else contactListRepository.unfollow(target))
+            },
+            onRejected = onRejected
         )
     }
 

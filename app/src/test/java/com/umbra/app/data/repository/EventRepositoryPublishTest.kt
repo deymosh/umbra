@@ -230,6 +230,23 @@ class EventRepositoryPublishTest {
     }
 
     @Test
+    fun `given a reply and a report naming the same person when choosing inboxes then only the reply reaches theirs`() {
+        val author = "a".repeat(64)
+        val other = "c".repeat(64)
+        fun event(kind: Int, tags: List<List<String>>) =
+            Event(id = "1".repeat(64), pubkey = author, createdAt = 1, kind = kind, tags = tags, content = "", sig = "b".repeat(128))
+
+        val reply = event(Event.KIND_TEXT_NOTE, listOf(listOf("p", other), listOf("p", author)))
+        val report = event(Event.KIND_REPORT, listOf(listOf("e", "2".repeat(64), "spam"), listOf("p", other)))
+
+        assertEquals(setOf(other), inboxParticipantsOf(reply))
+        assertTrue(inboxParticipantsOf(report).isEmpty())
+        assertTrue(
+            computeInboxTargetRelays(report, setOf("wss://inbox.example.com"), inboxRelaysFor = { listOf("wss://inbox.example.com") }).isEmpty()
+        )
+    }
+
+    @Test
     fun `given_noParticipants_when_computeInboxTargetRelays_then_returnsEmpty`() {
         val result = computeInboxTargetRelays(
             participantPubkeys = emptySet(),

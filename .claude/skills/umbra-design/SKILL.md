@@ -39,9 +39,12 @@ subject, make deliberate choices, **spend boldness in one place**.
 `EclipseMark` (brand, animatable `ignition`), `PubkeyEclipseAvatar` (via `UserAvatar`),
 `UmbraIcons.Onion` (the Tor onion — Tor state only), `NetworkStatusPill`, `NoteAuthorLine`,
 `ReactionBar`, `SettingsGroup` + `MenuItemRow`, `ErrorBanner`,
-`EmptyState`, `ActionsBottomSheet`, `ConfirmDialog`, `ExternalUrlWarningDialog`, `ChipBadge`,
+`EmptyState`, `ActionsBottomSheet` (scrolls; destructive rows set apart below a hairline;
+snapshot its rows through `ActionsList`), `ConfirmDialog`, `ExternalUrlWarningDialog`, `ChipBadge`,
 `UmbraTabRow` (fixed text tabs with a corona underline: Home, Search).
-Extend these rather than restyling locally.
+Extend these rather than restyling locally. Per-item menus are a kebab plus long-press on the row
+opening the same `ActionsBottomSheet` (notes do this); a long-press never does anything the menu
+doesn't offer.
 App chrome lives in `ui/nav/`: `UmbraBottomBar` (icon-only tabs, corona unread-count badge), `ComposeFab`
 (the eclipse compose button) and `UmbraDrawerContent`, all placed by `UmbraShell`. Screens never
 draw their own bottom bar or compose button; check wide chrome at 360dp (`NARROW_PHONE`).

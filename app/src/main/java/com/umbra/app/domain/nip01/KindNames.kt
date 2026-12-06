@@ -38,6 +38,7 @@ object KindNames {
         Event.KIND_PUBLIC_MESSAGE to KindName("Public Message", "A4"),
         Event.KIND_INTERNAL_REFERENCE to KindName("Internal Reference", null),
         Event.KIND_COMMENT to KindName("Comment", "22"),
+        Event.KIND_REPORT to KindName("Report", "56"),
         Event.KIND_ZAP_REQUEST to KindName("Zap Request", "57"),
         Event.KIND_ZAP_RECEIPT to KindName("Zap Receipt", "57"),
         Event.KIND_MUTED_USERS to KindName("Mute List", "51"),

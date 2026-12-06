@@ -19,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * One row in an [ActionsBottomSheet] (pin, mute, copy, delete, ...).
@@ -46,17 +49,23 @@ fun ActionsBottomSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outline) }
     ) {
-        Column(modifier = Modifier.padding(bottom = 12.dp)) {
-            val (regular, destructive) = actions.partition { !it.destructive }
-            regular.forEach { action -> ActionRow(action, onDismissRequest) }
-            if (destructive.isNotEmpty()) {
-                // Destructive actions are set apart so they're never hit by a slip of the thumb.
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
-                destructive.forEach { action -> ActionRow(action, onDismissRequest) }
-            }
+        ActionsList(actions, onDismissRequest)
+    }
+}
+
+/** The rows of an [ActionsBottomSheet], scrollable for a long menu on a short screen. */
+@Composable
+internal fun ActionsList(actions: List<ActionItem>, onDismissRequest: () -> Unit) {
+    Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+        val (regular, destructive) = actions.partition { !it.destructive }
+        regular.forEach { action -> ActionRow(action, onDismissRequest) }
+        if (destructive.isNotEmpty()) {
+            // Destructive actions are set apart so they're never hit by a slip of the thumb.
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+            destructive.forEach { action -> ActionRow(action, onDismissRequest) }
         }
     }
 }
@@ -81,6 +90,12 @@ private fun ActionRow(action: ActionItem, onDismissRequest: () -> Unit) {
             tint = if (action.destructive) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp)
         )
-        Text(action.label, style = MaterialTheme.typography.bodyLarge, color = contentColor)
+        Text(
+            action.label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

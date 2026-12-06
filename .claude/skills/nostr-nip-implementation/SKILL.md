@@ -33,7 +33,7 @@ Kind ranges (NIP-01) decide storage:
 NIP-51 `1000x` *lists* (one per user) are not `3000x` *sets* (many, keyed by `d`). Check which one a spec kind is before designing the repository.
 
 Already implemented:
-- kinds 0, 1, 3, 5 (`DeleteNoteUseCase`), 6, 7, 1111 (NIP-22)
+- kinds 0, 1, 3, 5 (`DeleteNoteUseCase`), 6, 7, 1111 (NIP-22), 1984 (NIP-56 reports, `domain/nip56`; `EventRepositoryImpl.publishEvent` skips inbox routing for them so a report never reaches the reported person's inbox)
 - 10000 mute, 10001 pin, 10002 NIP-65, 10003 bookmarks, 10012 favourite relays (`domain/nip51/FavoriteRelays.kt`), 10015 interests, 10050 DM relays
 - 22242 AUTH
 
@@ -63,6 +63,8 @@ For addressable lookups, use the existing `EventRepository.getLatestAddressableE
 5. **DI**: add the `@Binds` in `di/RepositoryModule.kt`.
 6. **Signing happens in the ViewModel**, through `InteractionActionsCoordinator.requestSignAndPublish(buildEventJson = { ... }, currentUserHex, onSigned = { commit mutation })`.
    - Commit only after Amber signs.
+   - Follow/unfollow and mute edits already exist: `InteractionActionsCoordinator.editContactList` and `editMuteList` (lazy rebuild included). Reuse them rather than hand-building a kind-3 or kind-10000 edit.
+   - Actions every note offers regardless of screen (bookmark, read later, follow, mute thread, report) come from one app-wide ViewModel through a CompositionLocal (`LocalBookmarks`, `LocalReadLater`, `LocalModeration`, provided in `NavHost`), not from each screen's ViewModel.
    - Use the *lazy* `buildEventJson` whenever content derives from a list that can change during Amber's wait, so overlapping actions don't revert each other.
    - Never touch Amber outside a ViewModel, and never bypass `PublishSignedEventUseCase`. See `umbra-signer`.
 7. **Feed gating** (like mutes): combine the repository flow into `FeedViewModel.notesFlow` and pass it to `observeFeedNotes(...)`. Don't filter inside `EventRepositoryImpl`.

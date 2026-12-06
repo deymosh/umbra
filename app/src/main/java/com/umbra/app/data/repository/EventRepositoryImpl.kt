@@ -1957,12 +1957,10 @@ class EventRepositoryImpl @Inject constructor(
             }
 
             // NIP-65 outbox model: also reach the inbox relays of anyone this event addresses
-            // (reply/root participants, mentions) — see computeInboxTargetRelays's doc comment.
-            val participantPubkeys = event.getTagValues("p")
-                .filter { it.isNotBlank() && !it.equals(event.pubkey, ignoreCase = true) }
-                .toSet()
+            // (reply/root participants, mentions; never a report's subject) — see
+            // computeInboxTargetRelays's and inboxParticipantsOf's doc comments.
             val inboxRelays = computeInboxTargetRelays(
-                participantPubkeys = participantPubkeys,
+                event = event,
                 connectedRelayUrls = connectedRelays.keys,
                 inboxRelaysFor = { pubkey -> userRepository.getRelayList(pubkey)?.getInboxRelays().orEmpty() }
             )

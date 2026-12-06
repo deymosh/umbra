@@ -28,8 +28,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A Followed hashtags screen in the drawer: the tags your Following feed reads, each opening its page, with Unfollow and a field to follow a new one
 - Relay pages: "Browse this relay" on Relay details opens that relay's latest notes, read from that relay only, paging back as you scroll. A relay you aren't connected to is opened over Tor just for the page, read-only (nothing is published there and no other request goes to it), says so in the page header, and is closed when you leave. Your mutes and feed filters, NSFW hiding included, still apply
 - Favorite relays (NIP-51 kind 10012): star a relay on its page or on Relay details, and Home's feed switcher lists your favorites, each opening its relay page. Stars publish your favorites list as public `relay` tags, keeping anything other clients added to it
+- A complete note menu, also opened by long-pressing a note: follow or unfollow the author, copy the note's link or the author's npub, mute the thread (its root goes on your NIP-51 mute list as an `e` tag, removable from the mute list like any mute), and report the note
+- NIP-56 reports for notes and profiles: pick one of the seven report types (impersonation only for profiles) and optionally say why. Reports are public and signed with your key, and go to your own write relays only, never to the reported person's inbox
+- A profile menu (⋯ in the profile's top bar): share the profile's link, mute or unmute, report, and block. Block asks first, then mutes the person and unfollows them; it says plainly that Nostr can't stop them from reading your public notes
 
 ### Changed
+
+- The profile header's mute button moved into the profile menu
+- The note menu no longer offers to mute yourself on your own notes
 
 - NIP-45 COUNT is only asked of relays that advertise it, and multi-relay answers are merged by maximum, never summed
 - Threads subscribe to their own replies, comments, reactions, reposts and zaps, and count from those events rather than relay COUNT
@@ -59,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A feed with nothing in its first day (a quiet hashtag or follow set, an empty Conversations tab) looks further back instead of staying empty, and says so when two years turn up nothing
 - "Replying to" names the replied-to author even when the parent note isn't loaded, instead of showing part of an event id
 - Opening a hashtag that your feed filters exclude (or that an exclusion matches by prefix, like "bit" for #bitcoin) shows its notes instead of an empty page; your mutes and other exclusions still apply there
+- A muted thread also hides NIP-22 comments under it, and no longer hides notes that only quote it
 - Other users' picture posts (NIP-68) show on Home's Notes tab: two checks that only accepted kind-1 notes dropped them on arrival and again before display
 
 ## [0.1.0] - 2026-09-05

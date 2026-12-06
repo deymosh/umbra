@@ -1,6 +1,7 @@
 package com.umbra.app.ui.feed
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
@@ -15,6 +16,16 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.filled.SpeakerNotesOff
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.umbra.app.domain.nip56.ReportTarget
+import com.umbra.app.domain.usecase.noteShareUrl
+import com.umbra.app.ui.moderation.LocalModeration
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -105,14 +116,15 @@ internal fun zapReceiptDisplayFor(event: Event): ZapReceiptDisplay? =
 internal fun normalizeNoteContentForDisplay(content: String): String = content.trim()
 
 /**
- * The three-dot menu's action list (pin/unpin, mute, copy id/content/nevent/json, delete) for
- * [target] — shared between EventCard's own kebab (over the note) and the repost banner's kebab
- * (over the NIP-18 repost event itself), so a repost's menu offers exactly the same set of actions
- * a normal note's does, no more and no less — a repost is a real, ownable Nostr event too.
+ * The note menu's action list for [target] — save, pin, follow the author, copy (link, note id,
+ * author npub, text, hex id, JSON), mute the author or the thread, report, delete — shared between
+ * EventCard's own kebab and long-press (over the note) and the repost banner's kebab (over the
+ * NIP-18 repost event itself, whose author is the reposter). [authorName] labels the follow row.
  */
 @Composable
-private fun eventActionItems(
+internal fun eventActionItems(
     target: Event,
+    authorName: String,
     isPinned: Boolean,
     isCurrentUserEvent: Boolean,
     onPin: () -> Unit,
@@ -127,10 +139,19 @@ private fun eventActionItems(
     val copiedContentToast = stringResource(R.string.share_copy_content_toast)
     val copiedNeventToast = stringResource(R.string.share_copy_nip19_toast)
     val copiedJsonToast = stringResource(R.string.share_copy_event_json_toast)
+    val copiedLinkToast = stringResource(R.string.note_menu_copy_link_toast)
+    val copiedNpubToast = stringResource(R.string.copy_npub_toast)
     val json = remember(target.id) { getEventJson() }
+    val copy = { text: String, toast: String ->
+        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text))) }
+        Toast.makeText(context, toast, Toast.LENGTH_SHORT).show()
+        Unit
+    }
 
     val readLater = LocalReadLater.current
     val bookmarks = LocalBookmarks.current
+    val moderation = LocalModeration.current
+    val isRepost = target.kind == Event.KIND_REPOST || target.kind == Event.KIND_GENERIC_REPOST
     return buildList {
         if (bookmarks != null) {
             val bookmarked = bookmarks.isBookmarked(target)
@@ -166,47 +187,51 @@ private fun eventActionItems(
                 onClick = onPin
             )
         )
-        add(
-            ActionItem(
-                icon = Icons.AutoMirrored.Filled.VolumeOff,
-                label = stringResource(R.string.mute_user_action),
-                onClick = onMute
+        if (moderation != null && !isCurrentUserEvent) {
+            val following = moderation.isFollowing(target.pubkey)
+            add(
+                ActionItem(
+                    icon = if (following) Icons.Default.PersonRemove else Icons.Default.PersonAdd,
+                    label = stringResource(if (following) R.string.note_menu_unfollow else R.string.note_menu_follow, authorName),
+                    onClick = { moderation.toggleFollow(target.pubkey) }
+                )
             )
-        )
+        }
         add(
             ActionItem(
-                icon = Icons.Default.ContentCopy,
-                label = stringResource(R.string.share_copy_id),
-                onClick = {
-                    scope.launch {
-                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, target.id)))
-                    }
-                    Toast.makeText(context, copiedIdToast, Toast.LENGTH_SHORT).show()
-                }
-            )
-        )
-        add(
-            ActionItem(
-                icon = Icons.Default.ContentCopy,
-                label = stringResource(R.string.share_copy_content),
-                onClick = {
-                    scope.launch {
-                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, target.content)))
-                    }
-                    Toast.makeText(context, copiedContentToast, Toast.LENGTH_SHORT).show()
-                }
+                icon = Icons.Default.Link,
+                label = stringResource(R.string.note_menu_copy_link),
+                onClick = { copy(noteShareUrl(target.id), copiedLinkToast) }
             )
         )
         add(
             ActionItem(
                 icon = Icons.Default.ContentCopy,
                 label = stringResource(R.string.share_copy_nip19),
-                onClick = {
-                    scope.launch {
-                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, Bech32Encoder.encodeNevent(target.id))))
-                    }
-                    Toast.makeText(context, copiedNeventToast, Toast.LENGTH_SHORT).show()
-                }
+                onClick = { copy(Bech32Encoder.encodeNevent(target.id), copiedNeventToast) }
+            )
+        )
+        add(
+            ActionItem(
+                icon = Icons.Default.ContentCopy,
+                label = stringResource(R.string.note_menu_copy_npub),
+                onClick = { copy(Bech32Encoder.encodeNpub(target.pubkey), copiedNpubToast) }
+            )
+        )
+        if (target.content.isNotBlank() && !isRepost) {
+            add(
+                ActionItem(
+                    icon = Icons.Default.ContentCopy,
+                    label = stringResource(R.string.share_copy_content),
+                    onClick = { copy(target.content, copiedContentToast) }
+                )
+            )
+        }
+        add(
+            ActionItem(
+                icon = Icons.Default.ContentCopy,
+                label = stringResource(R.string.share_copy_id),
+                onClick = { copy(target.id, copiedIdToast) }
             )
         )
         if (json.isNotBlank()) {
@@ -214,12 +239,35 @@ private fun eventActionItems(
                 ActionItem(
                     icon = Icons.Default.ContentCopy,
                     label = stringResource(R.string.share_copy_json),
-                    onClick = {
-                        scope.launch {
-                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, json)))
-                        }
-                        Toast.makeText(context, copiedJsonToast, Toast.LENGTH_SHORT).show()
-                    }
+                    onClick = { copy(json, copiedJsonToast) }
+                )
+            )
+        }
+        if (!isCurrentUserEvent) {
+            add(
+                ActionItem(
+                    icon = Icons.AutoMirrored.Filled.VolumeOff,
+                    label = stringResource(R.string.mute_user_action),
+                    onClick = onMute
+                )
+            )
+        }
+        if (moderation != null && !isRepost) {
+            add(
+                ActionItem(
+                    icon = Icons.Default.SpeakerNotesOff,
+                    label = stringResource(R.string.note_menu_mute_thread),
+                    onClick = { moderation.muteThread(target) }
+                )
+            )
+        }
+        if (moderation != null && !isCurrentUserEvent) {
+            add(
+                ActionItem(
+                    icon = Icons.Outlined.Flag,
+                    label = stringResource(R.string.note_menu_report),
+                    destructive = true,
+                    onClick = { moderation.report(ReportTarget.Note(eventId = target.id, pubkey = target.pubkey)) }
                 )
             )
         }
@@ -527,6 +575,7 @@ fun EventCard(
         ActionsBottomSheet(
             actions = eventActionItems(
                 target = event,
+                authorName = userProfile?.getUserDisplayName() ?: event.pubkey.truncatePublicKey(),
                 isPinned = isPinned,
                 isCurrentUserEvent = isCurrentUserEvent,
                 onPin = { onPinState.value(event) },
@@ -542,6 +591,7 @@ fun EventCard(
         ActionsBottomSheet(
             actions = eventActionItems(
                 target = repostEvent,
+                authorName = repostedByProfile?.getUserDisplayName() ?: repostedByPubkey.truncatePublicKey(),
                 isPinned = isRepostPinned,
                 isCurrentUserEvent = !currentUserPubkey.isNullOrBlank() &&
                     repostEvent.pubkey.equals(currentUserPubkey, ignoreCase = true),
@@ -558,6 +608,14 @@ fun EventCard(
         if (label.arg == null) stringResource(label.labelRes) else stringResource(label.labelRes, label.arg)
     }
     val depthIndent = (threadDepth.coerceAtMost(4) * 10).dp
+    val haptics = LocalHapticFeedback.current
+    val moreActionsLabel = stringResource(R.string.event_more_actions)
+    val openMenuByLongPress = remember(event.id, haptics) {
+        {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            showActionsSheet = true
+        }
+    }
 
     Column(
         modifier = modifier
@@ -565,11 +623,24 @@ fun EventCard(
             .then(
                 if (highlighted) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow) else Modifier
             )
+            // Long-press anywhere outside the note's own links, media and buttons (they take the
+            // gesture first) opens the same menu as the kebab.
             .then(
                 if (enableEventClick) {
-                    Modifier.clickable { onEventClickState.value(event) }
+                    Modifier.combinedClickable(
+                        onClickLabel = null,
+                        onLongClickLabel = moreActionsLabel,
+                        onLongClick = openMenuByLongPress,
+                        onClick = { onEventClickState.value(event) }
+                    )
                 } else {
-                    Modifier
+                    Modifier.combinedClickable(
+                        interactionSource = null,
+                        indication = null,
+                        onLongClickLabel = moreActionsLabel,
+                        onLongClick = openMenuByLongPress,
+                        onClick = {}
+                    )
                 }
             ),
     ) {

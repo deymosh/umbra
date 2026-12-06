@@ -70,9 +70,22 @@ private fun itemsIn(tags: List<List<String>>, isPrivate: Boolean): List<MuteItem
 
 private fun String.isHex(): Boolean = all { it in '0'..'9' || it in 'a'..'f' }
 
-/** Ids of the thread [this] sits in: its `e` tags (root and parent). */
+/**
+ * Ids of the thread [this] sits in: the notes it replies to (NIP-10 root and parent, never a
+ * quoted `mention`) and a NIP-22 comment's `E` root scope.
+ */
 private fun Event.threadIds(): List<String> =
-    tags.filter { it.size >= 2 && it[0] == "e" }.map { it[1].lowercase() }
+    (replyTargetIds() + tags.filter { it.size >= 2 && it[0] == "E" }.map { it[1] }).map { it.lowercase() }
+
+/**
+ * The id "Mute thread" puts on the mute list for [this] note: its thread's root, so the whole
+ * conversation goes, or the note itself when it starts one.
+ */
+fun Event.threadMuteId(): String {
+    val isInThread = kind == Event.KIND_COMMENT || (kind == Event.KIND_TEXT_NOTE && isReply())
+    val root = if (isInThread) threadRootId() else null
+    return (root?.takeIf { it.length == 64 } ?: id).lowercase()
+}
 
 /** [word] in [text] as a whole word or phrase, ignoring case, so "cat" doesn't hide "category". */
 private fun containsWord(text: String, word: String): Boolean {

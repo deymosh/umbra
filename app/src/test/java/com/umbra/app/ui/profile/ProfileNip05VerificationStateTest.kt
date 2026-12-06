@@ -164,6 +164,7 @@ class ProfileNip05VerificationStateTest {
             coordinatorFactory = InteractionActionsCoordinator.Factory(
                 userPreferences = FakeUserPreferences(pubkey),
                 muteListRepository = muteListRepository,
+                contactListRepository = contactListRepository,
                 pinListRepository = FakePinListRepository(),
                 amberSignerGateway = FakeAmberSignerGateway(),
                 publishSignedEventUseCase = PublishSignedEventUseCase(eventRepository, FakeBroadcastRepository(), NoOpUmbraLogger),

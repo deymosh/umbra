@@ -38,7 +38,6 @@ class ProfileSnapshotTest {
                     onFollowingClick = {},
                     onToggleFollow = {},
                     onEditProfile = {},
-                    onMuteUser = {},
                     npub = "npub1a2b3c4d5e6f70718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
                     onCopyHex = {},
                     onCopyNpub = {},
@@ -64,7 +63,7 @@ class ProfileSnapshotTest {
                     animateAvatars = false
                 )
             }
-            ProfileTopOverlay(title = "Alice Moreau", collapseFraction = 0f, onBack = {})
+            ProfileTopOverlay(title = "Alice Moreau", collapseFraction = 0f, onBack = {}, onMenu = {})
         }
     }
 
