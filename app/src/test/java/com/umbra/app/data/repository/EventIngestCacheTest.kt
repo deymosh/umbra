@@ -541,6 +541,15 @@ class EventIngestCacheTest {
     }
 
     @Test
+    fun `given a picture post when persist eligibility is evaluated then the note exclusions decide it`() = runTest {
+        val filter = permissiveFilter().copy(excludedHashtags = setOf("spam"))
+        val cache = subject(this, activeFeedFilter = { filter })
+
+        assertTrue(cache.shouldPersistEvent(event(kind = Event.KIND_PICTURE, tags = listOf(listOf("t", "eclipse")))))
+        assertFalse(cache.shouldPersistEvent(event(kind = Event.KIND_PICTURE, tags = listOf(listOf("t", "spam")))))
+    }
+
+    @Test
     fun `given an otherwise-ineligible event from a pinned profile author when persist eligibility is evaluated then it is included`() = runTest {
         val pinnedAuthor = "e".repeat(64)
         // Muted in the filter — would normally be excluded — but pinning overrides that.

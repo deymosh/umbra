@@ -388,10 +388,21 @@ data class Event(
         excludedContentPrefixes: Set<String> = FilterDefaults.DEFAULT_EXCLUDED_CONTENT_PREFIXES
     ): Boolean {
         if (kind != KIND_TEXT_NOTE) return false
+        return passesContentExclusions(excludedHashtags, excludedTagNamePrefixes, excludedContentPrefixes)
+    }
+
+    /**
+     * True when none of the given hashtag, tag-name-prefix or content-prefix exclusions match,
+     * whatever the kind — the part of [isUsefulClientNote] that also applies to NIP-68 pictures.
+     */
+    fun passesContentExclusions(
+        excludedHashtags: Set<String>,
+        excludedTagNamePrefixes: Set<String>,
+        excludedContentPrefixes: Set<String>
+    ): Boolean {
         if (hasAnyHashtag(excludedHashtags)) return false
         if (hasNonStandardTagNames(excludedTagNamePrefixes)) return false
-        if (excludedContentPrefixes.any { content.startsWith(it, ignoreCase = true) }) return false
-        return true
+        return excludedContentPrefixes.none { content.startsWith(it, ignoreCase = true) }
     }
 
     fun isTopLevelFeedNote(

@@ -547,7 +547,7 @@ internal class EventIngestCache(
         val filter = activeFeedFilter()
         // Picture posts (NIP-68) go through the same user-owned hashtag/prefix filters as notes.
         if ((event.kind == Event.KIND_TEXT_NOTE || event.kind == Event.KIND_PICTURE) &&
-            !event.isUsefulClientNote(
+            !event.passesContentExclusions(
                 excludedHashtags = filter.excludedHashtags,
                 excludedTagNamePrefixes = filter.excludedTags,
                 excludedContentPrefixes = filter.excludedContentPrefixes
