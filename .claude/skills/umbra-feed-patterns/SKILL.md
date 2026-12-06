@@ -9,25 +9,39 @@ Umbra's feed abstraction is flatter than a class-hierarchy-based one: no `FeedFi
 
 ## `FeedFilter` — the persisted, user-editable filter config
 
-`domain/feed/FeedFilter.kt`: `id, name, hideNsfw = true, mutedPubkeys: Set<String>, excludedTags: Set<String>, excludedHashtags: Set<String>, isActive, scopeToFollows: Boolean, createdAtMillis, updatedAtMillis`. `mergeActiveFeedFilters(filters)` combines all active filters: ORs `scopeToFollows`, unions the mute/exclude sets, ANDs `hideNsfw`. This is the domain model behind the feed-config UI (`ui/feedconfig/`) — a user-defined filter, not the query-shaping abstraction itself.
+`domain/feed/FeedFilter.kt`: `id, name, hideNsfw = true, mutedPubkeys, excludedTags, excludedHashtags, excludedContentPrefixes, isActive, scopeToFollows, followSets, createdAtMillis, updatedAtMillis`, plus `requiredHashtags`, which only a hashtag feed source sets and is never saved. `mergeActiveFeedFilters(filters)` combines all active filters: ORs `scopeToFollows`, unions the mute/exclude sets and follow sets, and any filter hiding NSFW keeps it hidden. The merge has fixed timestamps so two merges of the same filters compare equal (every `distinctUntilChanged` downstream relies on it). This is the domain model behind the feed-config UI (`ui/feedconfig/`) — a user-defined filter, not the query-shaping abstraction itself.
 
-## `FeedViewModel.notesFlow` — the actual query assembly
+## Seeded defaults
+
+`DefaultFeedFilters` (same file): `FOLLOWING` (follows + followed hashtags, active for signed-in sessions) and `DEFAULT` ("Global", active for read-only ones), each an ordinary editable, deletable filter. `SEEDS` pairs each default with the `VERSION` that introduced it. `FeedRepository.ensureDefaultFiltersSeeded()` seeds an empty table fully; a table that already has filters only gets defaults newer than the version recorded in `UserPreferences.getFeedDefaultsVersion()`, inserted switched off, once. **A new default filter = a new `SEEDS` entry and a `VERSION` bump** — never insert-if-missing on every launch, which would resurrect a default the user deleted (CLAUDE.md's moderation rule), and never a Room migration while the DB stays at version 1.
+
+## Feed source: what fills Home
+
+`domain/feed/FeedSource.kt`: `Filters` (the active filters as saved), `FollowSet(address)`, `Hashtag(tag)`, chosen from Home's top-bar switcher (`ui/feed/FeedSourceSwitcher.kt`, `FeedSourceViewModel`) and persisted encrypted via `FeedRepository.observeFeedSource()/setFeedSource()`. `homeFeedFilter(activeFilters, source)` keeps the merged hiding rules and swaps only the scope. `ObserveHomeFeedFilterUseCase` is the single place that combines the two: `FeedStateMergeCoordinator` (query), `FeedViewModel` (relay REQ via `activateUserSession`) and `NostrSessionManager` (app-level session) all read it — don't merge active filters yourself in a new consumer, or it will disagree with the feed. Picking a saved filter goes through `FeedRepository.selectFilter(id)` (sole active filter, source back to `Filters`).
+
+`EventRepositoryImpl.activateUserSession` clears the per-relay `since` watermarks when the kind of feed changes (`feedScopeKey`: follows / sets / required hashtags / authors-or-not), so a newly chosen feed gets its recent window instead of only what's newer than the old feed reached.
+
+## `notesFlow` — the actual query assembly
+
+The chain lives in `FeedStateMergeCoordinator` (owned by `FeedViewModel`):
 
 ```kotlin
-private val notesFlow: SharedFlow<List<NoteView>> = combine(
-    _displayLimit, userPreferences.getPublicKeyFlow(), activeFiltersFlow,
-    syncedMutedPubkeysFlow, followedPubkeysFlow,
-) { limit, currentPubkeyRaw, activeFilters, syncedMutedPubkeys, followedPubkeys ->
+private val notesFlow: SharedFlow<FeedNotesResult> = combine(
+    displayLimit, userPreferences.getPublicKeyFlow(), homeFeedFilterFlow,
+    syncedQueryMutesFlow, combine(feedAuthorsFlow, followedHashtagsFlow, ::Pair),
+) { limit, currentPubkeyRaw, mergedFilter, (syncedMutedPubkeys, syncedMutedHashtags), (feedAuthors, followedHashtags) ->
     eventRepository.observeFeedNotes(
         since = 0L, limit = limit,
-        authors = if (mergedFilter.scopeToFollows) followedPubkeys else emptySet(),
+        authors = if (mergedFilter.isScoped) feedAuthors else emptySet(),
         mutedPubkeys = mergedFilter.mutedPubkeys + syncedMutedPubkeys,
-        // ... hideNsfw, excludedHashtagsLower, currentNpub, currentUserPubkey, desiredTagsLower
+        // ... excludedHashtagsLower, hideNsfw, currentNpub, currentUserPubkey,
+        followedHashtagsLower = if (mergedFilter.scopeToFollows) followedHashtags else emptySet(),
+        requiredHashtagsLower = mergedFilter.requiredHashtags,
     )
-}.flatMapLatest { it }.flowOn(Dispatchers.IO).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+}.flatMapLatest { it }.flowOn(Dispatchers.IO).shareIn(scope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 ```
 
-Two mute sources get unioned, not layered: `syncedMutedPubkeysFlow` (the NIP-51 kind-10000 mute list, via `muteListRepository.getMuteList`) and the local per-`FeedFilter` `mutedPubkeys`. `followedPubkeysFlow` (NIP-02 contacts) is only consulted when `scopeToFollows` is true — a feed that isn't follow-scoped ignores it entirely.
+Two mute sources get unioned, not layered: the NIP-51 kind-10000 mute list (`muteListRepository.getMuteList`) and the local per-`FeedFilter` `mutedPubkeys`. `feedAuthorsFlow` (`ObserveFeedAuthorsUseCase`: follow list and/or follow-set members) is only consulted when the filter is scoped — an unscoped feed ignores it entirely. The visibility pass after the query still checks each note against the active filters themselves (`matchesFilter`).
 
 `EventRepository.observeFeedNotes` signature (`domain/repository/EventRepository.kt`):
 

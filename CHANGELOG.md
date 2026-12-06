@@ -21,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Pull to refresh on the home feed, notifications and threads: each connected relay is asked again only for what it hasn't sent yet
 - A bottom bar with Home, Notifications, Bookmarks and Profile tabs: each tab keeps its own back stack, re-tapping a tab returns to its root and then scrolls it to the top, and Notifications carries an unread count (rows changed since you last looked, capped at 99+)
 - A Search tab between Home and Notifications, also available in read-only sessions: People (cached profiles plus a NIP-50 kind-0 search), Notes (cached notes plus NIP-50 note search, with your mute list applied) and Hashtags (the query, your followed hashtags, tags on matching notes). A pasted npub, nprofile, note or nevent opens directly. Recent searches are kept on-device, encrypted, removable one by one or all at once, and wiped on logout. Relay searches run only while the tab is on screen
+- A feed switcher in Home's top bar: your saved filters (Following and Global to start), your follow sets and the hashtags you follow. Your feed filters' hiding rules (mutes, NSFW, excluded tags) apply to every choice, and the choice is remembered across launches, encrypted, until logout
+- A Following filter (the people you follow plus posts carrying a hashtag you follow) is seeded next to Global and starts active for signed-in sessions; read-only sessions start on Global. Installs that already have filters get it once, switched off, and a deleted Following never comes back
 
 ### Changed
 
@@ -36,12 +38,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Notifications: the replies-and-mentions chip is now Mentions, and a "Mark all read" action clears the rows highlighted as new
 - Notifications are marked seen only while the Notifications tab is on screen, and each visit highlights what arrived since the last one
 - Search moved from the home feed's top bar into the Search tab
+- Home's top bar shows the feed's name instead of the umbra wordmark; the optional panic wipe is now a long-press on that name
+- The seeded unscoped filter is called Global (it was Default)
 
 ### Fixed
 
 - Incoming events are verified and stored for the whole session, whichever screen is open: after a process-death restore or a deep link that never showed the home feed, they were dropped
 - Editing a follow, mute, pin or bookmark list no longer drops other clients' entries (private mutes, word/hashtag mutes, petnames)
 - Kotlin compiler warnings are now errors, and the existing warnings were fixed
+- Switching to another kind of feed (another filter's scope, a follow set, a hashtag) asks relays for its recent notes again, instead of only for what's newer than the previous feed had reached
+- A follow-set feed no longer also asks relays for your followed hashtags, which only the Following feed shows
 
 ## [0.1.0] - 2026-09-05
 

@@ -52,8 +52,13 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
 
 ## Phase 3: feeds
 
-- A follows-only Home filter seeded by default, as a normal, editable and deletable feed filter.
-- A feed-source switcher on Home: Following, Global, follow sets, hashtags.
+- **Following filter and feed switcher — shipped.** Following (follows plus followed hashtags) is
+  seeded beside Global as an ordinary, editable and deletable feed filter, active for signed-in
+  sessions. Home's title opens a switcher listing saved filters, follow sets and followed hashtags;
+  picking a filter makes it the only active one, picking a set or hashtag keeps the active filters'
+  hiding rules and changes only whose notes fill the feed. The choice survives restarts (encrypted,
+  wiped on logout). Existing installs get Following once, switched off, through a seeded-defaults
+  version, so deleting it sticks without a database migration.
 - Notes and Conversations (replies) tabs on Home.
 - Hashtag pages show notes for that tag even when the home feed excludes it; `#nsfw` becomes a
   tap-to-reveal card under the same user setting instead of being dropped.
