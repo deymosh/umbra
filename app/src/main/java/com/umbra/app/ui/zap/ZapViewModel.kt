@@ -10,6 +10,7 @@ import com.umbra.app.domain.nip57.DEFAULT_ZAP_AMOUNTS_SATS
 import com.umbra.app.domain.nip57.LnurlPayInfo
 import com.umbra.app.domain.nipa3.PaymentTarget
 import com.umbra.app.domain.nipa3.parsePaymentTargets
+import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.usecase.SendZapUseCase
@@ -46,7 +47,9 @@ data class ZapUiState(
     val target: ZapTarget? = null,
     val phase: ZapPhase = ZapPhase.Resolving,
     val payInfo: LnurlPayInfo? = null,
-    val amountSats: Long = DEFAULT_ZAP_AMOUNTS_SATS[2],
+    val amountSats: Long = defaultZapAmount(DEFAULT_ZAP_AMOUNTS_SATS),
+    /** The user's quick-pick amounts (Settings → Zap amounts); tapping one zaps it. */
+    val presets: List<Long> = DEFAULT_ZAP_AMOUNTS_SATS,
     val comment: String = "",
     val paymentTargets: List<PaymentTarget> = emptyList(),
     /** True once the payment-targets subscription has reported back (possibly with none). */
@@ -59,10 +62,15 @@ data class ZapUiState(
     val maxSats: Long get() = (payInfo?.effectiveMaxSendableMsat ?: 0) / 1_000
 }
 
+/** The amount a fresh sheet starts on: the middle of the user's presets. */
+internal fun defaultZapAmount(presets: List<Long>): Long =
+    presets.getOrNull((presets.size - 1) / 2) ?: DEFAULT_ZAP_AMOUNTS_SATS[2]
+
 @HiltViewModel
 class ZapViewModel @Inject constructor(
     private val sendZap: SendZapUseCase,
-    private val eventRepository: EventRepository
+    private val eventRepository: EventRepository,
+    private val userPreferences: UserPreferences
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ZapUiState())
@@ -77,7 +85,8 @@ class ZapViewModel @Inject constructor(
     fun open(target: ZapTarget) {
         if (_state.value.target == target) return
         close()
-        _state.update { ZapUiState(target = target) }
+        val presets = userPreferences.getZapPresetsFlow().value
+        _state.update { ZapUiState(target = target, amountSats = defaultZapAmount(presets), presets = presets) }
         lightningJob = viewModelScope.launch { resolveLightning(target) }
         // NIP-A3: the recipient's other payment targets, fetched once and read from cache.
         // Runs independently of the Lightning resolution so a slow or failed endpoint lookup
@@ -142,6 +151,12 @@ class ZapViewModel @Inject constructor(
     fun setAmount(sats: Long) = _state.update { it.copy(amountSats = sats.coerceAtLeast(0)) }
 
     fun setComment(comment: String) = _state.update { it.copy(comment = comment.take(MAX_COMMENT)) }
+
+    /** A preset tap: zaps [sats] at once, with whatever comment is already typed. */
+    fun zapAmount(sats: Long) {
+        setAmount(sats)
+        zap()
+    }
 
     fun zap() {
         val current = _state.value

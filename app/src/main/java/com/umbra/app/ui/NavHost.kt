@@ -52,6 +52,9 @@ import com.umbra.app.ui.components.LocalCustomEmojiGroups
 import com.umbra.app.ui.composer.ComposerScreen
 import com.umbra.app.ui.composer.ComposerViewModel
 import com.umbra.app.ui.zap.ZapHost
+import com.umbra.app.ui.engagement.EngagersHost
+import com.umbra.app.ui.engagement.LocalOwnEngagement
+import com.umbra.app.ui.engagement.OwnEngagementViewModel
 import com.umbra.app.ui.readlater.LocalReadLater
 import com.umbra.app.ui.bookmarks.BookmarkActions
 import com.umbra.app.ui.bookmarks.BookmarksScreen
@@ -502,8 +505,13 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
     // ViewModel instance feeds the composer and the reaction picker through the local.
     val customEmojiCatalogViewModel: CustomEmojiCatalogViewModel = hiltViewModel()
     val customEmojiGroups by customEmojiCatalogViewModel.groups.collectAsStateWithLifecycle()
+    // One app-wide instance: what the user already liked, reposted or zapped fills every note's chips.
+    val ownEngagementViewModel: OwnEngagementViewModel = hiltViewModel()
+    val ownEngagement by ownEngagementViewModel.ownEngagement.collectAsStateWithLifecycle()
     ZapHost {
+    EngagersHost(onOpenProfile = navigator::openProfile) {
     CompositionLocalProvider(
+        LocalOwnEngagement provides ownEngagement,
         LocalCustomEmojiGroups provides customEmojiGroups,
         LocalBookmarks provides bookmarkActions,
         LocalPeopleLists provides if (followSetsViewModel.canEdit) followSetsViewModel::openPicker else null,
@@ -806,6 +814,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
             .navigationBarsPadding()
             .padding(bottom = 16.dp)
     )
+    }
     }
     }
     }

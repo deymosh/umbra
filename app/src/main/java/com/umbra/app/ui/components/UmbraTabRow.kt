@@ -8,6 +8,7 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import com.umbra.app.ui.theme.UmbraTheme
 
@@ -22,12 +23,14 @@ fun UmbraTabRow(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    onReselect: () -> Unit = {}
+    onReselect: () -> Unit = {},
+    // The surface it sits on: the screen by default, a sheet's own surface inside a sheet.
+    containerColor: Color = MaterialTheme.colorScheme.background
 ) {
     PrimaryTabRow(
         selectedTabIndex = selectedIndex,
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = containerColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
         indicator = {
             TabRowDefaults.PrimaryIndicator(

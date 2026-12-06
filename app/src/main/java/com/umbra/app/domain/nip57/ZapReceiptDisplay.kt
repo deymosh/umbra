@@ -85,7 +85,7 @@ fun mapZapReceiptToDisplay(
 // NIP-57 anonymous zaps carry an `anon` tag on the request, which is signed by a throwaway key,
 // so its author is not the payer. The receipt's own `P` tag is optional for wallet servers and
 // says nothing about anonymity.
-private fun isAnonymousZapRequest(receipt: Event): Boolean {
+fun isAnonymousZapRequest(receipt: Event): Boolean {
     val description = receipt.getTagValue("description") ?: return false
     val request = runCatching { JsonUtils.NostrJson.parseToJsonElement(description) as? JsonObject }
         .getOrNull()

@@ -22,21 +22,27 @@ import com.umbra.app.ui.components.media.UserAvatar
 import com.umbra.app.ui.theme.MonoStyle
 
 /**
- * One person in a list (a follow list, a follow set): avatar, name and the first line of their
- * bio, or their npub while the profile is unknown. [trailing] holds a per-row action.
+ * One person in a list (a follow list, a follow set, who reacted): avatar, name and the first
+ * line of their bio, or their npub while the profile is unknown. [subtitle] replaces the bio line
+ * when the list has something more relevant to say (a zap comment). [trailing] holds a per-row
+ * action or value.
  */
 @Composable
 fun PersonRow(
     pubkey: String,
     profile: UserProfile?,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     userRepository: UserRepository? = null,
+    subtitle: String? = null,
+    // Replaces the profile name, for a row that isn't a person to open (an anonymous zap).
+    name: String? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(start = 16.dp, end = if (trailing == null) 16.dp else 4.dp, top = 10.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -54,21 +60,25 @@ fun PersonRow(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             CustomEmojiText(
-                text = profile?.getUserDisplayName() ?: pubkey.truncatePublicKey(8, 8),
+                text = name ?: profile?.getUserDisplayName() ?: pubkey.truncatePublicKey(8, 8),
                 customEmojis = profile?.customEmojis.orEmpty(),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val about = profile?.about?.trim()?.lineSequence()?.firstOrNull { it.isNotBlank() }
-            Text(
-                text = about ?: Bech32Encoder.encodeNpub(pubkey).truncatePublicKey(10, 8),
-                style = if (about != null) MaterialTheme.typography.bodySmall else MonoStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            val about = subtitle?.takeIf { it.isNotBlank() }
+                ?: profile?.about?.trim()?.lineSequence()?.firstOrNull { it.isNotBlank() }
+            // A named row that isn't a person has no npub worth showing.
+            if (about != null || name == null) {
+                Text(
+                    text = about ?: Bech32Encoder.encodeNpub(pubkey).truncatePublicKey(10, 8),
+                    style = if (about != null) MaterialTheme.typography.bodySmall else MonoStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         trailing?.invoke(this)
     }

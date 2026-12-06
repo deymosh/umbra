@@ -40,8 +40,14 @@ subject, make deliberate choices, **spend boldness in one place**.
 `UmbraIcons.Onion` (the Tor onion — Tor state only), `NetworkStatusPill`, `NoteAuthorLine`,
 `ReactionBar`, `SettingsGroup` + `MenuItemRow`, `ErrorBanner`,
 `EmptyState`, `ActionsBottomSheet` (scrolls; destructive rows set apart below a hairline;
-snapshot its rows through `ActionsList`), `ConfirmDialog`, `ExternalUrlWarningDialog`, `ChipBadge`,
-`UmbraTabRow` (fixed text tabs with a corona underline: Home, Search).
+snapshot its rows through `ActionsList`), `UmbraBottomSheet` (the sheet shell `ActionsBottomSheet`
+uses; any list sheet goes in it), `PersonRow` (people lists; `subtitle` and `trailing` for per-list
+detail), `ConfirmDialog`, `ExternalUrlWarningDialog`, `ChipBadge`,
+`UmbraTabRow` (fixed text tabs with a corona underline: Home, Search, the engagers sheet; pass
+`containerColor` inside a sheet).
+`ReactionBar` chips: the icon does the action and a count is its own target that opens who did it
+(`LocalEngagersLauncher`, `ui/engagement/`); filled states come from `LocalOwnEngagement`, never
+from per-screen flags alone.
 Extend these rather than restyling locally. Per-item menus are a kebab plus long-press on the row
 opening the same `ActionsBottomSheet` (notes do this); a long-press never does anything the menu
 doesn't offer.

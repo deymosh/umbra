@@ -63,7 +63,8 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 
 - **Composer** — replies, quotes, mentions, media attachments, a "mark as sensitive" toggle, and drafts that survive leaving the screen
 - **Profile editing** — update your own name, about, website, NIP-05, and LUD-16, published via your signer
-- **Zaps** — NIP-57 zaps signed by your NIP-55 signer and paid in your own wallet; NIP-A3 payment targets offered when the recipient publishes them
+- **Zaps** — NIP-57 zaps signed by your NIP-55 signer and paid in your own wallet, with quick-pick amounts you set in Settings; NIP-A3 payment targets offered when the recipient publishes them
+- **Who reacted** — tap a note's reaction, repost or zap count to see who reacted (with their emoji), reposted or zapped (with verified amounts); one tap likes, long-press picks an emoji
 - **Blossom media uploads** — profile/banner and composer media upload path via NIP-B7/Blossom with upload server selection, fallback retrieval, and EXIF stripping before upload
 - **Media metadata** — NIP-92 `imeta` generation for uploads, and alt text, aspect ratio, blurhash and extensionless-media detection when rendering
 
@@ -216,7 +217,7 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP-51 | Lists | ⏳ Partial | Mute (`10000`), pin (`10001`), bookmark (`10003`), interests (`10015`) and favorite relays (`10012`) lists have UI, edited as deltas so other clients' entries survive; remaining list kinds are builder/parser-only and the addressable sets (`30000`/`30003`/`30015`) are missing |
 | NIP-55 | Android Signer Application | ✅ Implemented | Any installed NIP-55 signer (Amber suggested): Android asks which one when several are installed, and every later request goes to the one chosen; `nsec` never touches the device |
 | NIP-56 | Reporting | ✅ Implemented | Report a note or a profile from its menu (all seven report types, optional reason); reports go to your own write relays only. Others' reports aren't read |
-| NIP-57 | Lightning Zaps | ✅ Implemented | Zap requests signed by the NIP-55 signer, LNURL-pay over Tor, invoice handed to the user's wallet; receipts counted on notes and grouped in Notifications |
+| NIP-57 | Lightning Zaps | ✅ Implemented | Zap requests signed by the NIP-55 signer, LNURL-pay over Tor, invoice handed to the user's wallet; receipts counted on notes, listed per note (who zapped) and grouped in Notifications |
 | NIP-65 | Relay List Metadata | ✅ Implemented | Domain model and relay metadata workflow in place |
 | NIP-67 | EOSE Completeness Hint | ✅ Implemented | Parses EOSE's optional completeness hint; a `more` hint withholds the feed's per-relay resume watermark instead of assuming full coverage |
 | NIP-86 | Relay Management | ✅ Implemented | Manage relay screen for relays advertising NIP-86: people/events/kinds/IP moderation lists and relay metadata, authenticated per call with NIP-98 |

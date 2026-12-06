@@ -44,6 +44,9 @@ object NostrChannels {
     // One per open thread screen: replies, NIP-22 comments and engagement on the focal note and
     // its root. Cleared when the screen goes away.
     const val THREAD_PREFIX = "thread"
+    // One per open who-reacted / reposted / zapped sheet: every reaction, repost and zap receipt
+    // for that one note, with no time window. Cleared when the sheet closes.
+    const val ENGAGERS_PREFIX = "engagers"
     // One-shot NIP-A3 payment-target lookup for the recipient of an open zap sheet.
     const val PAYMENT_TARGETS_PREFIX = "payto"
     const val EMOJI_PREFIX = "emoji"
@@ -127,6 +130,8 @@ object NostrChannels {
         "$NEGENTROPY_SYNC_PREFIX-${normalizeRelayUrl(relayUrl)}"
 
     fun thread(anchorId: String): String = "$THREAD_PREFIX-${anchorId.take(16)}"
+
+    fun engagers(noteId: String): String = "$ENGAGERS_PREFIX-${noteId.take(16).lowercase()}"
 
     fun paymentTargets(pubkey: String): String = "$PAYMENT_TARGETS_PREFIX-${pubkey.take(16)}"
     fun emojiList(pubkey: String): String = "$EMOJI_PREFIX-list-${pubkey.take(16)}"

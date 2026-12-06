@@ -3,6 +3,8 @@ package com.umbra.app.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -38,19 +40,34 @@ data class ActionItem(
  * DropdownMenu wherever a screen needs more than a couple of per-item actions. Dismisses itself
  * after any row is tapped.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionsBottomSheet(
     actions: List<ActionItem>,
     onDismissRequest: () -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outline) }
-    ) {
+    UmbraBottomSheet(onDismissRequest = onDismissRequest) {
         ActionsList(actions, onDismissRequest)
     }
+}
+
+/**
+ * The modal sheet every menu and list sheet sits in: one surface step above the screen, with an
+ * outline drag handle. [ActionsBottomSheet] is its menu form; list sheets put their own content in.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UmbraBottomSheet(
+    onDismissRequest: () -> Unit,
+    skipPartiallyExpanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outline) },
+        content = content
+    )
 }
 
 /** The rows of an [ActionsBottomSheet], scrollable for a long menu on a short screen. */

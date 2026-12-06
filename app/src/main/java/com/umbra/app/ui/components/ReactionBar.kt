@@ -4,9 +4,15 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +41,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.umbra.app.R
 
+/**
+ * A note's action row. Each chip's icon does the action; a reaction, repost or zap count is its
+ * own tap target that opens who did it ([onReactionsClick], [onRepostsClick], [onZapsClick]), so
+ * reading the list never publishes anything. Long-pressing Like opens the reaction picker
+ * ([onLikeLongPress]).
+ */
 @Composable
 fun ReactionBar(
     modifier: Modifier = Modifier,
@@ -56,6 +68,12 @@ fun ReactionBar(
     // Sum of validated zap receipts for this note, in sats.
     zapSats: Long = 0,
     isReposted: Boolean = false,
+    // The signed-in user has a counted zap on this note.
+    isZapped: Boolean = false,
+    onLikeLongPress: (() -> Unit)? = null,
+    onReactionsClick: (() -> Unit)? = null,
+    onRepostsClick: (() -> Unit)? = null,
+    onZapsClick: (() -> Unit)? = null,
     eventKindLabel: String? = null
 ) {
     val idle = MaterialTheme.colorScheme.onSurfaceVariant
@@ -79,23 +97,31 @@ fun ReactionBar(
             contentDescription = stringResource(R.string.event_repost_cd),
             count = repostCount.toLong(),
             tint = if (isReposted) UmbraTheme.colors.repost else writeIdle,
-            onClick = onRepost
+            onClick = onRepost,
+            onCountClick = onRepostsClick,
+            countClickLabel = R.string.engagers_open_reposts_cd
         )
         ActionChip(
             icon = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-            contentDescription = stringResource(R.string.event_like_cd),
+            contentDescription = stringResource(if (isLiked) R.string.liked_cd else R.string.event_like_cd),
             count = reactionCount.toLong(),
             tint = if (isLiked) UmbraTheme.colors.like else writeIdle,
-            onClick = onLike
+            onClick = onLike,
+            onLongClick = onLikeLongPress,
+            longClickLabel = R.string.like_pick_reaction_label,
+            onCountClick = onReactionsClick,
+            countClickLabel = R.string.engagers_open_reactions_cd
         )
         if (onZap != null || zapSats > 0) {
             ActionChip(
-                icon = Icons.Outlined.Bolt,
-                contentDescription = stringResource(R.string.zap_cd),
-                tint = UmbraTheme.colors.zap.copy(alpha = if (canSign && onZap != null) 1f else 0.6f),
+                icon = if (isZapped) Icons.Filled.Bolt else Icons.Outlined.Bolt,
+                contentDescription = stringResource(if (isZapped) R.string.zapped_cd else R.string.zap_cd),
+                tint = UmbraTheme.colors.zap.copy(alpha = if (isZapped || (canSign && onZap != null)) 1f else 0.6f),
                 count = zapSats,
                 enabled = onZap != null,
-                onClick = onZap ?: {}
+                onClick = onZap ?: {},
+                onCountClick = onZapsClick,
+                countClickLabel = R.string.engagers_open_zaps_cd
             )
         }
         onQuote?.let { quoteAction ->
@@ -126,6 +152,10 @@ fun ReactionBar(
     }
 }
 
+/**
+ * One action: an 18dp icon with its count. Without [onCountClick] the whole chip is one target;
+ * with it, the icon (40dp) does [onClick]/[onLongClick] and the count is a second 40dp-tall target.
+ */
 @Composable
 private fun ActionChip(
     icon: ImageVector,
@@ -135,35 +165,65 @@ private fun ActionChip(
     showCount: Boolean = true,
     enabled: Boolean = true,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    @StringRes longClickLabel: Int? = null,
+    onCountClick: (() -> Unit)? = null,
+    @StringRes countClickLabel: Int? = null,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick)
-            .defaultMinSize(minHeight = 40.dp, minWidth = 40.dp)
-            .padding(horizontal = 8.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(18.dp)
+    val hasCount = showCount && count > 0
+    val longLabel = longClickLabel?.let { stringResource(it) }
+    val actionModifier = Modifier
+        .clip(CircleShape)
+        .combinedClickable(
+            enabled = enabled,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onLongClickLabel = longLabel
         )
-        if (showCount && count > 0) {
-            AnimatedContent(
-                targetState = count,
-                transitionSpec = { ContentTransform(EnterTransition.None, ExitTransition.None) },
-                label = contentDescription
-            ) { current ->
-                Text(
-                    text = formatCount(current),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = tint
-                )
-            }
+    if (!hasCount || onCountClick == null) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = actionModifier
+                .defaultMinSize(minHeight = 40.dp, minWidth = 40.dp)
+                .padding(horizontal = 8.dp)
+        ) {
+            Icon(imageVector = icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(18.dp))
+            if (hasCount) ChipCount(count, tint, contentDescription)
         }
+        return
+    }
+    val countLabel = countClickLabel?.let { stringResource(it, formatCount(count)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = actionModifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Icon(imageVector = icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(18.dp))
+        }
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onCountClick)
+                .semantics { if (countLabel != null) this.contentDescription = countLabel }
+                .defaultMinSize(minHeight = 40.dp, minWidth = 24.dp)
+                .padding(end = 8.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            ChipCount(count, tint, contentDescription)
+        }
+    }
+}
+
+@Composable
+private fun ChipCount(count: Long, tint: Color, label: String) {
+    AnimatedContent(
+        targetState = count,
+        transitionSpec = { ContentTransform(EnterTransition.None, ExitTransition.None) },
+        label = label
+    ) { current ->
+        Text(
+            text = formatCount(current),
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            color = tint
+        )
     }
 }
 

@@ -14,14 +14,16 @@ enum class EngagementType { REACTION, REPLY, REPOST, ZAP }
 /**
  * One event's contribution to one target note: a count of one, plus the sats for a zap. A zap
  * also carries who it paid ([zapRecipient]) and who signed its receipt ([zapSigner]), because
- * whether its sats count depends on facts learned later — see [zapCountsToward].
+ * whether its sats count depends on facts learned later — see [zapCountsToward]. [zapSender] is
+ * the payer: the author of the zap request the receipt wraps.
  */
 data class EngagementLink(
     val targetId: String,
     val type: EngagementType,
     val sats: Long = 0,
     val zapRecipient: String? = null,
-    val zapSigner: String? = null
+    val zapSigner: String? = null,
+    val zapSender: String? = null
 )
 
 /** Everything known to engage with one note. */
@@ -86,24 +88,24 @@ fun engagementLinksOf(event: Event, verifySignature: (Event) -> Boolean): List<E
         extractRepostTarget(event).eventId?.takeIf { it.isNotBlank() }
             ?.let { listOf(EngagementLink(it.lowercase(), EngagementType.REPOST)) }
             .orEmpty()
-    event.kind == Event.KIND_ZAP_RECEIPT -> {
-        val zap = validateZapReceipt(event, verifySignature) as? ZapReceiptValidation.Valid
-        val target = zap?.targetEventId
-        if (zap == null || target == null) {
-            emptyList()
-        } else {
-            listOf(
-                EngagementLink(
-                    targetId = target,
-                    type = EngagementType.ZAP,
-                    sats = zap.amountMsat / 1_000,
-                    zapRecipient = zap.recipientPubkey,
-                    zapSigner = zap.receiptSigner
-                )
-            )
-        }
-    }
+    event.kind == Event.KIND_ZAP_RECEIPT ->
+        (validateZapReceipt(event, verifySignature) as? ZapReceiptValidation.Valid)?.toEngagementLink()
+            ?.let(::listOf)
+            .orEmpty()
     else -> emptyList()
+}
+
+/** A validated receipt's zap link toward the note it paid for, or null for a profile zap. */
+fun ZapReceiptValidation.Valid.toEngagementLink(): EngagementLink? {
+    val target = targetEventId ?: return null
+    return EngagementLink(
+        targetId = target,
+        type = EngagementType.ZAP,
+        sats = amountMsat / 1_000,
+        zapRecipient = recipientPubkey,
+        zapSigner = receiptSigner,
+        zapSender = senderPubkey.lowercase()
+    )
 }
 
 /**

@@ -42,7 +42,10 @@ enum class SubscriptionType(val family: SubscriptionFamily) {
     /** Pooled: every fetchEventById() lookup shares one channel (see NostrChannels.EVENT_LOOKUP). */
     EVENT_LOOKUP(SubscriptionFamily.OTHER),
 
-    /** An open thread's replies, NIP-22 comments and engagement (see NostrChannels.THREAD_PREFIX). */
+    /**
+     * An open thread's replies, NIP-22 comments and engagement (see NostrChannels.THREAD_PREFIX),
+     * or an open who-reacted sheet's reactions, reposts and zaps (NostrChannels.ENGAGERS_PREFIX).
+     */
     EVENT_INTERACTIONS(SubscriptionFamily.OTHER),
 
     /**
@@ -103,7 +106,8 @@ enum class SubscriptionType(val family: SubscriptionFamily) {
                 channelId.startsWith(NostrChannels.NEGENTROPY_SYNC_PREFIX) -> NEGENTROPY_SYNC
                 channelId.startsWith(NostrChannels.NEGENTROPY_FETCH_PREFIX) -> NEGENTROPY_FETCH
                 channelId.startsWith(NostrChannels.SEARCH) -> SEARCH_NOTES
-                channelId.startsWith(NostrChannels.THREAD_PREFIX) -> EVENT_INTERACTIONS
+                channelId.startsWith(NostrChannels.THREAD_PREFIX) ||
+                    channelId.startsWith(NostrChannels.ENGAGERS_PREFIX) -> EVENT_INTERACTIONS
                 channelId.startsWith(NostrChannels.PAYMENT_TARGETS_PREFIX) -> PROFILE_LOOKUP
                 channelId.startsWith(NostrChannels.EMOJI_PREFIX) -> PROFILE_LOOKUP
                 channelId.startsWith(NostrChannels.ADDRESS_LOOKUP_PREFIX) -> PROFILE_LOOKUP

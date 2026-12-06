@@ -64,7 +64,7 @@ For addressable lookups, use the existing `EventRepository.getLatestAddressableE
 6. **Signing happens in the ViewModel**, through `InteractionActionsCoordinator.requestSignAndPublish(buildEventJson = { ... }, currentUserHex, onSigned = { commit mutation })`.
    - Commit only after Amber signs.
    - Follow/unfollow and mute edits already exist: `InteractionActionsCoordinator.editContactList` and `editMuteList` (lazy rebuild included). Reuse them rather than hand-building a kind-3 or kind-10000 edit.
-   - Actions every note offers regardless of screen (bookmark, read later, follow, mute thread, report) come from one app-wide ViewModel through a CompositionLocal (`LocalBookmarks`, `LocalReadLater`, `LocalModeration`, provided in `NavHost`), not from each screen's ViewModel.
+   - Actions every note offers regardless of screen (bookmark, read later, follow, mute thread, report) come from one app-wide ViewModel through a CompositionLocal (`LocalBookmarks`, `LocalReadLater`, `LocalModeration`, provided in `NavHost`), not from each screen's ViewModel. The same goes for what the user already did to a note (`LocalOwnEngagement`: own reactions/reposts from the encrypted DB, zaps from counted receipts) and for sheets any note opens (`ZapHost`, `EngagersHost`).
    - Use the *lazy* `buildEventJson` whenever content derives from a list that can change during Amber's wait, so overlapping actions don't revert each other.
    - Never touch Amber outside a ViewModel, and never bypass `PublishSignedEventUseCase`. See `umbra-signer`.
 7. **Feed gating** (like mutes): combine the repository flow into `FeedViewModel.notesFlow` and pass it to `observeFeedNotes(...)`. Don't filter inside `EventRepositoryImpl`.
