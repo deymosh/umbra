@@ -36,6 +36,9 @@ enum class SubscriptionType(val family: SubscriptionFamily) {
     /** NIP-50 kind-0 search for the Search tab's People section; same lifetime as [SEARCH_NOTES]. */
     SEARCH_PROFILES(SubscriptionFamily.OTHER),
 
+    /** An open relay page's notes, sent to that one relay only (see NostrChannels.RELAY_FEED_PREFIX). */
+    RELAY_FEED(SubscriptionFamily.OTHER),
+
     /** Pooled: every fetchEventById() lookup shares one channel (see NostrChannels.EVENT_LOOKUP). */
     EVENT_LOOKUP(SubscriptionFamily.OTHER),
 
@@ -105,6 +108,7 @@ enum class SubscriptionType(val family: SubscriptionFamily) {
                 channelId.startsWith(NostrChannels.EMOJI_PREFIX) -> PROFILE_LOOKUP
                 channelId.startsWith(NostrChannels.ADDRESS_LOOKUP_PREFIX) -> PROFILE_LOOKUP
                 channelId.startsWith(NostrChannels.HASHTAG_PREFIX) -> SEARCH_NOTES
+                channelId.startsWith(NostrChannels.RELAY_FEED_PREFIX) -> RELAY_FEED
                 channelId.startsWith(NostrChannels.REFERENCED_AUTHOR_HYDRATION_PREFIX) -> PROFILE_LOOKUP
                 channelId.startsWith(NostrChannels.PROFILE_BACKFILL_NOTES_PREFIX) -> PROFILE_BACKFILL
                 channelId.startsWith(NostrChannels.PROFILE_BACKFILL_METADATA_PREFIX) ||

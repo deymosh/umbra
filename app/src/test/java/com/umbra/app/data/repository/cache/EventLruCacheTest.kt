@@ -2,6 +2,7 @@ package com.umbra.app.data.repository.cache
 
 import com.umbra.app.domain.nip01.Event
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -314,5 +315,63 @@ class EventLruCacheTest {
         // Second, eldest-first pass over the all-protected cache must evict e1 and e2.
         assertEquals(listOf(e1, e2), evicted)
         assertEquals(e3, cache.get(e3.id))
+    }
+
+    @Test
+    fun `given a cached event when a relay is recorded for it then recordRelay reports the new delivery only once`() {
+        val cache = EventLruCache(maxSize = 5, onEvicted = {})
+        val e1 = event("1")
+        cache.put(e1)
+
+        assertTrue(cache.recordRelay(e1.id, "wss://relay-a.example"))
+        assertFalse(cache.recordRelay(e1.id, "wss://relay-a.example"))
+    }
+
+    @Test
+    fun `given an event never cached when recording a relay for it then recordRelay returns false`() {
+        val cache = EventLruCache(maxSize = 5, onEvicted = {})
+
+        assertFalse(cache.recordRelay("never-cached", "wss://relay-a.example"))
+    }
+
+    @Test
+    fun `given events delivered by different relays when eventsSeenOn then only that relay's events are returned`() {
+        val cache = EventLruCache(maxSize = 5, onEvicted = {})
+        val (e1, e2, e3) = listOf(event("1"), event("2"), event("3"))
+        listOf(e1, e2, e3).forEach(cache::put)
+        cache.recordRelay(e1.id, "wss://relay-a.example")
+        cache.recordRelay(e2.id, "wss://relay-b.example")
+        cache.recordRelay(e3.id, "wss://relay-a.example")
+
+        assertEquals(listOf(e1, e3), cache.eventsSeenOn("wss://relay-a.example"))
+        assertEquals(listOf(e2), cache.eventsSeenOn("wss://relay-b.example"))
+        assertTrue(cache.eventsSeenOn("wss://unknown.example").isEmpty())
+    }
+
+    @Test
+    fun `given a recorded relay when eventsSeenOn then eviction order is unchanged`() {
+        val evicted = mutableListOf<Event>()
+        val cache = EventLruCache(maxSize = 3, onEvicted = { evicted.add(it) })
+        val (e1, e2, e3, e4) = listOf(event("1"), event("2"), event("3"), event("4"))
+        listOf(e1, e2, e3).forEach(cache::put)
+        cache.recordRelay(e1.id, "wss://relay-a.example")
+
+        cache.eventsSeenOn("wss://relay-a.example")
+        cache.put(e4)
+
+        // e1 is still the least recently accessed: the lookup must not reorder the cache.
+        assertEquals(listOf(e1), evicted)
+    }
+
+    @Test
+    fun `given an evicted event when eventsSeenOn then it is no longer returned`() {
+        val cache = EventLruCache(maxSize = 1, onEvicted = {})
+        val e1 = event("1")
+        cache.put(e1)
+        cache.recordRelay(e1.id, "wss://relay-a.example")
+
+        cache.put(event("2"))
+
+        assertTrue(cache.eventsSeenOn("wss://relay-a.example").isEmpty())
     }
 }

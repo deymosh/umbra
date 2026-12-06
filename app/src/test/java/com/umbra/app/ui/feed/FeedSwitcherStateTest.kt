@@ -72,4 +72,34 @@ class FeedSwitcherStateTest {
         assertTrue(state.followSets.isEmpty() && state.hashtags.isEmpty())
         assertFalse(state.canSwitch)
     }
+
+    @Test
+    fun `given favourite relays when built then each is an unselected relay choice labelled by host`() {
+        val state = feedSwitcherState(
+            listOf(following),
+            FeedSource.Filters,
+            emptyList(),
+            emptySet(),
+            canHaveFollows = true,
+            favoriteRelays = listOf("wss://nos.lol", "wss://x.com:4848")
+        )
+
+        assertEquals(
+            listOf(
+                FeedChoice("wss://nos.lol", "nos.lol", selected = false),
+                FeedChoice("wss://x.com:4848", "x.com", selected = false)
+            ),
+            state.relays
+        )
+        // One filter plus one favourite relay is still something to switch to.
+        assertTrue(state.canSwitch)
+    }
+
+    @Test
+    fun `given a single filter and no favourite relays when built then there is nothing to switch to`() {
+        val state = feedSwitcherState(listOf(following), FeedSource.Filters, emptyList(), emptySet(), canHaveFollows = true)
+
+        assertTrue(state.relays.isEmpty())
+        assertFalse(state.canSwitch)
+    }
 }

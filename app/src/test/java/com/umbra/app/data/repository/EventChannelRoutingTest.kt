@@ -134,7 +134,8 @@ class EventChannelRoutingTest {
         relayRequests: MutableStateFlow<List<RelayRequestInfo>> = MutableStateFlow(emptyList()),
         activeSessionAuthors: Set<String> = emptySet(),
         feedAuthorsPerRelay: Map<String, Set<String>> = emptyMap(),
-        authorsWithKnownOutbox: Set<String> = emptySet()
+        authorsWithKnownOutbox: Set<String> = emptySet(),
+        channelRelayPins: ConcurrentHashMap<String, String> = ConcurrentHashMap()
     ): EventChannelRouting = EventChannelRouting(
         nostrClient,
         connectedRelays,
@@ -146,8 +147,81 @@ class EventChannelRoutingTest {
         relayRequests,
         { activeSessionAuthors },
         { feedAuthorsPerRelay },
-        { authorsWithKnownOutbox }
+        { authorsWithKnownOutbox },
+        channelRelayPins
     )
+
+    // ── Pinned channels (a relay page) ─────────────────────────────────────
+
+    @Test
+    fun `given a channel pinned to a relay outside the connected set when applied there then the REQ is sent`() {
+        val browsed = "wss://browsed.example"
+        val channel = NostrChannels.relayFeed(browsed)
+        val nostrClient = FakeNostrClient()
+        val subject = routing(nostrClient, channelRelayPins = ConcurrentHashMap(mapOf(channel to browsed)))
+
+        val applied = subject.applyChannelToRelay(browsed, channel, listOf(EventFilter(kinds = setOf(1))))
+
+        assertTrue(applied)
+        assertEquals(listOf(browsed), nostrClient.applyChannelCalls.map { it.first })
+    }
+
+    @Test
+    fun `given a pinned channel when applied to another connected relay then no REQ is sent`() {
+        val browsed = "wss://browsed.example"
+        val own = "wss://own.example"
+        val channel = NostrChannels.relayFeed(browsed)
+        val nostrClient = FakeNostrClient()
+        val subject = routing(
+            nostrClient,
+            connectedRelays = ConcurrentHashMap(mapOf(own to relay(own))),
+            channelRelayPins = ConcurrentHashMap(mapOf(channel to browsed))
+        )
+
+        assertFalse(subject.applyChannelToRelay(own, channel, listOf(EventFilter(kinds = setOf(1)))))
+        assertTrue(nostrClient.applyChannelCalls.isEmpty())
+    }
+
+    @Test
+    fun `given a relay dialed only for a pinned channel when an unpinned channel is applied there then no REQ is sent`() {
+        val browsed = "wss://browsed.example"
+        val nostrClient = FakeNostrClient()
+        val subject = routing(nostrClient, channelRelayPins = ConcurrentHashMap(mapOf(NostrChannels.relayFeed(browsed) to browsed)))
+
+        assertFalse(subject.applyChannelToRelay(browsed, NostrChannels.FEED_NOTES, listOf(EventFilter(kinds = setOf(1)))))
+        assertFalse(subject.applyChannelToRelay(browsed, NostrChannels.OUTBOX_NOTES, listOf(EventFilter(kinds = setOf(1)))))
+        assertTrue(nostrClient.applyChannelCalls.isEmpty())
+    }
+
+    @Test
+    fun `given a relay page channel without a pin when applied to a connected relay then no REQ is sent`() {
+        val own = "wss://own.example"
+        val nostrClient = FakeNostrClient()
+        val subject = routing(nostrClient, connectedRelays = ConcurrentHashMap(mapOf(own to relay(own))))
+
+        val page = NostrChannels.relayFeed("wss://closed.example") + PAGE_CHANNEL_SUFFIX
+        assertFalse(subject.applyChannelToRelay(own, page, listOf(EventFilter(kinds = setOf(1)))))
+        assertTrue(nostrClient.applyChannelCalls.isEmpty())
+    }
+
+    @Test
+    fun `given a pinned channel when its history page is applied then the page inherits the pin`() {
+        val browsed = "wss://browsed.example"
+        val own = "wss://own.example"
+        val channel = NostrChannels.relayFeed(browsed)
+        val page = channel + PAGE_CHANNEL_SUFFIX
+        val nostrClient = FakeNostrClient()
+        val subject = routing(
+            nostrClient,
+            connectedRelays = ConcurrentHashMap(mapOf(own to relay(own))),
+            channelRelayPins = ConcurrentHashMap(mapOf(channel to browsed))
+        )
+
+        assertEquals(browsed, subject.pinnedRelayFor(page))
+        assertFalse(subject.applyChannelToRelay(own, page, listOf(EventFilter(kinds = setOf(1)))))
+        assertTrue(subject.applyChannelToRelay(browsed, page, listOf(EventFilter(kinds = setOf(1)))))
+        assertEquals(listOf(browsed to page), nostrClient.applyChannelCalls.map { it.first to it.second })
+    }
 
     // ── Withhold predicates ────────────────────────────────────────────────
 

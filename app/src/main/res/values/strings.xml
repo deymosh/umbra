@@ -58,6 +58,7 @@
     <string name="feed_source_section_feeds">Feeds</string>
     <string name="feed_source_section_lists">Lists</string>
     <string name="feed_source_section_hashtags">Hashtags</string>
+    <string name="feed_source_section_relays">Favorite relays</string>
     <string name="feed_source_edit">Edit feeds</string>
     <string name="feed_source_selected_cd">Showing</string>
     <string name="share_event_url_chooser">Share note link</string>
@@ -187,6 +188,7 @@
     <string name="relay_subscription_type_feed_outbox_sweep">Feed · Outbox sweep</string>
     <string name="relay_subscription_type_search_notes">Search · Notes</string>
     <string name="relay_subscription_type_search_profiles">Search · Profiles</string>
+    <string name="relay_subscription_type_relay_feed">Relay page</string>
     <string name="relay_subscription_type_event_lookup">Event lookup</string>
     <string name="relay_subscription_type_event_interactions">Thread</string>
     <string name="relay_subscription_type_profile_backfill">Profile backfill</string>
@@ -249,6 +251,24 @@
     <string name="relay_counts_mentions">Mentions</string>
     <string name="relay_counts_approximate">~%1$s</string>
     <string name="relay_counts_hint">As reported by this relay (NIP-45 COUNT).</string>
+
+    <!-- Relay page: one relay's notes -->
+    <string name="relay_browse_title">Notes</string>
+    <string name="relay_browse_row">Browse this relay</string>
+    <string name="relay_browse_hint">Read its latest notes over Tor, from this relay only</string>
+    <string name="relay_feed_favorite_cd">Add to favorite relays</string>
+    <string name="relay_feed_unfavorite_cd">Remove from favorite relays</string>
+    <string name="relay_feed_status_connected">Connected over Tor</string>
+    <string name="relay_feed_status_connecting">Connecting over Tor…</string>
+    <string name="relay_feed_status_unreachable">Not reachable over Tor</string>
+    <string name="relay_feed_status_visit">%1$s · Not one of your relays, opened read-only for this page</string>
+    <string name="relay_feed_loading">Reading %1$s over Tor…</string>
+    <string name="relay_feed_empty">No notes from %1$s yet</string>
+    <string name="relay_feed_empty_message">Only notes this relay returns show here. Your mutes and feed filters still apply.</string>
+    <string name="relay_feed_unreachable">Couldn\'t reach %1$s</string>
+    <string name="relay_feed_unreachable_message">It didn\'t answer over Tor. It may be down or refuse Tor connections.</string>
+    <string name="relay_feed_not_browsable">Can\'t open this relay</string>
+    <string name="relay_feed_not_browsable_message">Umbra reads relays at a ws:// or wss:// address outside your local network.</string>
 
     <!-- NIP-86 relay management -->
     <string name="relay_manage_title">Manage relay</string>

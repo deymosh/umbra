@@ -69,6 +69,20 @@ fun isLocalNetworkRelayUrl(url: String): Boolean {
 }
 
 /**
+ * True when [url] names a relay Umbra may dial on its own to read from: a ws:// or wss:// URL
+ * with a host that isn't on the local network (see [isLocalNetworkRelayUrl]).
+ */
+fun isBrowsableRelayUrl(url: String): Boolean {
+    val normalized = normalizeRelayUrl(url)
+    if (!normalized.startsWith("wss://") && !normalized.startsWith("ws://")) return false
+    val host = extractRelayHost(normalized) ?: return false
+    return host.isNotBlank() && !isLocalNetworkHost(host)
+}
+
+/** [url]'s host, for showing a relay by name when it has no NIP-11 name; [url] itself otherwise. */
+fun relayHostOf(url: String): String = extractRelayHost(normalizeRelayUrl(url))?.takeIf { it.isNotBlank() } ?: url
+
+/**
  * Pure selection logic for UserRepositoryImpl.addDiscoveredRelaysFromList(): normalizes
  * [outboxRelayUrls], drops blanks, local-network hosts (see [isLocalNetworkRelayUrl]) and
  * anything already in [existingUrls], then caps the result at [budget] (the remaining room

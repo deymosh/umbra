@@ -101,6 +101,7 @@ data class Event(
         const val KIND_COMMUNITIES_LIST = 10004    // NIP-51 / NIP-72 — communities the user belongs to
         const val KIND_BLOCKED_RELAYS = 10006      // NIP-51 — relays clients should never connect to
         const val KIND_SEARCH_RELAYS = 10007       // NIP-51 — relays to use for search queries
+        const val KIND_FAVORITE_RELAYS = 10012     // NIP-51 — relays the user likes to browse
         // Not yet in the ratified NIP-51 list (nostr-protocol/nips), but same "relay" tag shape —
         // used by other clients as relays a client should query when browsing/indexing content,
         // distinct from KIND_SEARCH_RELAYS' NIP-50-search-specific use.

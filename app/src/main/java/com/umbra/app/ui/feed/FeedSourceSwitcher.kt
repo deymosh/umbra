@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Public
@@ -104,6 +105,7 @@ internal fun FeedSourceSheet(
     onSelectFilter: (String) -> Unit,
     onSelectFollowSet: (String) -> Unit,
     onSelectHashtag: (String) -> Unit,
+    onOpenRelay: (String) -> Unit,
     onEditFeeds: () -> Unit,
     onDismissRequest: () -> Unit
 ) {
@@ -117,12 +119,16 @@ internal fun FeedSourceSheet(
             onSelectFilter = { onSelectFilter(it); onDismissRequest() },
             onSelectFollowSet = { onSelectFollowSet(it); onDismissRequest() },
             onSelectHashtag = { onSelectHashtag(it); onDismissRequest() },
+            onOpenRelay = { onDismissRequest(); onOpenRelay(it) },
             onEditFeeds = { onDismissRequest(); onEditFeeds() }
         )
     }
 }
 
-/** The switcher's rows: saved filters, follow sets, followed hashtags, then a way to edit filters. */
+/**
+ * The switcher's rows: saved filters, follow sets, followed hashtags, favourite relays (each
+ * opens its relay page), then a way to edit filters.
+ */
 @Composable
 internal fun FeedSourceSheetContent(
     state: FeedSwitcherState,
@@ -130,7 +136,8 @@ internal fun FeedSourceSheetContent(
     onSelectFollowSet: (String) -> Unit,
     onSelectHashtag: (String) -> Unit,
     onEditFeeds: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenRelay: (String) -> Unit = {}
 ) {
     LazyColumn(modifier = modifier.fillMaxWidth()) {
         sourceSection(R.string.feed_source_section_feeds, state.filters, { if (it.scoped) Icons.Outlined.People else Icons.Outlined.Public }) {
@@ -140,6 +147,7 @@ internal fun FeedSourceSheetContent(
         sourceSection(R.string.feed_source_section_hashtags, state.hashtags, { Icons.Outlined.Tag }, isHashtag = true) {
             onSelectHashtag(it.id)
         }
+        sourceSection(R.string.feed_source_section_relays, state.relays, { Icons.Outlined.Hub }) { onOpenRelay(it.id) }
         item(key = "edit") {
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),

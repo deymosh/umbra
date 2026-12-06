@@ -52,7 +52,11 @@ internal const val MAX_REQUESTS_PER_RELAY = 30
 // model: ask each relay only about the followed authors it actually covers) instead of
 // broadcasting the full author list to every eligible relay. reapplyPreciseRoutedChannels
 // (EventRepositoryImpl, facade-owned) also reads this.
-internal val PRECISE_ROUTED_CHANNEL_IDS = setOf(NostrChannels.FEED_NOTES, NostrChannels.FEED_PROFILES_ONDEMAND)
+// Suffixes of the temporary channels loadOlderEvents/resyncRecentHistory derive from a channel.
+internal const val PAGE_CHANNEL_SUFFIX = "-page"
+internal const val RESYNC_CHANNEL_SUFFIX = "-resync"
+
+internal val PRECISE_ROUTED_CHANNEL_IDS =setOf(NostrChannels.FEED_NOTES, NostrChannels.FEED_PROFILES_ONDEMAND)
 
 /**
  * Channel/subscription-routing collaborator extracted from [EventRepositoryImpl].
@@ -72,8 +76,19 @@ internal class EventChannelRouting(
     private val relayRequests: MutableStateFlow<List<RelayRequestInfo>>,
     private val activeSessionAuthors: () -> Set<String>,
     private val feedAuthorsPerRelay: () -> Map<String, Set<String>>,
-    private val authorsWithKnownOutbox: () -> Set<String>
+    private val authorsWithKnownOutbox: () -> Set<String>,
+    // Channel id → the one normalized relay URL it may go to (EventRepository.subscribeRelayChannel).
+    private val channelRelayPins: ConcurrentHashMap<String, String> = ConcurrentHashMap()
 ) {
+
+    /**
+     * The relay [channelId] is pinned to, if any. A history page or resync channel derived from a
+     * pinned channel ("<id>-page", "<id>-resync") inherits its pin, so its REQs stay on that relay.
+     */
+    internal fun pinnedRelayFor(channelId: String): String? =
+        channelRelayPins[channelId]
+            ?: channelRelayPins[channelId.removeSuffix(PAGE_CHANNEL_SUFFIX)]
+            ?: channelRelayPins[channelId.removeSuffix(RESYNC_CHANNEL_SUFFIX)]
 
     /**
      * True if applying [channelId] to [relayUrl] would push it past the relay's own advertised
@@ -92,6 +107,14 @@ internal class EventChannelRouting(
     }
 
     private fun canApplyChannel(relayUrl: String, channelId: String): Boolean {
+        // A pinned channel was sent to this relay on purpose and may go to a relay outside the
+        // connected set; read roles don't apply. Every other channel needs a connected relay,
+        // which is what keeps it off a relay only dialed for a pinned channel.
+        val pin = pinnedRelayFor(channelId)
+        if (pin != null) return normalizeRelayUrl(relayUrl) == pin
+        // A relay page's channel goes nowhere once its pin is gone: a history page still retrying
+        // after the page closed must not turn into a REQ for every connected relay.
+        if (channelId.startsWith(NostrChannels.RELAY_FEED_PREFIX + "-")) return false
         val relay = connectedRelays[relayUrl] ?: return false
         return canApplyChannelToRelay(
             relay = relay,

@@ -56,6 +56,9 @@ interface AppNavigator {
     fun openRelays()
     fun openRelayDetails(relayId: String)
     fun openRelayManagement(relayId: String)
+
+    /** One relay's notes, read from that relay only (it needn't be on the user's list). */
+    fun openRelayFeed(relayUrl: String)
     fun openActiveSubscriptions()
     fun openFeedFilters()
     fun openFeedFilterEdit()
@@ -103,6 +106,7 @@ private class NavControllerAppNavigator(
     override fun openRelays() = nav.navigate(Screen.RelayConfig.route)
     override fun openRelayDetails(relayId: String) = nav.navigate(Screen.RelayDetails.forRelay(relayId))
     override fun openRelayManagement(relayId: String) = nav.navigate(Screen.RelayManagement.forRelay(relayId))
+    override fun openRelayFeed(relayUrl: String) = nav.navigate(Screen.RelayFeed.forRelay(relayUrl))
     override fun openActiveSubscriptions() = nav.navigate(Screen.ActiveSubscriptions.route)
     override fun openFeedFilters() = nav.navigate(Screen.FeedConfig.route)
     override fun openFeedFilterEdit() = nav.navigate(Screen.FeedFilterEdit.route)

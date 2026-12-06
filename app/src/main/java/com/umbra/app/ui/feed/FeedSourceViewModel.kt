@@ -7,8 +7,11 @@ import com.umbra.app.domain.feed.FeedFilter
 import com.umbra.app.domain.feed.FeedSource
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip51.ListSet
+import com.umbra.app.domain.nip51.favoriteRelaysOf
+import com.umbra.app.domain.relay.relayHostOf
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.repository.FeedRepository
+import com.umbra.app.domain.usecase.ObserveFavoriteRelaysUseCase
 import com.umbra.app.domain.usecase.ObserveFollowedHashtagsUseCase
 import com.umbra.app.domain.usecase.ObserveOwnListSetsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -49,33 +52,42 @@ data class FeedSwitcherState(
     val title: FeedTitle = FeedTitle.Everyone,
     val filters: List<FeedChoice> = emptyList(),
     val followSets: List<FeedChoice> = emptyList(),
-    val hashtags: List<FeedChoice> = emptyList()
+    val hashtags: List<FeedChoice> = emptyList(),
+    /** Favourite relays (NIP-51 kind 10012); [FeedChoice.id] is the relay URL. Picking one opens
+     * that relay's page rather than switching Home. */
+    val relays: List<FeedChoice> = emptyList()
 ) {
-    /** Nothing to switch to: the title is shown without the switcher affordance. */
-    val canSwitch: Boolean get() = filters.size + followSets.size + hashtags.size > 1
+    /** Nothing to switch to or open: the title is shown without the switcher affordance. */
+    val canSwitch: Boolean get() = filters.size + followSets.size + hashtags.size > 1 || relays.isNotEmpty()
 }
 
 /**
  * Home's feed-source switcher: the user's saved filters, then their follow sets (NIP-51 kind
- * 30000), then the hashtags they follow (NIP-51 interests). A read-only session has no follows,
- * so it's offered only the filters that don't depend on them.
+ * 30000), then the hashtags they follow (NIP-51 interests), then their favourite relays (NIP-51
+ * kind 10012), which open a relay page. A read-only session has no follows, so it's offered only
+ * the filters that don't depend on them.
  */
 @HiltViewModel
 class FeedSourceViewModel @Inject constructor(
     private val feedRepository: FeedRepository,
     userPreferences: UserPreferences,
     observeOwnListSets: ObserveOwnListSetsUseCase,
-    observeFollowedHashtags: ObserveFollowedHashtagsUseCase
+    observeFollowedHashtags: ObserveFollowedHashtagsUseCase,
+    observeFavoriteRelays: ObserveFavoriteRelaysUseCase
 ) : ViewModel() {
 
     val state: StateFlow<FeedSwitcherState> = combine(
         feedRepository.getAllFilters(),
         feedRepository.observeFeedSource(),
         observeOwnListSets(Event.KIND_FOLLOW_SET),
-        observeFollowedHashtags(),
+        combine(observeFollowedHashtags(), observeFavoriteRelays(), ::Pair),
         userPreferences.getPublicKeyFlow()
-    ) { filters, source, sets, hashtags, _ ->
-        feedSwitcherState(filters, source, sets, hashtags, canHaveFollows = userPreferences.canSignWithAmber())
+    ) { filters, source, sets, (hashtags, favoriteRelays), _ ->
+        feedSwitcherState(
+            filters, source, sets, hashtags,
+            canHaveFollows = userPreferences.canSignWithAmber(),
+            favoriteRelays = favoriteRelaysOf(favoriteRelays)
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedSwitcherState())
 
     fun selectFilter(id: String) {
@@ -96,7 +108,8 @@ internal fun feedSwitcherState(
     source: FeedSource,
     sets: List<ListSet>,
     hashtags: Set<String>,
-    canHaveFollows: Boolean
+    canHaveFollows: Boolean,
+    favoriteRelays: List<String> = emptyList()
 ): FeedSwitcherState {
     val active = filters.filter { it.isActive }
     val onFilters = source == FeedSource.Filters
@@ -120,6 +133,7 @@ internal fun feedSwitcherState(
         },
         hashtags = if (!canHaveFollows) emptyList() else hashtags.map { it.lowercase() }.distinct().sorted().map { tag ->
             FeedChoice(tag, tag, selected = source == FeedSource.Hashtag(tag))
-        }
+        },
+        relays = favoriteRelays.map { url -> FeedChoice(url, relayHostOf(url), selected = false) }
     )
 }
