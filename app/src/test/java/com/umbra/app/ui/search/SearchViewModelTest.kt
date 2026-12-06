@@ -87,6 +87,7 @@ class SearchViewModelTest {
             coordinatorFactory = InteractionActionsCoordinator.Factory(
                 userPreferences = userPreferences,
                 muteListRepository = muteListRepository,
+                contactListRepository = FakeContactListRepository(),
                 pinListRepository = FakePinListRepository(),
                 amberSignerGateway = FakeAmberSignerGateway(),
                 publishSignedEventUseCase = PublishSignedEventUseCase(

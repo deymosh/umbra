@@ -91,6 +91,7 @@ data class Event(
         const val KIND_PUBLIC_MESSAGE = 24 // NIP-A4
         const val KIND_INTERNAL_REFERENCE = 30 // NKBIP-03
         const val KIND_COMMENT = 1111 // NIP-22
+        const val KIND_REPORT = 1984 // NIP-56
         const val KIND_ZAP_REQUEST = 9734      // NIP-57
         const val KIND_ZAP_RECEIPT = 9735      // NIP-57
         const val KIND_MUTED_USERS = 10000    // NIP-51

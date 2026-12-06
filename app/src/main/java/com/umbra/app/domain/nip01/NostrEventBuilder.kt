@@ -5,6 +5,9 @@ import com.umbra.app.domain.nip21.resolveNostrUri
 import com.umbra.app.domain.nip30.CustomEmoji
 import com.umbra.app.domain.nip30.emojiTagsFor
 import com.umbra.app.domain.nip36.contentWarningTag
+import com.umbra.app.domain.nip56.ReportTarget
+import com.umbra.app.domain.nip56.ReportType
+import com.umbra.app.domain.nip56.reportTags
 import com.umbra.app.domain.nip92.ImetaTag
 import com.umbra.app.domain.nip92.toTag
 import com.umbra.app.domain.util.TrackingTokenSanitizer
@@ -860,6 +863,13 @@ object NostrEventBuilder {
             .toList()
         return buildUnsignedJson(kind = kind, tags = tags, content = "")
     }
+
+    /**
+     * NIP-56 report (kind 1984) on [target] of [type], with the reporter's optional [comment] as
+     * content. Reports are public and signed: anyone can read who reported what.
+     */
+    fun report(target: ReportTarget, type: ReportType, comment: String = ""): String =
+        buildUnsignedJson(kind = Event.KIND_REPORT, tags = reportTags(target, type), content = comment.trim())
 
     private fun buildUnsignedJson(
         kind: Int,

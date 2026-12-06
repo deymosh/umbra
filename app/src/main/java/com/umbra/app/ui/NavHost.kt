@@ -62,6 +62,10 @@ import com.umbra.app.ui.lists.FollowSetsViewModel
 import com.umbra.app.ui.hashtag.FollowedHashtagsScreen
 import com.umbra.app.ui.hashtag.FollowedHashtagsViewModel
 import com.umbra.app.ui.lists.LocalPeopleLists
+import com.umbra.app.ui.moderation.LocalModeration
+import com.umbra.app.ui.moderation.ModerationActions
+import com.umbra.app.ui.moderation.ModerationViewModel
+import com.umbra.app.ui.moderation.ReportSheet
 import com.umbra.app.ui.mutes.MuteListScreen
 import com.umbra.app.ui.mutes.MuteListViewModel
 import com.umbra.app.ui.emoji.EmojiPacksScreen
@@ -468,6 +472,32 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
             onDismiss = followSetsViewModel::closePicker
         )
     }
+    // One app-wide instance: every note menu's follow, mute-thread and report, and the profile's report.
+    val moderationViewModel: ModerationViewModel = hiltViewModel()
+    val followedPubkeys by moderationViewModel.followedPubkeys.collectAsStateWithLifecycle()
+    val canModerate by moderationViewModel.canModerate.collectAsStateWithLifecycle()
+    val moderationActions = remember(followedPubkeys, canModerate) {
+        if (canModerate) {
+            ModerationActions(
+                isFollowing = { it.lowercase() in followedPubkeys },
+                toggleFollow = moderationViewModel::toggleFollow,
+                muteThread = moderationViewModel::muteThread,
+                report = moderationViewModel::openReport
+            )
+        } else {
+            null
+        }
+    }
+    val reportTarget by moderationViewModel.reportTarget.collectAsStateWithLifecycle()
+    reportTarget?.let { target ->
+        ReportSheet(target = target, onSend = moderationViewModel::submitReport, onDismiss = moderationViewModel::closeReport)
+    }
+    val moderationContext = LocalContext.current
+    LaunchedEffect(moderationViewModel) {
+        moderationViewModel.messages.collect { message ->
+            Toast.makeText(moderationContext, message, Toast.LENGTH_SHORT).show()
+        }
+    }
     // The single collector of the user's NIP-30 emoji catalog (see LocalCustomEmojiGroups): one
     // ViewModel instance feeds the composer and the reaction picker through the local.
     val customEmojiCatalogViewModel: CustomEmojiCatalogViewModel = hiltViewModel()
@@ -479,6 +509,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
         LocalPeopleLists provides if (followSetsViewModel.canEdit) followSetsViewModel::openPicker else null,
         LocalHashtagNavigator provides navigator::openHashtag,
         LocalReadLater provides readLaterActions,
+        LocalModeration provides moderationActions,
         LocalTabReselections provides shell.reselections
     ) {
     UmbraShell(

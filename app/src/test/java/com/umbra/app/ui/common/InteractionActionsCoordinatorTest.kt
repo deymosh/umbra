@@ -17,6 +17,7 @@ import com.umbra.app.domain.nip51.MuteItem
 import com.umbra.app.domain.nip51.MuteList
 import com.umbra.app.domain.nip51.PinList
 import com.umbra.app.domain.usecase.DecryptOwnListItemsUseCase
+import com.umbra.app.testutil.fakes.FakeContactListRepository
 import com.umbra.app.testutil.fakes.FakeEventRepository
 import com.umbra.app.testutil.fakes.FakeNip44Gateway
 import com.umbra.app.testutil.fakes.FakeUserPreferences
@@ -75,6 +76,7 @@ class InteractionActionsCoordinatorTest {
         scope: CoroutineScope,
         userPreferences: FakeUserPreferences = FakeUserPreferences(initialPubkey = "a".repeat(64)),
         muteListRepository: RecordingMuteListRepository = RecordingMuteListRepository(),
+        contactListRepository: RecordingContactListRepository = RecordingContactListRepository(),
         pinListRepository: RecordingPinListRepository = RecordingPinListRepository(),
         amberSignerGateway: FakeAmberSignerGateway = FakeAmberSignerGateway(fakeSignedEventJson),
         broadcastRepository: RecordingBroadcastRepository = RecordingBroadcastRepository(),
@@ -83,6 +85,7 @@ class InteractionActionsCoordinatorTest {
     ): InteractionActionsCoordinator = InteractionActionsCoordinator(
         userPreferences = userPreferences,
         muteListRepository = muteListRepository,
+        contactListRepository = contactListRepository,
         pinListRepository = pinListRepository,
         amberSignerGateway = amberSignerGateway,
         publishSignedEventUseCase = PublishSignedEventUseCase(eventRepository, broadcastRepository, NoOpUmbraLogger),
@@ -131,6 +134,22 @@ class InteractionActionsCoordinatorTest {
         override fun getMuteList(pubkey: String): Flow<MuteList?> = flowOf(null)
         override suspend fun getCurrentMutedPubkeys(): Set<String> = emptySet()
         override fun clearAll() = Unit
+    }
+
+    private class RecordingContactListRepository(
+        private val followed: Set<String> = emptySet()
+    ) : FakeContactListRepository() {
+        val followCalls = mutableListOf<String>()
+        val unfollowCalls = mutableListOf<String>()
+        override suspend fun follow(pubkey: String): Result<Unit> {
+            followCalls += pubkey
+            return Result.success(Unit)
+        }
+        override suspend fun unfollow(pubkey: String): Result<Unit> {
+            unfollowCalls += pubkey
+            return Result.success(Unit)
+        }
+        override suspend fun getCurrentFollowedPubkeys(): Set<String> = followed
     }
 
     private class RecordingPinListRepository : PinListRepository {
@@ -224,6 +243,54 @@ class InteractionActionsCoordinatorTest {
         advanceUntilIdle()
 
         assertTrue(gateway.signEventCalls.single().first.contains("[\"t\",\"spam\"]"))
+    }
+
+    // ── editContactList ──
+
+    @Test
+    fun `given a signed follow when editContactList runs then the contact list gains the p tag and the cache commits after signing`() = runTest {
+        val gateway = FakeAmberSignerGateway(fakeSignedEventJson)
+        val existing = "c".repeat(64)
+        val target = "B".repeat(64)
+        val contacts = RecordingContactListRepository(followed = setOf(existing))
+        val coordinator = subject(scope = this, amberSignerGateway = gateway, contactListRepository = contacts)
+        var result: Result<Unit>? = null
+
+        coordinator.editContactList(target, follow = true, onDone = { result = it })
+        advanceUntilIdle()
+        awaitRealDispatch()
+        advanceUntilIdle()
+
+        val json = gateway.signEventCalls.single().first
+        assertTrue(json.contains("\"kind\":${Event.KIND_CONTACT_LIST}"))
+        assertTrue(json.contains("[\"p\",\"${target.lowercase()}\"]"))
+        assertTrue(json.contains("[\"p\",\"$existing\"]"))
+        assertEquals(listOf(target.lowercase()), contacts.followCalls)
+        assertTrue(result!!.isSuccess)
+    }
+
+    @Test
+    fun `given a refused sign when editContactList runs then nothing is committed and onRejected fires`() = runTest {
+        val contacts = RecordingContactListRepository()
+        val coordinator = subject(scope = this, amberSignerGateway = FakeAmberSignerGateway(null), contactListRepository = contacts)
+        var rejected = false
+
+        coordinator.editContactList("b".repeat(64), follow = false, onRejected = { rejected = true })
+        advanceUntilIdle()
+
+        assertTrue(rejected)
+        assertTrue(contacts.unfollowCalls.isEmpty())
+    }
+
+    @Test
+    fun `given the user's own pubkey when editContactList runs then nothing is signed`() = runTest {
+        val gateway = FakeAmberSignerGateway(fakeSignedEventJson)
+        val coordinator = subject(scope = this, amberSignerGateway = gateway)
+
+        coordinator.editContactList("a".repeat(64), follow = true)
+        advanceUntilIdle()
+
+        assertTrue(gateway.signEventCalls.isEmpty())
     }
 
     // ── Test 5: applyPinChange ──

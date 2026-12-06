@@ -1,5 +1,6 @@
 package com.umbra.app.data.repository
 
+import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip01.EventFilter
 import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.relay.normalizeRelayUrl
@@ -182,6 +183,26 @@ internal fun scopeAuthorsForRelay(
  * gossip in [computeAuthorsPerRelay] already relies on — later publishes to that participant will
  * include it.
  */
+internal fun computeInboxTargetRelays(
+    event: Event,
+    connectedRelayUrls: Set<String>,
+    inboxRelaysFor: (String) -> List<String>
+): Set<String> = computeInboxTargetRelays(inboxParticipantsOf(event), connectedRelayUrls, inboxRelaysFor)
+
+/**
+ * Whose inbox relays [event] should also reach: everyone it `p`-tags except its author. A NIP-56
+ * report's `p` names the person reported, so a report reaches nobody's inbox and stays on the
+ * reporter's own write relays.
+ */
+internal fun inboxParticipantsOf(event: Event): Set<String> =
+    if (event.kind == Event.KIND_REPORT) {
+        emptySet()
+    } else {
+        event.getTagValues("p")
+            .filter { it.isNotBlank() && !it.equals(event.pubkey, ignoreCase = true) }
+            .toSet()
+    }
+
 internal fun computeInboxTargetRelays(
     participantPubkeys: Set<String>,
     connectedRelayUrls: Set<String>,
