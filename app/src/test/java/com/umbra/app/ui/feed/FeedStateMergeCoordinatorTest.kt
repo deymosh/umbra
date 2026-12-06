@@ -5,6 +5,7 @@ package com.umbra.app.ui.feed
 import com.umbra.app.domain.feed.DefaultFeedFilters
 import com.umbra.app.domain.feed.FeedFilter
 import com.umbra.app.domain.feed.FeedSource
+import com.umbra.app.domain.feed.FeedTimeline
 import com.umbra.app.domain.feed.homeFeedFilter
 import com.umbra.app.domain.model.FeedNotesResult
 import com.umbra.app.domain.model.NoteView
@@ -72,6 +73,8 @@ class FeedStateMergeCoordinatorTest {
     private class ObservableFeedEventRepository(
         private val notes: Flow<FeedNotesResult>
     ) : EventRepository by FakeEventRepository() {
+        val requestedTimelines = mutableListOf<FeedTimeline?>()
+
         override fun observeFeedNotes(
             since: Long,
             limit: Int,
@@ -83,8 +86,9 @@ class FeedStateMergeCoordinatorTest {
             currentNpub: String?,
             currentUserPubkey: String?,
             followedHashtagsLower: Set<String>,
-            requiredHashtagsLower: Set<String>
-        ): Flow<FeedNotesResult> = notes
+            requiredHashtagsLower: Set<String>,
+            timeline: FeedTimeline?
+        ): Flow<FeedNotesResult> = notes.also { requestedTimelines += timeline }
     }
 
     private fun subject(
@@ -98,6 +102,7 @@ class FeedStateMergeCoordinatorTest {
         followedHashtags: Flow<Set<String>> = flowOf(emptySet()),
         displayLimit: MutableStateFlow<Int> = MutableStateFlow(300),
         uiState: MutableStateFlow<FeedState> = MutableStateFlow(FeedState(isLoading = true)),
+        timeline: MutableStateFlow<FeedTimeline> = MutableStateFlow(FeedTimeline.NOTES),
         onVisibleNotesComputed: (List<NoteView>) -> Unit = {}
     ): FeedStateMergeCoordinator = FeedStateMergeCoordinator(
         eventRepository = eventRepository,
@@ -107,18 +112,19 @@ class FeedStateMergeCoordinatorTest {
         userPreferences = userPreferences,
         homeFeedFilter = feedRepository.getActiveFilters().map { homeFeedFilter(it, feedSource) },
         followedHashtagsFlow = followedHashtags,
+        timeline = timeline,
         scope = scope,
         displayLimit = displayLimit,
         uiState = uiState,
         onVisibleNotesComputed = onVisibleNotesComputed
     )
 
-    private fun event(id: String, createdAt: Long = 1L): Event = Event(
+    private fun event(id: String, createdAt: Long = 1L, tags: List<List<String>> = emptyList()): Event = Event(
         id = id,
         pubkey = "b".repeat(64),
         createdAt = createdAt,
         kind = Event.KIND_TEXT_NOTE,
-        tags = emptyList(),
+        tags = tags,
         content = "hello",
         sig = "c".repeat(128)
     )
@@ -126,14 +132,17 @@ class FeedStateMergeCoordinatorTest {
     private fun noteView(
         id: String,
         createdAt: Long = 1L,
-        repostedAt: Long? = null
+        repostedAt: Long? = null,
+        replyTo: String? = null,
+        repostedBy: String? = null
     ): NoteView = NoteView(
-        event = event(id, createdAt = createdAt),
+        event = event(id, createdAt = createdAt, tags = listOfNotNull(replyTo?.let { listOf("e", it, "", "reply") })),
         authorProfile = null,
         reactionCount = 0,
         replyCount = 0,
         repostCount = 0,
-        repostedAt = repostedAt
+        repostedAt = repostedAt,
+        repostedByPubkey = repostedBy
     )
 
     /** [notesFlow] is `.flowOn(Dispatchers.IO)` and [FeedStateMergeCoordinator.computedFeedFlow]'s
@@ -273,6 +282,39 @@ class FeedStateMergeCoordinatorTest {
 
         assertEquals(listOf("past-note"), calls.last())
         assertEquals(listOf("past-note"), coordinator.computedFeedFlow.value.events.map { it.id })
+
+        job.cancel()
+    }
+
+    @Test
+    fun `given the Conversations tab when the feed is computed then the query asks for it and only replies outside reposts are visible`() = runTest {
+        val notesChannel = MutableSharedFlow<FeedNotesResult>(replay = 1)
+        val repository = ObservableFeedEventRepository(notesChannel)
+        val timeline = MutableStateFlow(FeedTimeline.NOTES)
+        val coordinator = subject(scope = backgroundScope, eventRepository = repository, timeline = timeline)
+
+        val job = launch { coordinator.computedFeedFlow.collect {} }
+        advanceUntilIdle()
+        val parent = "d".repeat(64)
+        val notes = FeedNotesResult(
+            notes = listOf(
+                noteView("top-level"),
+                noteView("reply", replyTo = parent),
+                noteView("reposted-reply", replyTo = parent, repostedBy = "e".repeat(64))
+            )
+        )
+        notesChannel.emit(notes)
+        awaitRealDispatch()
+        advanceUntilIdle()
+        assertEquals(listOf("top-level"), coordinator.computedFeedFlow.value.events.map { it.id })
+
+        timeline.value = FeedTimeline.CONVERSATIONS
+        awaitRealDispatch()
+        advanceUntilIdle()
+
+        assertEquals(FeedTimeline.CONVERSATIONS, repository.requestedTimelines.last())
+        assertEquals(FeedTimeline.CONVERSATIONS, coordinator.computedFeedFlow.value.timeline)
+        assertEquals(listOf("reply"), coordinator.computedFeedFlow.value.events.map { it.id })
 
         job.cancel()
     }

@@ -56,6 +56,9 @@ import com.umbra.app.ui.components.NotesTimelineContainer
 import com.umbra.app.ui.components.buildThreadDepthByEventId
 import com.umbra.app.ui.components.notesFeedSection
 import com.umbra.app.ui.components.UmbraPullToRefreshBox
+import com.umbra.app.ui.components.UmbraTabRow
+import com.umbra.app.domain.feed.FeedTimeline
+import kotlinx.coroutines.delay
 import com.umbra.app.ui.components.shareEventUrl
 import com.umbra.app.ui.common.ImmutableMapSnapshot
 import com.umbra.app.ui.common.awaitViewportPrefetchQuietWindow
@@ -89,7 +92,11 @@ fun FeedScreen(
     val reactionEmojis by viewModel.reactionEmojis.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    val timeline by viewModel.timeline.collectAsStateWithLifecycle()
+    // One list per tab, so switching back returns to where the user was reading.
+    val notesListState = rememberLazyListState()
+    val conversationsListState = rememberLazyListState()
+    val listState = if (timeline == FeedTimeline.NOTES) notesListState else conversationsListState
     val lifecycleOwner = LocalLifecycleOwner.current
     // Merges in quoted events resolved by viewport prefetch (see FeedViewModel.
     // prefetchViewportImages) that aren't part of the feed's own visible list — otherwise a
@@ -140,7 +147,12 @@ fun FeedScreen(
         { event: Event -> currentNavigator.quote(event.id) }
     }
     val onPinStable = remember(viewModel) { { event: Event -> viewModel.togglePin(event) } }
-    val filteredEvents = remember(feedState.events) { feedState.events.filter { it.isTopLevelFeedNote() } }
+    // Right after a tab switch the state still carries the old tab's notes until the new query
+    // emits; they must not land in the new tab's list (its keyed scroll position would follow them).
+    val showsSelectedTimeline = feedState.timeline == timeline
+    val filteredEvents = remember(feedState.events, showsSelectedTimeline) {
+        if (showsSelectedTimeline) feedState.events else emptyList()
+    }
     val threadDepthByEventId = remember(filteredEvents, eventsById) {
         buildThreadDepthByEventId(filteredEvents, eventsById)
     }
@@ -172,20 +184,34 @@ fun FeedScreen(
     LaunchedEffect(shouldLoadMore) {
         if (shouldLoadMore) viewModel.loadOlderFeed()
     }
+    // An empty feed has no "near the end" to scroll to: once it has had a moment to fill from the
+    // live REQ, page back from there instead (the view model widens each empty page).
+    val pageBackFromEmpty = showsSelectedTimeline && filteredEvents.isEmpty() && !feedState.isLoading &&
+        !feedState.isLoadingMore && !feedState.olderNotesExhausted
+    LaunchedEffect(pageBackFromEmpty) {
+        if (pageBackFromEmpty) {
+            delay(EMPTY_FEED_SETTLE_MS)
+            viewModel.loadOlderFeed()
+        }
+    }
     // Home tab re-tapped while the feed is showing.
     OnTabReselect { listState.scrollToTopImmediate() }
     // Index 0 with no offset: a fling passing through index 0 still carries an offset, so only a
     // real rest at the top reads as "at top".
-    val isAtTop by remember {
+    val isAtTop by remember(listState) {
         derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
     }
     // The newest note the user has seen at the top. Notes arriving above it while they read
     // further down don't move the list (rows are keyed), they're counted for the pill instead.
-    var newestSeenEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    var newestSeenNoteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var newestSeenConversationId by rememberSaveable { mutableStateOf<String?>(null) }
+    val newestSeenEventId = if (timeline == FeedTimeline.NOTES) newestSeenNoteId else newestSeenConversationId
+    // Read inside the long-lived snapshotFlow below, which must see the current tab's value.
+    val latestNewestSeenEventId by rememberUpdatedState(newestSeenEventId)
     val newestEventId = filteredEvents.firstOrNull()?.id
     LaunchedEffect(isAtTop, newestEventId) {
-        if (isAtTop) {
-            newestSeenEventId = newestEventId
+        if (isAtTop && newestEventId != null) {
+            if (timeline == FeedTimeline.NOTES) newestSeenNoteId = newestEventId else newestSeenConversationId = newestEventId
             viewModel.onFeedAtTop()
         }
     }
@@ -197,7 +223,7 @@ fun FeedScreen(
         snapshotFlow {
             val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
             first != null && first.index > 0 && first.offset == 0 &&
-                first.key == newestSeenEventId && !listState.isScrollInProgress
+                first.key == latestNewestSeenEventId && !listState.isScrollInProgress
         }
             .distinctUntilChanged()
             .collect { slideIn -> if (slideIn) listState.scrollToItem(0) }
@@ -257,7 +283,10 @@ fun FeedScreen(
             // Another feed starts at its newest note, not at the old feed's scroll position.
             val switchTo = { select: () -> Unit ->
                 select()
-                scope.launch { listState.scrollToTopImmediate() }
+                scope.launch {
+                    notesListState.scrollToTopImmediate()
+                    conversationsListState.scrollToTopImmediate()
+                }
                 Unit
             }
             FeedSourceSheet(
@@ -269,6 +298,12 @@ fun FeedScreen(
                 onDismissRequest = { showFeedSwitcher = false }
             )
         }
+
+        HomeTimelineTabs(
+            selected = timeline,
+            onSelect = viewModel::selectTimeline,
+            onReselect = { scope.launch { listState.scrollToTopImmediate() } }
+        )
 
         if (feedState.showFeedErrorBanner) {
             feedState.errorMessage?.let { message ->
@@ -295,18 +330,19 @@ fun FeedScreen(
             // is now a subtitle on the same empty state instead of gating what's shown.
             //
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                EmptyState(
-                    title = stringResource(R.string.no_events_yet),
-                    message = if (feedState.isLoading) {
-                        stringResource(R.string.connecting_relays)
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+                // Nothing to say while the other tab's notes are being swapped out.
+                if (showsSelectedTimeline) {
+                    FeedEmptyState(
+                        timeline = timeline,
+                        isConnecting = feedState.isLoading,
+                        isSearchingOlder = feedState.isLoadingMore,
+                        nothingFound = feedState.olderNotesExhausted,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         } else {
-            val showScrollToTop by remember {
+            val showScrollToTop by remember(listState) {
                 derivedStateOf { listState.firstVisibleItemIndex > 5 }
             }
             val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
@@ -380,6 +416,52 @@ fun FeedScreen(
         }
     }
 }
+
+/** Notes (top-level posts) and Conversations (replies) tabs under Home's top bar. */
+@Composable
+internal fun HomeTimelineTabs(
+    selected: FeedTimeline,
+    onSelect: (FeedTimeline) -> Unit,
+    onReselect: () -> Unit = {}
+) {
+    UmbraTabRow(
+        labels = FeedTimeline.entries.map { stringResource(it.label()) },
+        selectedIndex = FeedTimeline.entries.indexOf(selected),
+        onSelect = { onSelect(FeedTimeline.entries[it]) },
+        onReselect = onReselect
+    )
+}
+
+private fun FeedTimeline.label(): Int = when (this) {
+    FeedTimeline.NOTES -> R.string.home_tab_notes
+    FeedTimeline.CONVERSATIONS -> R.string.home_tab_conversations
+}
+
+/** Home with nothing to show: still connecting, paging further back, or nothing in the span searched. */
+@Composable
+internal fun FeedEmptyState(
+    timeline: FeedTimeline,
+    isConnecting: Boolean,
+    isSearchingOlder: Boolean,
+    nothingFound: Boolean,
+    modifier: Modifier = Modifier
+) {
+    EmptyState(
+        title = stringResource(
+            if (timeline == FeedTimeline.NOTES) R.string.no_events_yet else R.string.no_conversations_yet
+        ),
+        message = when {
+            isConnecting -> stringResource(R.string.connecting_relays)
+            nothingFound -> stringResource(R.string.feed_empty_nothing_found)
+            isSearchingOlder -> stringResource(R.string.feed_empty_searching_older)
+            else -> null
+        },
+        modifier = modifier
+    )
+}
+
+// Long enough for a newly chosen feed's live REQ to answer over Tor before paging back.
+private const val EMPTY_FEED_SETTLE_MS = 4_000L
 
 @Composable
 private fun ScrollToTopPill(

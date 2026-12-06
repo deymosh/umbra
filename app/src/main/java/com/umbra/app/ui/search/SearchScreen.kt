@@ -26,13 +26,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -54,7 +50,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +64,7 @@ import com.umbra.app.domain.search.HashtagSuggestion
 import com.umbra.app.domain.search.MIN_SEARCH_QUERY_LENGTH
 import com.umbra.app.ui.components.EmptyState
 import com.umbra.app.ui.components.PersonRow
+import com.umbra.app.ui.components.UmbraTabRow
 import com.umbra.app.ui.components.privateKeyboardOptions
 import com.umbra.app.ui.components.shareEventUrl
 import com.umbra.app.ui.components.truncatePublicKey
@@ -76,7 +72,6 @@ import com.umbra.app.ui.feed.EventCard
 import com.umbra.app.ui.nav.AppNavigator
 import com.umbra.app.ui.nav.OnTabReselect
 import com.umbra.app.ui.theme.MonoStyle
-import com.umbra.app.ui.theme.UmbraTheme
 
 /**
  * The Search tab's root. Relay searches run while it is started (on screen), so leaving the tab
@@ -436,30 +431,11 @@ private fun DirectTargetRow(target: NostrUriEntity, identifier: String, onClick:
 
 @Composable
 private fun SearchSectionTabs(selected: SearchSection, onSelect: (SearchSection) -> Unit) {
-    val selectedIndex = SearchSection.entries.indexOf(selected)
-    PrimaryTabRow(
-        selectedTabIndex = selectedIndex,
-        containerColor = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        indicator = {
-            TabRowDefaults.PrimaryIndicator(
-                modifier = Modifier.tabIndicatorOffset(selectedIndex, matchContentSize = true),
-                width = Dp.Unspecified,
-                color = UmbraTheme.colors.corona
-            )
-        },
-        divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
-    ) {
-        SearchSection.entries.forEach { section ->
-            Tab(
-                selected = section == selected,
-                onClick = { onSelect(section) },
-                selectedContentColor = MaterialTheme.colorScheme.onSurface,
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                text = { Text(stringResource(section.label()), style = MaterialTheme.typography.titleSmall) }
-            )
-        }
-    }
+    UmbraTabRow(
+        labels = SearchSection.entries.map { stringResource(it.label()) },
+        selectedIndex = SearchSection.entries.indexOf(selected),
+        onSelect = { onSelect(SearchSection.entries[it]) }
+    )
 }
 
 private fun SearchSection.label(): Int = when (this) {

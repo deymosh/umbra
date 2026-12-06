@@ -173,8 +173,10 @@ fun LazyListScope.notesFeedSection(
                 val event = row.event
                 val parentId = event.getParentEventId()
                 val parentEvent = parentId?.let { eventsById[it] }
-                val replyToProfile = parentEvent?.let { profileForPubkey(it.pubkey) }
-                val replyToLabel = replyToProfile?.getUserDisplayName() ?: parentEvent?.pubkey?.take(8)
+                // The parent itself is rarely loaded in a feed of replies; its author is in the tags.
+                val replyToPubkey = parentEvent?.pubkey ?: event.replyTargetAuthor()
+                val replyToProfile = replyToPubkey?.let { profileForPubkey(it) }
+                val replyToLabel = replyToProfile?.getUserDisplayName() ?: replyToPubkey?.truncatePublicKey()
                 // Permanently stable closure identity (remember with no keys), reading eventsById/
                 // profileForPubkey through rememberUpdatedState instead of capturing them directly —
                 // keying remember() on eventsById/profileForPubkey (as before) produced a *new* lambda on

@@ -35,6 +35,11 @@
     <string name="connecting_relays">Connecting to your relays over Tor. Notes appear as they arrive.</string>
     <string name="configure_relays">Configure relays</string>
     <string name="no_events_yet">No notes yet</string>
+    <string name="home_tab_notes">Notes</string>
+    <string name="home_tab_conversations">Conversations</string>
+    <string name="no_conversations_yet">No conversations yet</string>
+    <string name="feed_empty_searching_older">Looking further back…</string>
+    <string name="feed_empty_nothing_found">Nothing here in the last two years.</string>
     <string name="search_no_results">No results for “%1$s”</string>
     <string name="no_more_notes_found">You\'ve reached the beginning</string>
     <string name="back_to_top">Back to top</string>

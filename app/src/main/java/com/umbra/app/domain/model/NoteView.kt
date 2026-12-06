@@ -48,7 +48,12 @@ data class NoteView(
      * overflow menu (see RepostBanner/EventCard) needs the actual event, not just its id, so it
      * can offer the exact same actions a normal note's menu does (copy content/json, pin, delete).
      */
-    val repostEvent: Event? = null
+    val repostEvent: Event? = null,
+    /**
+     * Profile of the author this note replies to ([Event.replyTargetAuthor]) — null for a
+     * top-level note, or when that author's kind-0 metadata has not been fetched yet.
+     */
+    val replyToProfile: UserProfile? = null
 ) {
     /**
      * Where this row sits in a feed: the created_at of the feed event that put it there — the

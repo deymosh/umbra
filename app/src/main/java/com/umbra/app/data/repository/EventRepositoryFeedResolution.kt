@@ -249,7 +249,8 @@ internal fun buildIndexedNoteViews(
         repostedByPubkey = r.repostedByPubkey,
         repostedByProfile = r.repostedByPubkey?.let { profilesByPubkey[it.lowercase()] },
         repostedAt = r.repostedAt,
-        repostEvent = r.repostEvent
+        repostEvent = r.repostEvent,
+        replyToProfile = r.targetEvent.replyTargetAuthor()?.let { profilesByPubkey[it] }
     )
 }
 

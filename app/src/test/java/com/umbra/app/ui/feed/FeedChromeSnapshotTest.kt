@@ -10,6 +10,9 @@ import com.umbra.app.ui.components.ErrorBanner
 import com.umbra.app.ui.snapshot.SnapshotFixtures
 import com.umbra.app.ui.snapshot.SnapshotHost
 import com.umbra.app.ui.snapshot.PHONE
+import com.umbra.app.ui.snapshot.NARROW_PHONE
+import com.umbra.app.domain.feed.FeedTimeline
+import com.umbra.app.ui.components.truncatePublicKey
 import com.umbra.app.ui.snapshot.SNAPSHOT_SDK
 import com.umbra.app.ui.snapshot.snapshot
 import org.junit.Test
@@ -71,12 +74,12 @@ class FeedChromeSnapshotTest {
                             onSwitchFeed = {},
                             onAvatarClick = {}
                         )
+                        HomeTimelineTabs(selected = FeedTimeline.NOTES, onSelect = {})
                         ErrorBanner(message = "relay.damus.io stopped responding. Tap for details.", onDismiss = {}, onClick = {})
-                        SnapshotFixtures.feed.forEach { (event, profile) ->
+                        SnapshotFixtures.feed.filterNot { (event, _) -> event == SnapshotFixtures.reply }.forEach { (event, profile) ->
                             EventCard(
                                 event = event,
                                 userProfile = profile,
-                                replyToProfile = if (event == SnapshotFixtures.reply) SnapshotFixtures.alice else null,
                                 userRepository = SnapshotFixtures.userRepository,
                                 torDataSourceFactory = SnapshotFixtures.tors,
                                 replyCount = 12,
@@ -89,6 +92,69 @@ class FeedChromeSnapshotTest {
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * The Conversations tab at 360dp: one reply whose parent author has a profile, one whose
+     * parent author is only known by key (the "Replying to" line falls back to it).
+     */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun conversationsNarrow() {
+        val unknownAuthor = "9f".repeat(32)
+        val replyToStranger = SnapshotFixtures.note(
+            id = "e4",
+            pubkey = SnapshotFixtures.ALICE,
+            content = "Same here, the shadow bands right before second contact were unreal.",
+            agoSeconds = 25 * 60,
+            tags = listOf(listOf("e", "e9".padEnd(64, '0'), "", "reply"), listOf("p", unknownAuthor))
+        )
+        snapshot("FeedChrome_conversationsNarrow") {
+            SnapshotHost {
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    FeedTopBar(SnapshotFixtures.bob, SnapshotFixtures.BOB, 14, true, true, false, FeedSwitcherFixtures.following, {}, {})
+                    HomeTimelineTabs(selected = FeedTimeline.CONVERSATIONS, onSelect = {})
+                    listOf(
+                        Triple(replyToStranger, SnapshotFixtures.alice, null),
+                        Triple(SnapshotFixtures.reply, SnapshotFixtures.carol, SnapshotFixtures.alice)
+                    ).forEach { (event, profile, replyTo) ->
+                        EventCard(
+                            event = event,
+                            userProfile = profile,
+                            replyToProfile = replyTo,
+                            replyToLabel = if (replyTo == null) unknownAuthor.truncatePublicKey() else null,
+                            userRepository = SnapshotFixtures.userRepository,
+                            torDataSourceFactory = SnapshotFixtures.tors,
+                            replyCount = 2,
+                            reactionCount = 5,
+                            currentUserPubkey = SnapshotFixtures.BOB,
+                            animateAvatars = false
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** An empty Conversations tab paging further back than the live REQ's first day. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun conversationsEmptyNarrow() {
+        snapshot("FeedChrome_conversationsEmptyNarrow") {
+            SnapshotHost {
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    FeedTopBar(SnapshotFixtures.bob, SnapshotFixtures.BOB, 14, true, true, false, FeedSwitcherFixtures.following, {}, {})
+                    HomeTimelineTabs(selected = FeedTimeline.CONVERSATIONS, onSelect = {})
+                    FeedEmptyState(
+                        timeline = FeedTimeline.CONVERSATIONS,
+                        isConnecting = false,
+                        isSearchingOlder = true,
+                        nothingFound = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
         }

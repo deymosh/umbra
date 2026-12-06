@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A Search tab between Home and Notifications, also available in read-only sessions: People (cached profiles plus a NIP-50 kind-0 search), Notes (cached notes plus NIP-50 note search, with your mute list applied) and Hashtags (the query, your followed hashtags, tags on matching notes). A pasted npub, nprofile, note or nevent opens directly. Recent searches are kept on-device, encrypted, removable one by one or all at once, and wiped on logout. Relay searches run only while the tab is on screen
 - A feed switcher in Home's top bar: your saved filters (Following and Global to start), your follow sets and the hashtags you follow. Your feed filters' hiding rules (mutes, NSFW, excluded tags) apply to every choice, and the choice is remembered across launches, encrypted, until logout
 - A Following filter (the people you follow plus posts carrying a hashtag you follow) is seeded next to Global and starts active for signed-in sessions; read-only sessions start on Global. Installs that already have filters get it once, switched off, and a deleted Following never comes back
+- Notes and Conversations tabs on Home, for whichever feed is selected: Notes shows posts and reposts, Conversations shows replies, each with a "Replying to" line naming the author it answers. Both read the feed's existing relay subscription. Each tab keeps its scroll position; the app opens on Notes
 
 ### Changed
 
@@ -48,6 +49,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Kotlin compiler warnings are now errors, and the existing warnings were fixed
 - Switching to another kind of feed (another filter's scope, a follow set, a hashtag) asks relays for its recent notes again, instead of only for what's newer than the previous feed had reached
 - A follow-set feed no longer also asks relays for your followed hashtags, which only the Following feed shows
+- Replies no longer take up room in Home's notes window before being hidden, so a reply-heavy follow list fills the feed with more posts
+- A feed with nothing in its first day (a quiet hashtag or follow set, an empty Conversations tab) looks further back instead of staying empty, and says so when two years turn up nothing
+- "Replying to" names the replied-to author even when the parent note isn't loaded, instead of showing part of an event id
 
 ## [0.1.0] - 2026-09-05
 

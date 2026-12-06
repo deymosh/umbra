@@ -28,8 +28,8 @@ The chain lives in `FeedStateMergeCoordinator` (owned by `FeedViewModel`):
 ```kotlin
 private val notesFlow: SharedFlow<FeedNotesResult> = combine(
     displayLimit, userPreferences.getPublicKeyFlow(), homeFeedFilterFlow,
-    syncedQueryMutesFlow, combine(feedAuthorsFlow, followedHashtagsFlow, ::Pair),
-) { limit, currentPubkeyRaw, mergedFilter, (syncedMutedPubkeys, syncedMutedHashtags), (feedAuthors, followedHashtags) ->
+    syncedQueryMutesFlow, combine(feedAuthorsFlow, followedHashtagsFlow, timeline, ::Triple),
+) { limit, currentPubkeyRaw, mergedFilter, (syncedMutedPubkeys, syncedMutedHashtags), (feedAuthors, followedHashtags, selectedTimeline) ->
     eventRepository.observeFeedNotes(
         since = 0L, limit = limit,
         authors = if (mergedFilter.isScoped) feedAuthors else emptySet(),
@@ -37,7 +37,8 @@ private val notesFlow: SharedFlow<FeedNotesResult> = combine(
         // ... excludedHashtagsLower, hideNsfw, currentNpub, currentUserPubkey,
         followedHashtagsLower = if (mergedFilter.scopeToFollows) followedHashtags else emptySet(),
         requiredHashtagsLower = mergedFilter.requiredHashtags,
-    )
+        timeline = selectedTimeline,
+    ).map { selectedTimeline to it }
 }.flatMapLatest { it }.flowOn(Dispatchers.IO).shareIn(scope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 ```
 
@@ -51,11 +52,18 @@ fun observeFeedNotes(
     mutedPubkeys: Set<String> = emptySet(), excludedHashtagsLower: Set<String> = emptySet(),
     includeMentions: Boolean = true, hideNsfw: Boolean = true,
     currentNpub: String? = null, currentUserPubkey: String? = null,
-    desiredTagsLower: Set<String> = emptySet(),
-): Flow<List<NoteView>>
+    followedHashtagsLower: Set<String> = emptySet(), requiredHashtagsLower: Set<String> = emptySet(),
+    timeline: FeedTimeline? = null,
+): Flow<FeedNotesResult>
 ```
 
 **Adding a new feed-affecting filter (a new exclusion, a new scope) means adding a parameter here and threading it through `notesFlow`'s `combine` inputs** — not writing a new `FeedFilter` subtype or a parallel filtering class. Don't filter inside `EventRepositoryImpl`'s internals beyond what's passed in; it's designed to take these as caller-supplied parameters (see `nostr-nip-implementation`'s step 7 for the same rule from the NIP-implementation side).
+
+## Notes / Conversations: a query parameter, not a view filter
+
+`domain/feed/FeedTimeline.kt` (`NOTES`: top-level posts, pictures, reposts; `CONVERSATIONS`: kind-1 replies) is Home's tab. It reaches `selectHybridFeedNotes` through `observeFeedNotes(timeline = …)` and is applied **before** `limit`, so one tab's events never fill the other's render window — don't split a feed by filtering the screen's list afterwards. `FeedViewModel` keeps the tab in `SavedStateHandle` (survives process death, not a cold launch) and resets paging on a switch; `ComputedFeedSnapshot`/`FeedState` carry the `timeline` their notes were selected for, and `FeedScreen` renders only when it matches the selected tab (one `LazyListState` per tab). Both tabs read the same relay REQ. A reply's "Replying to" author comes from `Event.replyTargetAuthor()` → `NoteView.replyToProfile`, and missing ones are hydrated with the feed's authors.
+
+An empty feed (no note to page back from) pages through `FeedViewModel.loadOlderIntoEmptyFeed`/`nextEmptyFeedPage`: contiguous windows from the end of the live REQ's first day, doubling per empty page, `olderNotesExhausted` after the last. A new paged feed should reuse that rather than requiring ≥1 note to page.
 
 ## Pin lists are not in `notesFlow`
 
