@@ -26,7 +26,7 @@ Legend:
 | 29 | Relay-based Groups | YES | PARTIAL | On hold — kind constants present; group UX and controls incomplete. Deliberately deferred (large feature, not started this pass). |
 | 30 | Custom Emoji | YES | YES | `nip30` parses `emoji` tags for `:shortcode:` rendering in notes and custom-emoji reactions (`EmojiReactionPickerSheet`). `ObserveOwnCustomEmojisUseCase` loads the user's kind-`10030` list and the kind-`30030` sets it references; the composer suggests matching emoji while a `:query` is typed and `emojiTagsFor` adds an `emoji` tag only for shortcodes the note actually uses. |
 | 32 | Labeling | YES | NO | No label event workflow implemented. |
-| 36 | Sensitive Content | YES | YES | `domain/nip36` reads/builds the `content-warning` tag; feed's NSFW filter hides posts carrying it; composer's media upload dialog has a "mark as sensitive" toggle that attaches it to the note on publish. |
+| 36 | Sensitive Content | YES | YES | `domain/nip36` reads/builds the `content-warning` tag; feed's NSFW filter hides posts carrying it; every note surface (cards, quotes, Media grid) shows them behind a reveal card, as it does `#nsfw` notes while the Home filter hides NSFW, and Notifications show the warning instead of the text; composer's media upload dialog has a "mark as sensitive" toggle that attaches it to the note on publish. |
 | 38 | User Statuses | YES | NO | No dedicated status publishing/subscription flow. |
 | 39 | Linking Profiles to Other Platforms | YES | NO | No external identity verification flow. |
 | 40 | Expiration Timestamp | YES | NO | No explicit expiration enforcement logic. |

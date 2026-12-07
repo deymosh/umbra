@@ -110,6 +110,10 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
   Pinned tab is gone), and a Media grid replacing Pictures: NIP-68 pictures, NIP-71 videos and
   notes linking an image or video, three to a row, content warnings veiled. NIP-71 posts got a
   video body so a grid cell opens to something playable.
+- ✅ Sensitive content veiled on every surface: one rule (`sensitiveContentWarning`) gives the
+  reveal card to a note with a NIP-36 warning, and to an `#nsfw` note while the Home filter's Hide
+  NSFW is on, wherever it renders (hashtag and relay pages, search, threads, profiles, quotes, the
+  Media grid, the composer's reply preview), the user's own notes included. Notifications show the warning in place of the text.
 
 ## Phase 5: larger features
 

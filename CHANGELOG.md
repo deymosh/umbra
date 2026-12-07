@@ -61,7 +61,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Search moved from the home feed's top bar into the Search tab
 - Home's top bar shows the feed's name instead of the umbra wordmark; the optional panic wipe is now a long-press on that name
 - The seeded unscoped filter is called Global (it was Default)
-- While NSFW is hidden, a hashtag page shows its `#nsfw` notes behind a tap-to-reveal card instead of leaving them out
+- While NSFW is hidden, `#nsfw` notes that reach any screen (hashtag and relay pages, search, threads, profiles, the Media grid, quoted notes, the composer's reply preview, your own notes too) show behind a tap-to-reveal card instead of in full, following the Home filter's Hide NSFW switch
+- Notifications no longer print a sensitive note's text (a NIP-36 content warning, or `#nsfw` while NSFW is hidden): the row shows the warning, and opening it shows the note behind its reveal card
 - A hashtag page that finds nothing older pages back in contiguous 90-, 180- and 360-day windows instead of re-searching overlapping ones
 
 ### Fixed

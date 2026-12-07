@@ -208,7 +208,7 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP-25 | Reactions | ✅ Implemented | Reaction event types and engagement flow are in the domain and feed path |
 | NIP-27 | Text Note References | ✅ Implemented | Mention/reference parsing and rendering, plus outgoing `p`/`q` tagging on compose |
 | NIP-30 | Custom Emoji | ✅ Implemented | `:shortcode:` emoji render in notes and reactions; the composer suggests your own emoji (kind-`10030` list plus referenced `30030` sets) as you type `:` and tags the ones a note uses |
-| NIP-36 | Sensitive Content | ✅ Implemented | Reads/builds the `content-warning` tag; wired into the feed's NSFW filter, the hashtag page's `#nsfw` reveal card and the composer's "mark as sensitive" toggle |
+| NIP-36 | Sensitive Content | ✅ Implemented | Reads/builds the `content-warning` tag; wired into the feed's NSFW filter, a reveal card on every note surface (also for `#nsfw` notes while NSFW is hidden), veiled notification snippets and the composer's "mark as sensitive" toggle |
 | NIP-42 | Client Authentication | ✅ Implemented | AUTH challenge/response, with active subscriptions replayed to the relay after a successful login |
 | NIP-44 | Encrypted payloads | ⏳ Partial | Envelope model and domain scaffold exist; cryptographic payload pipeline remains incomplete |
 | NIP-45 | Counting results | ✅ Implemented | COUNT asked only of relays advertising NIP-45; profile note/follower counts (merged by maximum, never summed) and per-relay "stored for you" counts on Relay details. Threads count from the events they already download. HyperLogLog (`hll`) merging not supported |
