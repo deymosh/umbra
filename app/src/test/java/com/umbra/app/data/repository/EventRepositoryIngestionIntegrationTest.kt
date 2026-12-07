@@ -388,7 +388,8 @@ class EventRepositoryIngestionIntegrationTest {
                     signedZapRequestJson: String?,
                     comment: String?
                 ) = Result.failure<String>(IllegalStateException("offline"))
-            }
+            },
+            blockedRelays = com.umbra.app.domain.repository.BlockedRelaysRepository.NONE
         )
         return Harness(repository, nostrClient, eventDao, eventTagDao, userRepository, userPreferences, backfillAnchorClearer)
     }

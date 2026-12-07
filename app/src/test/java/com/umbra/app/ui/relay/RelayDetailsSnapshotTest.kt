@@ -8,6 +8,7 @@ import com.umbra.app.domain.relay.RelayIssue
 import com.umbra.app.domain.relay.RelayIssueKind
 import com.umbra.app.domain.relay.RelayRequestInfo
 import com.umbra.app.domain.relay.SubscriptionType
+import com.umbra.app.ui.snapshot.NARROW_PHONE
 import com.umbra.app.ui.snapshot.PHONE
 import com.umbra.app.ui.snapshot.SNAPSHOT_SDK
 import com.umbra.app.ui.snapshot.SnapshotFixtures
@@ -75,7 +76,29 @@ class RelayDetailsSnapshotTest {
             onNavigateBack = {}, onRefreshInfo = {}, onManageRelay = {}, onOpenUrl = {},
             isFavorite = true,
             canEditFavorite = true,
-            onBrowse = {}
+            onBrowse = {},
+            onToggleBlock = {}
+        )
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun blocked() = snapshot("RelayDetails_blocked") {
+        RelayDetailsContent(
+            relay = relay,
+            ownerName = "Damus",
+            onOpenOwner = {},
+            relaysLoaded = true,
+            connectionState = RelayConnectionIndicatorState.BLOCKED,
+            ownCounts = null,
+            isInfoLoading = false,
+            refreshResult = null,
+            requests = emptyList(),
+            issues = emptyList(),
+            currentUserPubkey = SnapshotFixtures.BOB,
+            onNavigateBack = {}, onRefreshInfo = {}, onManageRelay = {}, onOpenUrl = {},
+            isBlocked = true,
+            onToggleBlock = {}
         )
     }
 }

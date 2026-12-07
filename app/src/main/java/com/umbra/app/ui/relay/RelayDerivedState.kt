@@ -14,7 +14,10 @@ enum class RelayConnectionIndicatorState {
     // connect at all, so CONNECTED/CONNECTING/FAILED (all implying a live connection
     // attempt) would misrepresent it, especially with a stale CONNECTED/CONNECTING issue
     // left over from before the user disabled it.
-    DISABLED
+    DISABLED,
+    // The user blocked the relay (NIP-51 kind 10006): Umbra never contacts it, whatever its
+    // roles or switch say.
+    BLOCKED
 }
 
 private val RELAY_CONNECTION_FAILURE_KINDS = setOf(
@@ -30,9 +33,12 @@ internal fun resolveRelayConnectionIndicatorState(
     relayUrl: String,
     isEnabled: Boolean,
     connectedRelayUrls: Set<String>,
-    relayIssues: List<RelayIssue>
+    relayIssues: List<RelayIssue>,
+    blockedRelayUrls: Set<String> = emptySet()
 ): RelayConnectionIndicatorState {
     val normalizedRelayUrl = normalizeRelayUrl(relayUrl)
+
+    if (normalizedRelayUrl in blockedRelayUrls) return RelayConnectionIndicatorState.BLOCKED
 
     if (!isEnabled) {
         // Disabled relays can still be connected momentarily while a disconnect is in
@@ -60,7 +66,9 @@ internal data class RelayDerivedStateInputs(
     val relays: List<Relay>,
     val connectedRelayUrls: Set<String>,
     val relayIssues: List<RelayIssue>,
-    val relayRequests: List<RelayRequestInfo>
+    val relayRequests: List<RelayRequestInfo>,
+    /** Normalized URLs of the relays the user blocked. */
+    val blockedRelayUrls: Set<String> = emptySet()
 )
 
 internal data class RelayDerivedState(
@@ -130,7 +138,8 @@ internal fun computeRelayDerivedState(inputs: RelayDerivedStateInputs): RelayDer
             relayUrl = relay.url,
             isEnabled = relay.isEnabled,
             connectedRelayUrls = normalizedConnectedRelayUrls,
-            relayIssues = inputs.relayIssues
+            relayIssues = inputs.relayIssues,
+            blockedRelayUrls = inputs.blockedRelayUrls
         )
     }
 

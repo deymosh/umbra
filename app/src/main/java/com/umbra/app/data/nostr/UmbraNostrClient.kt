@@ -12,6 +12,8 @@ import com.umbra.app.domain.relay.RelayIssueKind
 import com.umbra.app.domain.relay.RelayPublishResult
 import com.umbra.app.domain.relay.RelayRequestInfo
 import com.umbra.app.domain.relay.TorCircuitHealthTracker
+import com.umbra.app.domain.relay.normalizeRelayUrl
+import com.umbra.app.domain.repository.BlockedRelaysRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import javax.inject.Named
@@ -96,8 +98,12 @@ class UmbraNostrClient @Inject constructor(
     @Named("tor") protected val torClient: OkHttpClient,
     protected val orBotCheck: OrBotConnectivityCheck,
     internal val throwawayAuthSigner: ThrowawayAuthSignerImpl,
-    internal val trafficMeter: TrafficMeter = TrafficMeter()
+    internal val trafficMeter: TrafficMeter = TrafficMeter(),
+    private val blockedRelays: BlockedRelaysRepository = BlockedRelaysRepository.NONE
 ) : NostrClient {
+
+    /** [connect] refused a relay the user blocked. */
+    class BlockedRelayException : IllegalStateException("Relay is blocked")
 
     companion object {
         // internal (not private): read from RelayMessageHandling.kt's moved onWebSocket*/handle*
@@ -215,6 +221,19 @@ class UmbraNostrClient @Inject constructor(
     // and redialed relays the user had just disabled or removed, and reopened sockets after
     // logout — disconnectAll even cleared the cooldown that would otherwise have stopped them.
     internal val pendingReconnects = ConcurrentHashMap<String, Job>()
+
+    init {
+        // A relay blocked while a socket to it is open (or a redial is pending) is dropped at
+        // once, whichever path dialed it: the relay list, a relay page, a hint.
+        clientScope.launch {
+            blockedRelays.blockedRelays.collect { blocked ->
+                if (blocked.isEmpty()) return@collect
+                (webSockets.keys + pendingReconnects.keys)
+                    .filter { normalizeRelayUrl(it) in blocked }
+                    .forEach(::forgetRelay)
+            }
+        }
+    }
 
     internal fun scheduleReconnect(relayUrl: String, delayMs: Long, action: suspend () -> Unit) {
         val job = clientScope.launch(start = CoroutineStart.LAZY) {
@@ -413,6 +432,12 @@ class UmbraNostrClient @Inject constructor(
      * batched-parallel-dial pacing in connectToEnabledRelays keeps working as designed.
      */
     override fun connect(relayUrl: String): Result<Unit> = runCatching {
+        // The one dial point, so a relay the user blocked (NIP-51 kind 10006) is refused here
+        // whichever path asked for it.
+        if (blockedRelays.isBlocked(relayUrl)) {
+            cancelPendingReconnect(relayUrl)
+            throw BlockedRelayException()
+        }
         if (!dialingRelays.add(relayUrl)) {
             logger.d { "Dial already in flight for ${scrubUrlForLogs(relayUrl)} - skip" }
             return@runCatching
@@ -473,6 +498,9 @@ class UmbraNostrClient @Inject constructor(
                     logger.d { ".onion WSS: Using default TLS validation over TOR" }
                 }
             }
+            // Checked again right before the socket exists: a block that lands while this dial
+            // waited on the Orbot probe finds no socket for the block watcher to close.
+            if (blockedRelays.isBlocked(relayUrl)) throw BlockedRelayException()
             emitRelayIssue(
                 relayUrl = relayUrl,
                 kind = RelayIssueKind.CONNECTING,

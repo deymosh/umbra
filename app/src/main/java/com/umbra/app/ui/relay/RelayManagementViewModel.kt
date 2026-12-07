@@ -282,6 +282,7 @@ class RelayManagementViewModel @Inject constructor(
  */
 private fun RelayManagementResult.Transport.toUiMessage(): UiMessage = when (cause) {
     RelayManagementCause.TorNotReady -> UiMessage.Res(R.string.tor_waiting_orbot)
+    RelayManagementCause.RelayBlocked -> UiMessage.Res(R.string.relay_blocked_no_contact)
     RelayManagementCause.SigningCancelled -> UiMessage.Res(R.string.error_amber_sign_cancelled)
     RelayManagementCause.UnparseableResponse -> UiMessage.Res(R.string.relay_management_error_bad_response)
     is RelayManagementCause.HttpError -> UiMessage.Res(R.string.relay_management_error_http, listOf(cause.code))

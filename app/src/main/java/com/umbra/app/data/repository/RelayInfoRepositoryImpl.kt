@@ -7,6 +7,7 @@ import com.umbra.app.data.db.mapper.toEntity
 import com.umbra.app.data.network.boundedForOneShotCall
 import com.umbra.app.data.network.logNetworkFailure
 import com.umbra.app.domain.nip11.RelayInfo
+import com.umbra.app.domain.repository.BlockedRelaysRepository
 import com.umbra.app.domain.repository.RelayInfoRepository
 import com.umbra.app.domain.util.isStale
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,8 @@ import javax.inject.Named
 
 class RelayInfoRepositoryImpl @Inject constructor(
     @Named("tor") torClient: OkHttpClient,
-    @Named("encrypted") private val relayDao: RelayDao
+    @Named("encrypted") private val relayDao: RelayDao,
+    private val blockedRelays: BlockedRelaysRepository
 ) : RelayInfoRepository {
 
     companion object {
@@ -46,6 +48,8 @@ class RelayInfoRepositoryImpl @Inject constructor(
     // forcing a signature change just to reuse the wrapper.
     override suspend fun fetchAndPersist(relayUrl: String, force: Boolean) = withContext(Dispatchers.IO) {
         if (!TorProxyConfig.isReady) return@withContext
+        // A blocked relay is never contacted, its info document included.
+        if (blockedRelays.isBlocked(relayUrl)) return@withContext
 
         val entity = relayDao.getRelayByUrl(relayUrl)
         if (!force) {

@@ -1,6 +1,7 @@
 package com.umbra.app.testutil.fakes
 
 import com.umbra.app.domain.feed.FeedSource
+import com.umbra.app.domain.nip51.BlockedRelaysSnapshot
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.relay.RelayAuthMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,5 +80,13 @@ internal class FakeUserPreferences(
 
     override fun setFeedDefaultsVersion(version: Int) {
         seededFeedDefaults = version
+    }
+
+    var storedBlockedRelays: BlockedRelaysSnapshot? = null
+
+    override fun getBlockedRelays(): BlockedRelaysSnapshot? = storedBlockedRelays
+
+    override fun setBlockedRelays(snapshot: BlockedRelaysSnapshot) {
+        storedBlockedRelays = snapshot
     }
 }

@@ -270,6 +270,24 @@
     <string name="relay_feed_not_browsable">Can\'t open this relay</string>
     <string name="relay_feed_not_browsable_message">Umbra reads relays at a ws:// or wss:// address outside your local network.</string>
 
+    <!-- Blocked relays (NIP-51 kind 10006) -->
+    <string name="relay_block_cd">Block relay</string>
+    <string name="relay_blocked_label">Blocked</string>
+    <string name="relay_state_blocked">Blocked</string>
+    <string name="relay_blocked_no_contact">You blocked this relay, so Umbra doesn\'t contact it.</string>
+    <string name="relay_feed_blocked">You blocked %1$s</string>
+    <string name="relay_feed_blocked_message">Umbra never connects to it, wherever a link, a note or someone\'s relay list points to it.</string>
+    <string name="relay_unblock_action">Unblock</string>
+    <string name="relay_block_title">Blocking</string>
+    <string name="relay_block_row">Block this relay</string>
+    <string name="relay_block_hint">Umbra will never connect to it, even when links or other people\'s relay lists point to it</string>
+    <string name="relay_unblock_row">Unblock this relay</string>
+    <string name="relay_unblock_hint">Blocked. Umbra doesn\'t connect to it or fetch its details</string>
+    <string name="relay_block_confirm_title">Block %1$s?</string>
+    <string name="relay_block_confirm_message">Umbra closes any connection to it and never connects again, even when a link, a note or someone\'s relay list points to it. Your block list stays private; only you can read it.</string>
+    <string name="relay_block_confirm_action">Block relay</string>
+    <string name="relay_block_update_failed">Your blocked relays weren\'t updated</string>
+
     <!-- NIP-86 relay management -->
     <string name="relay_manage_title">Manage relay</string>
     <string name="relay_manage_row">Moderation settings</string>

@@ -558,8 +558,10 @@ internal fun RelayCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val isBlocked = relayConnectionState == RelayConnectionIndicatorState.BLOCKED
                 RelayIcon(
-                    iconUrl = relayInfo?.icon,
+                    // A blocked relay's icon may live on the relay's own host; it isn't fetched.
+                    iconUrl = relayInfo?.icon?.takeUnless { isBlocked },
                     relayConnectionState = relayConnectionState,
                     isOnion = relay.isOnion || relay.url.contains(".onion")
                 )
@@ -578,6 +580,15 @@ internal fun RelayCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (isBlocked) {
+                        Text(
+                            text = stringResource(R.string.relay_blocked_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
             
@@ -677,6 +688,7 @@ internal fun RelayIcon(
                             RelayConnectionIndicatorState.CONNECTING -> UmbraTheme.colors.caution
                             RelayConnectionIndicatorState.FAILED -> MaterialTheme.colorScheme.error
                             RelayConnectionIndicatorState.DISABLED -> MaterialTheme.colorScheme.outline
+                            RelayConnectionIndicatorState.BLOCKED -> MaterialTheme.colorScheme.error
                         }
                     )
                     .border(

@@ -26,6 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +56,7 @@ import com.umbra.app.ui.theme.UmbraTheme
 fun RelayFeedScreen(
     viewModel: RelayFeedViewModel,
     favoritesViewModel: FavoriteRelaysViewModel,
+    blockedViewModel: BlockedRelaysViewModel,
     onNavigateBack: () -> Unit,
     onOpenThread: (String) -> Unit,
     onOpenProfile: (String) -> Unit,
@@ -62,18 +66,33 @@ fun RelayFeedScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val favorites by favoritesViewModel.favorites.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var confirmBlock by rememberSaveable { mutableStateOf(false) }
+    BlockedRelaysFailureToast(blockedViewModel)
     LaunchedEffect(viewModel) {
         viewModel.shareUrl.collect { url -> shareEventUrl(context, url) }
+    }
+    if (confirmBlock) {
+        BlockRelayConfirmDialog(
+            relayName = state.name,
+            onConfirm = {
+                confirmBlock = false
+                blockedViewModel.setBlocked(state.relayUrl, block = true)
+            },
+            onDismiss = { confirmBlock = false }
+        )
     }
     RelayFeedContent(
         state = state,
         isFavorite = state.relayUrl in favorites,
-        canEditFavorite = favoritesViewModel.canEdit && state.isBrowsable,
+        canEditFavorite = favoritesViewModel.canEdit && state.isBrowsable && !state.isBlocked,
+        canEditBlock = blockedViewModel.canEdit,
         userRepository = viewModel.userRepositoryPublic,
         dataSourceFactory = viewModel.mediaDataSourceFactory,
         currentUserPubkey = viewModel.currentUserPubkey(),
         onNavigateBack = onNavigateBack,
         onToggleFavorite = { favoritesViewModel.toggle(state.relayUrl) },
+        onBlock = { confirmBlock = true },
+        onUnblock = { blockedViewModel.setBlocked(state.relayUrl, block = false) },
         onLoadOlder = viewModel::loadOlder,
         onOpenThread = onOpenThread,
         onOpenProfile = onOpenProfile,
@@ -105,7 +124,10 @@ internal fun RelayFeedContent(
     onShare: (Event) -> Unit,
     onReply: (Event) -> Unit,
     getEventJson: (Event) -> String,
-    animateAvatars: Boolean = true
+    animateAvatars: Boolean = true,
+    canEditBlock: Boolean = false,
+    onBlock: () -> Unit = {},
+    onUnblock: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -114,6 +136,7 @@ internal fun RelayFeedContent(
                 navigationIcon = { UmbraTopAppBarDefaults.BackNavigationIcon(onClick = onNavigateBack) },
                 actions = {
                     if (canEditFavorite) FavoriteRelayButton(isFavorite = isFavorite, onToggle = onToggleFavorite)
+                    if (canEditBlock && state.isBrowsable && !state.isBlocked) BlockRelayButton(onClick = onBlock)
                 }
             )
         }
@@ -123,6 +146,16 @@ internal fun RelayFeedContent(
                 EmptyState(
                     title = stringResource(R.string.relay_feed_not_browsable),
                     message = stringResource(R.string.relay_feed_not_browsable_message),
+                    modifier = Modifier.fillMaxSize()
+                )
+                return@Column
+            }
+            if (state.isBlocked) {
+                EmptyState(
+                    title = stringResource(R.string.relay_feed_blocked, state.name),
+                    message = stringResource(R.string.relay_feed_blocked_message),
+                    actionLabel = if (canEditBlock) stringResource(R.string.relay_unblock_action) else null,
+                    onAction = if (canEditBlock) onUnblock else null,
                     modifier = Modifier.fillMaxSize()
                 )
                 return@Column

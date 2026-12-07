@@ -1,6 +1,7 @@
 package com.umbra.app.ui.relay
 
 import android.app.Application
+import com.umbra.app.ui.snapshot.NARROW_PHONE
 import com.umbra.app.ui.snapshot.PHONE
 import com.umbra.app.ui.snapshot.SNAPSHOT_SDK
 import com.umbra.app.ui.snapshot.snapshot
@@ -38,6 +39,16 @@ class RelaysSnapshotTest {
             RelayCard(relay("2", "wss://nos.lol"), null, RelayConnectionIndicatorState.CONNECTING, true, true, {}, {}, {})
             RelayCard(relay("3", "ws://oxtrdevav64z64yb7x6rjg4ntzqjhedm5b5zjqulugknhzr46ny2qbad.onion", onion = true), null, RelayConnectionIndicatorState.FAILED, true, true, {}, {}, {})
             RelayCard(relay("4", "wss://relay.nostr.band", enabled = false), null, RelayConnectionIndicatorState.DISABLED, false, true, {}, null, {})
+        }
+    }
+
+    /** One of the user's own relays they also blocked: the list keeps it, Umbra doesn't dial it. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun blockedRow() = snapshot("Relays_blockedRow") {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            RelayCard(relay("1", "wss://relay.damus.io"), null, RelayConnectionIndicatorState.CONNECTED, true, true, {}, {}, {})
+            RelayCard(relay("5", "wss://relay.averyveryverylongrelaydomainname.example"), null, RelayConnectionIndicatorState.BLOCKED, true, true, {}, {}, {})
         }
     }
 }

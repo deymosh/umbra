@@ -13,6 +13,8 @@ import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.repository.RelayInfoRepository
 import com.umbra.app.data.repository.RelayListDecryptionCoordinator
+import com.umbra.app.data.repository.BlockedRelaysSync
+import com.umbra.app.domain.repository.BlockedRelaysRepository
 import com.umbra.app.domain.repository.RelayRepository
 import com.umbra.app.domain.repository.UserRepository
 import com.umbra.app.domain.usecase.BootstrapOwnProfileUseCase
@@ -59,7 +61,9 @@ class NostrSessionManager @Inject constructor(
     private val relayListDecryptionCoordinator: RelayListDecryptionCoordinator,
     private val observeFollowedHashtags: ObserveFollowedHashtagsUseCase,
     private val observeFeedAuthors: ObserveFeedAuthorsUseCase,
-    private val observeHomeFeedFilter: ObserveHomeFeedFilterUseCase
+    private val observeHomeFeedFilter: ObserveHomeFeedFilterUseCase,
+    private val blockedRelaysRepository: BlockedRelaysRepository,
+    private val blockedRelaysSync: BlockedRelaysSync
 ) : NostrSessionController {
     companion object {
         private const val TAG = "UmbraNostrSession"
@@ -229,6 +233,7 @@ class NostrSessionManager @Inject constructor(
         // that matters (search/index relay-list decryption used to silently never run at all
         // unless the user had opened Relay Settings).
         relayListDecryptionCoordinator.start(scope)
+        blockedRelaysSync.start(scope)
 
         bootstrapJob?.cancel()
 
@@ -269,7 +274,12 @@ class NostrSessionManager @Inject constructor(
 
         bootstrapJob = scope.launch {
             combine(
-                relayRepository.getAllRelays(),
+                // Blocked relays drop out of the set here, so a block or unblock reconciles like
+                // any relay-set change: the sweep closes a newly blocked relay, an unblocked one is
+                // dialed again, and neither gets a NIP-11 refresh while blocked.
+                combine(relayRepository.getAllRelays(), blockedRelaysRepository.blockedRelays) { relays, blocked ->
+                    if (blocked.isEmpty()) relays else relays.filterNot { normalizeRelayUrl(it.url) in blocked }
+                },
                 observeHomeFeedFilter(),
                 torRuntimeManager.state,
                 userPreferences.getPublicKeyFlow()
@@ -341,6 +351,7 @@ class NostrSessionManager @Inject constructor(
         ownProfileBootstrapPubkey = null
         bootstrapOwnProfileUseCase.stop()
         relayListDecryptionCoordinator.stop()
+        blockedRelaysSync.stop()
         // Ingestion stops before the disconnect: an event still being processed could otherwise
         // dial a pinned profile author's relays after the session has torn its sockets down.
         eventRepository.stopIngestion()
