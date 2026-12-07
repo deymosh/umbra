@@ -4,8 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.umbra.app.domain.feed.HashtagNoteVisibility
-import com.umbra.app.domain.feed.hashtagNoteVisibility
+import com.umbra.app.domain.feed.explicitPageShows
 import com.umbra.app.domain.feed.nextBackwardPage
 import com.umbra.app.domain.media.VideoCacheDataSourceProvider
 import com.umbra.app.domain.model.NostrChannels
@@ -41,14 +40,10 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** A note on the hashtag page; [veiled] notes show a reveal card instead of their content. */
-@Immutable
-data class HashtagNote(val event: Event, val veiled: Boolean = false)
-
 @Immutable
 data class HashtagState(
     val tag: String,
-    val notes: List<HashtagNote> = emptyList(),
+    val notes: List<Event> = emptyList(),
     val profiles: Map<String, UserProfile> = emptyMap(),
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
@@ -66,7 +61,7 @@ data class HashtagState(
  * Notes tagged `#tag`, fetched with a dedicated `#t` subscription and read back from the event
  * cache. An explicit visit shows the tag even when the home feed excludes it (the ingest gate lets
  * this channel's notes through too); every other feed exclusion and mute still applies, and #nsfw
- * notes are veiled rather than hidden while the feed hides NSFW ([hashtagNoteVisibility]).
+ * notes are shown for the note card to veil ([explicitPageShows]).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -116,17 +111,10 @@ class HashtagViewModel @Inject constructor(
                 mutes,
                 observeHomeFeedFilter()
             ) { tagged, muteList, filter ->
-                val shown = tagged.mapNotNull { note ->
-                    if (note.isFromFuture()) return@mapNotNull null
-                    when (hashtagNoteVisibility(note, tag, filter, muteList)) {
-                        HashtagNoteVisibility.HIDDEN -> null
-                        HashtagNoteVisibility.VEILED -> HashtagNote(note, veiled = true)
-                        HashtagNoteVisibility.SHOWN -> HashtagNote(note)
-                    }
-                }
+                val shown = tagged.filter { note -> !note.isFromFuture() && explicitPageShows(note, tag, filter, muteList) }
                 Triple(tagged.minOfOrNull { it.createdAt }, shown, muteList?.mutedHashtags?.contains(tag) == true)
             }.collect { (oldest, notes, isMuted) ->
-                val authors = notes.mapTo(HashSet()) { it.event.pubkey.lowercase() }
+                val authors = notes.mapTo(HashSet()) { it.pubkey.lowercase() }
                 val profiles = userRepository.getProfilesByPubkey(authors)
                 authors.filterNot { it in profiles }.forEach { trackReferencedAuthor(it) }
                 // Paging anchors on the oldest note in the window, hidden ones included, so a page

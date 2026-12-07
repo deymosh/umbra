@@ -41,6 +41,8 @@ import com.umbra.app.domain.repository.UserRepository
 import com.umbra.app.ui.components.extractImageUrls
 import com.umbra.app.ui.components.extractVideoUrls
 import com.umbra.app.ui.components.media.rememberRetryingAsyncImagePainter
+import com.umbra.app.domain.feed.NSFW_HASHTAG
+import com.umbra.app.ui.moderation.LocalVeilNsfw
 
 /** The dedicated media kinds a profile asks relays for: NIP-68 pictures and NIP-71 videos. */
 internal val MEDIA_POST_KINDS = setOf(Event.KIND_PICTURE) + VIDEO_EVENT_KINDS
@@ -59,7 +61,9 @@ data class ProfileMediaItem(
     /** The post carries more than one picture or video. */
     val hasMore: Boolean,
     /** NIP-36 content warning: the cell stays veiled and the thread asks before showing it. */
-    val isSensitive: Boolean
+    val isSensitive: Boolean,
+    /** Tagged #nsfw: veiled like [isSensitive] while the Home filter hides NSFW ([LocalVeilNsfw]). */
+    val isNsfwTagged: Boolean = false
 )
 
 /**
@@ -77,16 +81,17 @@ internal fun profileMediaItems(authorPubkey: String, mediaPosts: List<Event>, no
 
 private fun mediaItemOf(event: Event): ProfileMediaItem? {
     val sensitive = extractContentWarning(event) != null
+    val nsfw = event.hasAnyHashtag(setOf(NSFW_HASHTAG))
     return when (event.kind) {
         Event.KIND_PICTURE -> {
             val images = extractPictureEvent(event)?.images.orEmpty()
             val first = images.firstOrNull() ?: return null
-            ProfileMediaItem(event.id, event.createdAt, first.url, isVideo = false, hasMore = images.size > 1, isSensitive = sensitive)
+            ProfileMediaItem(event.id, event.createdAt, first.url, isVideo = false, hasMore = images.size > 1, isSensitive = sensitive, isNsfwTagged = nsfw)
         }
         in VIDEO_EVENT_KINDS -> {
             val video = extractVideoEvent(event)?.takeIf { it.variants.isNotEmpty() } ?: return null
             // Variants are one video in several resolutions, not several items.
-            ProfileMediaItem(event.id, event.createdAt, video.previewImage, isVideo = true, hasMore = false, isSensitive = sensitive)
+            ProfileMediaItem(event.id, event.createdAt, video.previewImage, isVideo = true, hasMore = false, isSensitive = sensitive, isNsfwTagged = nsfw)
         }
         Event.KIND_TEXT_NOTE -> {
             val imeta = extractImetaTags(event.tags)
@@ -95,14 +100,15 @@ private fun mediaItemOf(event: Event): ProfileMediaItem? {
             val videos = (extractVideoUrls(event.content) + imeta.values.filter { it.url in linked && it.mimeType?.startsWith("video/") == true }.map { it.url }).distinct()
             val total = images.size + videos.size
             when {
-                images.isNotEmpty() -> ProfileMediaItem(event.id, event.createdAt, images.first(), isVideo = false, hasMore = total > 1, isSensitive = sensitive)
+                images.isNotEmpty() -> ProfileMediaItem(event.id, event.createdAt, images.first(), isVideo = false, hasMore = total > 1, isSensitive = sensitive, isNsfwTagged = nsfw)
                 videos.isNotEmpty() -> ProfileMediaItem(
                     event.id,
                     event.createdAt,
                     thumbnailUrl = imeta[videos.first()]?.previewImage,
                     isVideo = true,
                     hasMore = total > 1,
-                    isSensitive = sensitive
+                    isSensitive = sensitive,
+                    isNsfwTagged = nsfw
                 )
                 else -> null
             }
@@ -147,9 +153,10 @@ private fun ProfileMediaCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val veiled = item.isSensitive || (item.isNsfwTagged && LocalVeilNsfw.current)
     val description = stringResource(
         when {
-            item.isSensitive -> R.string.profile_media_sensitive_cd
+            veiled -> R.string.profile_media_sensitive_cd
             item.isVideo -> R.string.profile_media_video_cd
             else -> R.string.profile_media_picture_cd
         }
@@ -161,7 +168,7 @@ private fun ProfileMediaCell(
             .clickable(onClickLabel = description, onClick = onClick)
     ) {
         val url = item.thumbnailUrl
-        if (item.isSensitive) {
+        if (veiled) {
             Icon(
                 imageVector = Icons.Outlined.VisibilityOff,
                 contentDescription = description,
@@ -185,7 +192,7 @@ private fun ProfileMediaCell(
             )
         }
         when {
-            item.isSensitive -> Unit
+            veiled -> Unit
             item.isVideo -> CellBadge(Icons.Filled.PlayArrow, if (url == null) Alignment.Center else Alignment.TopEnd)
             item.hasMore -> CellBadge(Icons.Outlined.Collections, Alignment.TopEnd)
         }

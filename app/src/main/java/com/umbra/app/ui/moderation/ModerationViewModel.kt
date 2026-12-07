@@ -12,6 +12,7 @@ import com.umbra.app.domain.nip56.ReportTarget
 import com.umbra.app.domain.nip56.ReportType
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.repository.ContactListRepository
+import com.umbra.app.domain.usecase.ObserveHomeFeedFilterUseCase
 import com.umbra.app.ui.common.InteractionActionsCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.stateIn
 class ModerationViewModel @Inject constructor(
     private val userPreferences: UserPreferences,
     contactListRepository: ContactListRepository,
+    observeHomeFeedFilter: ObserveHomeFeedFilterUseCase,
     coordinatorFactory: InteractionActionsCoordinator.Factory
 ) : ViewModel() {
 
@@ -68,6 +70,12 @@ class ModerationViewModel @Inject constructor(
             }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    /** The Home filter's Hide NSFW, which veils #nsfw notes on every surface ([LocalVeilNsfw]). */
+    val veilNsfw: StateFlow<Boolean> = observeHomeFeedFilter()
+        .map { it.hideNsfw }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     private val _reportTarget = MutableStateFlow<ReportTarget?>(null)
 

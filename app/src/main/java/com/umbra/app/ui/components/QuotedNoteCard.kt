@@ -30,7 +30,6 @@ import androidx.media3.datasource.DataSource
 import com.umbra.app.R
 import com.umbra.app.domain.crypto.EventCrypto
 import com.umbra.app.domain.nip01.Event
-import com.umbra.app.domain.nip36.extractContentWarning
 import com.umbra.app.domain.nip57.mapZapReceiptToDisplay
 import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.domain.repository.UserRepository
@@ -38,6 +37,7 @@ import com.umbra.app.ui.common.toImmutableSnapshot
 import com.umbra.app.ui.components.media.UserAvatar
 import com.umbra.app.ui.feed.getEventKindLabelModel
 import com.umbra.app.ui.feed.normalizeNoteContentForDisplay
+import com.umbra.app.ui.moderation.rememberSensitiveContentWarning
 import java.net.URI
 
 /**
@@ -101,7 +101,7 @@ fun QuotedNoteCard(
     }
     var isExpanded by remember(quotedEvent.id) { mutableStateOf(false) }
     var isContentRevealed by remember(quotedEvent.id) { mutableStateOf(false) }
-    val contentWarning = remember(quotedEvent.id, quotedEvent.tags) { extractContentWarning(quotedEvent) }
+    val contentWarning = rememberSensitiveContentWarning(quotedEvent)
     val normalizedQuoteContent = remember(quotedEvent.id, quotedEvent.content) {
         normalizeNoteContentForDisplay(quotedEvent.content)
     }

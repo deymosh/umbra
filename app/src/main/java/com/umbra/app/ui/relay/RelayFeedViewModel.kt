@@ -5,8 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.umbra.app.domain.feed.FeedTimeline
-import com.umbra.app.domain.feed.HashtagNoteVisibility
-import com.umbra.app.domain.feed.hashtagNoteVisibility
+import com.umbra.app.domain.feed.explicitPageShows
 import com.umbra.app.domain.feed.nextBackwardPage
 import com.umbra.app.domain.media.VideoCacheDataSourceProvider
 import com.umbra.app.domain.model.NostrChannels
@@ -50,10 +49,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Where the relay page's own connection stands. */
 enum class RelayFeedConnection { CONNECTING, CONNECTED, UNREACHABLE }
 
-/** A note on a relay page; [veiled] notes show a reveal card instead of their content. */
-@Immutable
-data class RelayFeedNote(val event: Event, val veiled: Boolean = false)
-
 @Immutable
 data class RelayFeedState(
     val relayUrl: String,
@@ -64,7 +59,7 @@ data class RelayFeedState(
     /** Not a ws:// or wss:// relay Umbra may dial (a local-network address, a bad link). */
     val isBrowsable: Boolean = true,
     val connection: RelayFeedConnection = RelayFeedConnection.CONNECTING,
-    val notes: List<RelayFeedNote> = emptyList(),
+    val notes: List<Event> = emptyList(),
     val profiles: Map<String, UserProfile> = emptyMap(),
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
@@ -175,17 +170,12 @@ class RelayFeedViewModel @Inject constructor(
                 mutes,
                 observeHomeFeedFilter()
             ) { seen, muteList, filter ->
-                val shown = seen.mapNotNull { note ->
-                    if (note.isFromFuture() || !FeedTimeline.NOTES.admits(note)) return@mapNotNull null
-                    when (hashtagNoteVisibility(note, tag = null, filter, muteList)) {
-                        HashtagNoteVisibility.HIDDEN -> null
-                        HashtagNoteVisibility.VEILED -> RelayFeedNote(note, veiled = true)
-                        HashtagNoteVisibility.SHOWN -> RelayFeedNote(note)
-                    }
+                val shown = seen.filter { note ->
+                    !note.isFromFuture() && FeedTimeline.NOTES.admits(note) && explicitPageShows(note, tag = null, filter, muteList)
                 }
                 seen.minOfOrNull { it.createdAt } to shown
             }.collect { (oldest, notes) ->
-                val authors = notes.mapTo(HashSet()) { it.event.pubkey.lowercase() }
+                val authors = notes.mapTo(HashSet()) { it.pubkey.lowercase() }
                 val profiles = userRepository.getProfilesByPubkey(authors)
                 authors.filterNot { it in profiles }.forEach { trackReferencedAuthor(it) }
                 // Paging anchors on the oldest note in the window, replies and hidden notes

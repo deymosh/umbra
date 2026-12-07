@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import com.umbra.app.domain.nip56.ReportTarget
 import com.umbra.app.domain.usecase.noteShareUrl
 import com.umbra.app.ui.moderation.LocalModeration
+import com.umbra.app.ui.moderation.rememberSensitiveContentWarning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -52,8 +53,6 @@ import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip19.Bech32Encoder
 import com.umbra.app.domain.nip25.ReactionEmoji
 import com.umbra.app.domain.nip30.CustomEmoji
-import com.umbra.app.domain.nip36.ContentWarning
-import com.umbra.app.domain.nip36.extractContentWarning
 import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.domain.repository.UserRepository
 import com.umbra.app.ui.components.ActionItem
@@ -375,10 +374,7 @@ fun EventCard(
     compactMedia: Boolean = false,
     // The note a thread was opened on: set on its own surface with the exact publish time, so
     // the conversation's focal point is obvious among its ancestors and replies.
-    highlighted: Boolean = false,
-    // Veils a note that carries no NIP-36 warning of its own behind the same reveal card, for a
-    // reason the screen decides (a hashtag page's #nsfw notes while the feed hides NSFW).
-    fallbackContentWarning: ContentWarning? = null
+    highlighted: Boolean = false
 ) {
     val context = LocalContext.current
     val onEventClickState = rememberUpdatedState(onEventClick)
@@ -487,9 +483,7 @@ fun EventCard(
     val isReply = remember(event.id, event.tags) { event.isReply() }
     val hashtags = remember(event.id, event.tags) { event.getHashtags() }
     val eventTagsSnapshot = remember(event.id, event.tags) { event.tags.toImmutableSnapshot() }
-    val contentWarning = remember(event.id, event.tags, fallbackContentWarning) {
-        extractContentWarning(event) ?: fallbackContentWarning
-    }
+    val contentWarning = rememberSensitiveContentWarning(event)
     val picture = remember(event.id) { extractPictureEvent(event)?.takeIf { it.images.isNotEmpty() } }
     val video = remember(event.id) { extractVideoEvent(event)?.takeIf { it.variants.isNotEmpty() } }
     val isCurrentUserEvent = remember(event.pubkey, currentUserPubkey) {

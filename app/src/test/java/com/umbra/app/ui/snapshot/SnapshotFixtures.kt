@@ -76,6 +76,9 @@ internal object SnapshotFixtures {
         tags = listOf(listOf("t", "eclipse"), listOf("t", "astrophotography"))
     )
 
+    /** [textNote] tagged #nsfw, which every note surface veils while Hide NSFW is on. */
+    val nsfwNote = textNote.copy(tags = textNote.tags + listOf(listOf("t", "nsfw")))
+
     val shortNote = note(
         id = "e2",
         pubkey = BOB,

@@ -45,12 +45,12 @@ class HashtagSnapshotTest {
             HashtagState(
                 tag = "eclipse",
                 notes = listOf(
-                    HashtagNote(SnapshotFixtures.shortNote),
-                    HashtagNote(SnapshotFixtures.textNote, veiled = true)
+                    SnapshotFixtures.shortNote,
+                    SnapshotFixtures.nsfwNote
                 ),
                 profiles = mapOf(
                     SnapshotFixtures.shortNote.pubkey to SnapshotFixtures.bob,
-                    SnapshotFixtures.textNote.pubkey to SnapshotFixtures.alice
+                    SnapshotFixtures.nsfwNote.pubkey to SnapshotFixtures.alice
                 ),
                 isLoading = false,
                 isFollowed = true,

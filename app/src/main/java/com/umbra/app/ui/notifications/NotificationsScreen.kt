@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -57,9 +58,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.umbra.app.R
 import com.umbra.app.domain.nip01.Event
+import com.umbra.app.domain.nip36.ContentWarning
 import com.umbra.app.domain.notifications.NotificationGroup
 import com.umbra.app.domain.notifications.NotificationType
 import com.umbra.app.domain.profile.UserProfile
+import com.umbra.app.ui.moderation.rememberSensitiveContentWarning
 import com.umbra.app.ui.components.EmptyState
 import com.umbra.app.ui.components.LoadingSpinner
 import com.umbra.app.ui.components.TimeFormatter
@@ -271,8 +274,11 @@ private fun NotificationRow(
                     modifier = Modifier.padding(start = 8.dp)
                 )
             }
+            val bodyWarning = group.event?.let { rememberSensitiveContentWarning(it) }
             val body = group.event?.content ?: group.zapComment
-            if (!body.isNullOrBlank()) {
+            if (bodyWarning != null) {
+                SensitiveSnippet(bodyWarning)
+            } else if (!body.isNullOrBlank()) {
                 Text(
                     text = body.trim(),
                     style = MaterialTheme.typography.bodyMedium,
@@ -282,20 +288,50 @@ private fun NotificationRow(
                 )
             }
             if (target != null && group.event == null) {
-                Text(
-                    text = target.content.trim(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.small)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                )
+                val targetWarning = rememberSensitiveContentWarning(target)
+                val boxModifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                if (targetWarning != null) {
+                    SensitiveSnippet(targetWarning, boxModifier)
+                } else {
+                    Text(
+                        text = target.content.trim(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = boxModifier
+                    )
+                }
             }
         }
+    }
+}
+
+/**
+ * A sensitive note's text stays out of the list: only that it's veiled and why. Opening the row
+ * shows the thread, where the note's own reveal card applies.
+ */
+@Composable
+private fun SensitiveSnippet(warning: ContentWarning, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(
+            imageVector = Icons.Outlined.VisibilityOff,
+            contentDescription = null,
+            tint = UmbraTheme.colors.caution,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = warning.reason?.let { stringResource(R.string.content_warning_reason, it) }
+                ?: stringResource(R.string.content_warning_title),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
