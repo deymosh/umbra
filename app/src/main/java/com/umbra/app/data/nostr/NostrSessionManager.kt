@@ -125,7 +125,13 @@ class NostrSessionManager @Inject constructor(
         fun relaySetSignature(relays: List<Relay>): String =
             relays
                 .sortedBy { it.id }
-                .joinToString("|") { "${it.id}:${it.url}:${it.isEnabled}:${it.isReadActive}:${it.isWriteActive}" }
+                .joinToString("|") {
+                    // Every flag connectToEnabledRelays and the role cache read: a relay that only
+                    // gains a DM/search/index role, or stops being discovered once its list is
+                    // published, must reconcile too.
+                    "${it.id}:${it.url}:${it.isEnabled}:${it.isDiscovered}:${it.isReadActive}:${it.isWriteActive}:" +
+                        "${it.isDmActive}:${it.isSearchActive}:${it.isIndexActive}"
+                }
 
         /**
          * Narrower than [relaySetSignature] — scoped to relays that actually carry an active
@@ -375,21 +381,25 @@ class NostrSessionManager @Inject constructor(
     }
 
     /**
-     * Flips [relayUrl]'s isEnabled to false — only that flag, not its read/write/DM role flags,
-     * so re-enabling it (RelayConfigViewModel, which also resets the failure count) restores
-     * whatever role configuration it had rather than making the user reconfigure it from scratch.
-     * No-ops if the relay was already disabled (e.g. a duplicate/racing AUTO_DISABLED signal) or
-     * no longer exists.
+     * Switches off a discovered relay that keeps failing (the user can switch it back on in the
+     * relay list, which also resets its failure count). A relay on one of the user's own lists is
+     * never switched off: they chose it, so it keeps retrying on the client's backoff and shows as
+     * failed until they remove it.
      */
     private suspend fun disableDeadRelay(relayUrl: String) {
-        val normalizedUrl = normalizeRelayUrl(relayUrl)
-        val relay = relayRepository.getAllRelays().first()
-            .firstOrNull { normalizeRelayUrl(it.url) == normalizedUrl }
-            ?: return
-        if (!relay.isEnabled) return
-        runCatchingCancellable { relayRepository.updateRelay(relay.copy(isEnabled = false)) }
+        var disabled = false
+        runCatchingCancellable {
+            relayRepository.editRelayByUrl(relayUrl) { relay ->
+                if (relay == null || !relay.isEnabled || relay.hasAnyAssignedRole()) {
+                    relay
+                } else {
+                    disabled = true
+                    relay.copy(isEnabled = false)
+                }
+            }
+        }
             .onSuccess {
-                eventRepository.disconnectRelay(relay.url)
+                if (disabled) eventRepository.disconnectRelay(normalizeRelayUrl(relayUrl))
             }
             .onFailure { e ->
                 logger.e(e) { "Failed to auto-disable relay: ${scrubThrowableMessageForLogs(e)}" }
@@ -458,8 +468,10 @@ class NostrSessionManager @Inject constructor(
 
             // Refresh stale NIP-11 info in the background (TTL-gated, non-blocking, bounded
             // concurrency — see MAX_CONCURRENT_NIP11_FETCHES)
+            // Only relays Umbra connects to: a private-only relay or one the user took off their
+            // lists isn't contacted, its info document included.
             state.relays
-                .filter { it.isEnabled }
+                .filter { it.isConnectable }
                 .forEach { relay ->
                     scope.launch {
                         nip11FetchSemaphore.withPermit {

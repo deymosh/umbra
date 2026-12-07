@@ -5,8 +5,9 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Room entity for Nostr relay configurations.
- * Persisted to SQLite for SSoT relay management.
+ * Room entity for Nostr relay configurations. See [com.umbra.app.domain.relay.Relay] for what the
+ * flags mean: the `is…Enabled` columns are the user's published lists, the `pending…` columns
+ * their unpublished edits (null = no edit, true = added, false = removed).
  */
 @Entity(
     tableName = "relays",
@@ -22,19 +23,18 @@ data class RelayEntity(
     val url: String,
     val isEnabled: Boolean = true,
     val isReadEnabled: Boolean = true,
-    val isReadActive: Boolean = true,
     val isWriteEnabled: Boolean = true,
-    val isWriteActive: Boolean = true,
     val isDmEnabled: Boolean = false,
-    val isDmActive: Boolean = false,
-    val dmRequiresAuth: Boolean = false,
-
-    // See Relay.isSearchEnabled/isIndexEnabled — the user's declared NIP-51 search (kind 10007)
-    // and index (kind 10086) relay lists, modeled as first-class roles the same way DM is.
     val isSearchEnabled: Boolean = false,
-    val isSearchActive: Boolean = false,
     val isIndexEnabled: Boolean = false,
-    val isIndexActive: Boolean = false,
+    val isPrivateEnabled: Boolean = false,
+
+    val pendingRead: Boolean? = null,
+    val pendingWrite: Boolean? = null,
+    val pendingDm: Boolean? = null,
+    val pendingSearch: Boolean? = null,
+    val pendingIndex: Boolean? = null,
+    val pendingPrivate: Boolean? = null,
 
     // Normalized relay type flag (avoid computation on query)
     val isOnion: Boolean = false,

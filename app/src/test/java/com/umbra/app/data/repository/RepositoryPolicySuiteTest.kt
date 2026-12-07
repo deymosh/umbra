@@ -796,8 +796,8 @@ class RepositoryPolicySuiteTest {
     private fun relay(isReadActive: Boolean = true, isWriteActive: Boolean = true, isDiscovered: Boolean = false) = Relay(
         id = "r1",
         url = "wss://relay.example.com",
-        isReadActive = isReadActive,
-        isWriteActive = isWriteActive,
+        isReadEnabled = isReadActive,
+        isWriteEnabled = isWriteActive,
         isDiscovered = isDiscovered
     )
 
@@ -860,7 +860,7 @@ class RepositoryPolicySuiteTest {
         // NIP-51 search list is still fair game for search reads even though it no longer carries
         // a real isReadActive (see applySearchRelayListToLocalConfig's doc comment).
         val searchRelay = relay(isReadActive = false, isWriteActive = false, isDiscovered = false)
-            .copy(isSearchActive = true)
+            .copy(isSearchEnabled = true)
 
         assertTrue(
             canApplyChannelToRelay(searchRelay, isInboxChannel = false, isOutboxChannel = false, isFeedChannel = false)
@@ -910,7 +910,7 @@ class RepositoryPolicySuiteTest {
         // A relay declared only for NIP-50 search is still a real, reachable relay — the
         // normal timeline should be pulled from it too, not just search queries.
         val searchOnlyRelay = relay(isReadActive = false, isWriteActive = false, isDiscovered = false)
-            .copy(isSearchActive = true)
+            .copy(isSearchEnabled = true)
 
         assertTrue(
             canApplyChannelToRelay(searchOnlyRelay, isInboxChannel = false, isOutboxChannel = false, isFeedChannel = true)
@@ -920,7 +920,7 @@ class RepositoryPolicySuiteTest {
     @Test
     fun `given index-active relay with read inactive when checking feed channel then applies`() {
         val indexOnlyRelay = relay(isReadActive = false, isWriteActive = false, isDiscovered = false)
-            .copy(isIndexActive = true)
+            .copy(isIndexEnabled = true)
 
         assertTrue(
             canApplyChannelToRelay(indexOnlyRelay, isInboxChannel = false, isOutboxChannel = false, isFeedChannel = true)

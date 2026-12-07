@@ -3,6 +3,7 @@ package com.umbra.app.domain.usecase
 import com.umbra.app.domain.feed.FeedFilter
 import com.umbra.app.domain.feed.FeedSource
 import com.umbra.app.domain.relay.Relay
+import com.umbra.app.domain.relay.RelayRole
 import com.umbra.app.domain.repository.RelayRepository
 import com.umbra.app.domain.repository.FeedRepository
 import kotlinx.coroutines.flow.Flow
@@ -26,14 +27,6 @@ class UseCaseDelegationSuiteTest {
         val all = GetAllRelaysUseCase(repo)().first()
 
         assertEquals(listOf(relayA, relayB), all)
-
-        AddRelayUseCase(repo)(relayA)
-        UpdateRelayUseCase(repo)(relayB)
-        RemoveRelayUseCase(repo)("1")
-
-        assertEquals(relayA, repo.addedRelay)
-        assertEquals(relayB, repo.updatedRelay)
-        assertEquals("1", repo.removedRelayId)
     }
 
     @Test
@@ -85,15 +78,12 @@ class UseCaseDelegationSuiteTest {
     private class FakeRelayRepository(
         private val allRelaysFlow: Flow<List<Relay>>
     ) : RelayRepository {
-        var addedRelay: Relay? = null
-        var updatedRelay: Relay? = null
-        var removedRelayId: String? = null
-
         override fun getAllRelays(): Flow<List<Relay>> = allRelaysFlow
         override suspend fun getRelayById(id: String): Relay? = null
-        override suspend fun addRelay(relay: Relay) { addedRelay = relay }
-        override suspend fun updateRelay(relay: Relay) { updatedRelay = relay }
-        override suspend fun removeRelay(id: String) { removedRelayId = id }
+        override suspend fun editRelayByUrl(url: String, transform: (Relay?) -> Relay?) = Unit
+        override suspend fun editRelay(id: String, transform: (Relay) -> Relay?) = Unit
+        override suspend fun applyPublishedLists(lists: Map<RelayRole, Set<String>>, keepListed: Boolean) = Unit
+        override suspend fun discardPendingEdits() = Unit
         override suspend fun bootstrapDefaultsOnFirstLogin() = Unit
         override suspend fun clearUserRelayConfig() = Unit
     }

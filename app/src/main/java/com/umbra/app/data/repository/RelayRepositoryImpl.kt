@@ -3,6 +3,9 @@ package com.umbra.app.data.repository
 import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.relay.DefaultRelays
 import com.umbra.app.domain.relay.RelayIdGenerator
+import com.umbra.app.domain.relay.RelayRole
+import com.umbra.app.domain.relay.newRelay
+import com.umbra.app.domain.relay.normalizeRelayUrl
 import com.umbra.app.data.db.dao.RelayDao
 import com.umbra.app.data.db.mapper.toDomain
 import com.umbra.app.data.db.mapper.toDomains
@@ -47,15 +50,10 @@ class RelayRepositoryImpl @Inject constructor(
 
     private val logger = UmbraLog.tag(TAG)
 
-    // Guards only bootstrapDefaultsOnFirstLogin's read-then-write (countRelays() check +
-    // insertRelays() seed) against a second concurrent first-login bootstrap — the compound
-    // operation an app-level lock actually needs to cover. Single-statement writes (addRelay,
-    // updateRelay, removeRelay, clearUserRelayConfig) don't take this lock: Room already
-    // serializes writes to the single SQLite connection internally, so wrapping one DAO call in
-    // an extra Mutex added a suspension point without adding correctness — and most call sites
-    // (UserRepositoryImpl's applyXToLocalConfig methods) already hold their own coarser
-    // relayConfigMutex before calling in here, so it was frequently a redundant second lock per
-    // write.
+    // Every read-modify-write of relay rows runs under this lock: the user's list edits, own lists
+    // arriving from relays, discovered-relay additions, auto-disable and the first-login seed all
+    // read a row and write it back, and without one lock any two of them can lose each other's
+    // change to the same row. NIP-11 writes skip it — they update only their own columns.
     private val relaysMutex = Mutex()
     // Own scope, not tied to any single caller's lifecycle — this repository is a @Singleton and
     // NostrSessionManager alone keeps a live subscription for the whole app session, so the
@@ -97,16 +95,65 @@ class RelayRepositoryImpl @Inject constructor(
     override suspend fun getRelayById(id: String): Relay? =
         relayDao.getRelayById(id)?.toDomain()
 
-    override suspend fun addRelay(relay: Relay) {
-        relayDao.insertRelay(relay.toEntity())
+    override suspend fun editRelayByUrl(url: String, transform: (Relay?) -> Relay?) {
+        val normalized = normalizeRelayUrl(url)
+        if (normalized.isBlank()) return
+        relaysMutex.withLock {
+            val current = relayDao.getRelayByUrl(normalized)?.toDomain()
+            store(current, transform(current)?.copy(url = normalized))
+        }
     }
 
-    override suspend fun updateRelay(relay: Relay) {
-        relayDao.updateRelay(relay.toEntity())
+    override suspend fun editRelay(id: String, transform: (Relay) -> Relay?) {
+        relaysMutex.withLock {
+            val current = relayDao.getRelayById(id)?.toDomain() ?: return@withLock
+            store(current, transform(current))
+        }
     }
 
-    override suspend fun removeRelay(id: String) {
-        relayDao.deleteRelayById(id)
+    override suspend fun applyPublishedLists(lists: Map<RelayRole, Set<String>>, keepListed: Boolean) {
+        if (lists.isEmpty()) return
+        val wanted = lists.mapValues { (_, urls) ->
+            urls.map(::normalizeRelayUrl).filterTo(HashSet()) { it.isNotBlank() }
+        }
+        relaysMutex.withLock {
+            val existing = relayDao.getAllRelaysOnce().map { it.toDomain() }
+            val existingUrls = existing.mapTo(HashSet()) { it.url }
+            existing.forEach { relay ->
+                val updated = wanted.entries.fold(relay) { acc, (role, urls) ->
+                    val published = acc.withPublished(role, relay.url in urls)
+                    if (keepListed) published.withListed(role, relay.isListed(role)) else published
+                }
+                if (updated != relay) store(relay, updated)
+            }
+            wanted.flatMap { it.value }.toSet().filterNot { it in existingUrls }.forEach { url ->
+                // keepListed: the row is gone because the user dropped the relay meanwhile, so it
+                // stays off the list (pending removal) until the next publish.
+                val created = wanted.entries.fold(newRelay(url)) { acc, (role, urls) ->
+                    val published = acc.withPublished(role, url in urls)
+                    if (keepListed) published.withListed(role, false) else published
+                }
+                store(null, created)
+            }
+        }
+    }
+
+    override suspend fun discardPendingEdits() {
+        relaysMutex.withLock {
+            relayDao.getAllRelaysOnce().map { it.toDomain() }
+                .filter { it.pendingRoleEdits.isNotEmpty() }
+                .forEach { relay -> store(relay, relay.copy(pendingRoleEdits = emptyMap())) }
+        }
+    }
+
+    /** Writes [updated] (normalized) in place of [current]; deletes the row when nothing keeps it. Caller holds [relaysMutex]. */
+    private suspend fun store(current: Relay?, updated: Relay?) {
+        val row = updated?.normalized()
+        when {
+            row == null -> current?.let { relayDao.deleteRelayById(it.id) }
+            current == null -> relayDao.insertRelay(row.toEntity())
+            row != current -> relayDao.updateRelay(row.copy(id = current.id).toEntity())
+        }
     }
 
     override suspend fun bootstrapDefaultsOnFirstLogin() {
@@ -133,12 +180,8 @@ class RelayRepositoryImpl @Inject constructor(
                 // until the user's real kind:10002 arrives or they configure relays themselves —
                 // but publishing requires at least one relay with write explicitly enabled.
                 isReadEnabled = false,
-                isReadActive = false,
                 isWriteEnabled = false,
-                isWriteActive = false,
                 isDmEnabled = false,
-                isDmActive = false,
-                dmRequiresAuth = false,
                 isEnabled = true,
                 isDiscovered = true,
                 addedAtMillis = seed

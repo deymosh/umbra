@@ -1,5 +1,6 @@
 package com.umbra.app.domain.nip51
 
+import com.umbra.app.domain.relay.OwnRelayList
 import com.umbra.app.domain.nip01.Event
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -68,56 +69,36 @@ class RemainingListsTest {
         assertEquals(setOf("wss://bad.relay"), list?.relayUrls)
     }
 
-    // Search relays list (10007)
+    // Relay tag lists: search (10007), index (10086), private relays (10013)
 
     @Test
-    fun `given non search relays kind when extracting then returns null`() {
-        assertNull(extractSearchRelaysList(event(Event.KIND_TEXT_NOTE, "b".repeat(64), emptyList())))
+    fun `given a kind that is no relay tag list when extracting then returns null`() {
+        assertNull(extractRelayTagList(event(Event.KIND_TEXT_NOTE, "b".repeat(64), emptyList())))
+        assertNull(extractRelayTagList(event(Event.KIND_BLOCKED_RELAYS, "b".repeat(64), emptyList())))
     }
 
     @Test
-    fun `given relay tags when extracting search relays list then returns urls`() {
-        val list = extractSearchRelaysList(
-            event(Event.KIND_SEARCH_RELAYS, "b".repeat(64), listOf(listOf("relay", "wss://search.relay")))
-        )
+    fun `given relay tags when extracting each relay tag list then returns its kind and urls`() {
+        mapOf(
+            Event.KIND_SEARCH_RELAYS to OwnRelayList.SEARCH,
+            Event.KIND_INDEX_RELAYS to OwnRelayList.INDEX,
+            Event.KIND_PRIVATE_RELAYS to OwnRelayList.PRIVATE
+        ).forEach { (kind, expected) ->
+            val list = extractRelayTagList(event(kind, "b".repeat(64), listOf(listOf("relay", "wss://some.relay"))))
 
-        assertEquals(setOf("wss://search.relay"), list?.relayUrls)
-        assertNull(list?.encryptedContent)
+            assertEquals(expected, list?.list)
+            assertEquals(setOf("wss://some.relay"), list?.relayUrls)
+            assertNull(list?.encryptedContent)
+        }
     }
 
     @Test
-    fun `given non blank content when extracting search relays list then captures encryptedContent`() {
-        val list = extractSearchRelaysList(
-            event(Event.KIND_SEARCH_RELAYS, "b".repeat(64), emptyList(), content = "2:some-nip44-ciphertext")
+    fun `given non blank content when extracting a relay tag list then captures encryptedContent`() {
+        val list = extractRelayTagList(
+            event(Event.KIND_PRIVATE_RELAYS, "b".repeat(64), emptyList(), content = "2:some-nip44-ciphertext")
         )
 
         assertEquals("2:some-nip44-ciphertext", list?.encryptedContent)
-    }
-
-    // Index relays list (10086)
-
-    @Test
-    fun `given non index relays kind when extracting then returns null`() {
-        assertNull(extractIndexRelaysList(event(Event.KIND_TEXT_NOTE, "b".repeat(64), emptyList())))
-    }
-
-    @Test
-    fun `given relay tags when extracting index relays list then returns urls`() {
-        val list = extractIndexRelaysList(
-            event(Event.KIND_INDEX_RELAYS, "b".repeat(64), listOf(listOf("relay", "wss://index.relay")))
-        )
-
-        assertEquals(setOf("wss://index.relay"), list?.relayUrls)
-        assertNull(list?.encryptedContent)
-    }
-
-    @Test
-    fun `given non blank content when extracting index relays list then captures encryptedContent`() {
-        val list = extractIndexRelaysList(
-            event(Event.KIND_INDEX_RELAYS, "b".repeat(64), emptyList(), content = "2:another-nip44-ciphertext")
-        )
-
-        assertEquals("2:another-nip44-ciphertext", list?.encryptedContent)
     }
 
     // Interests list (10015)

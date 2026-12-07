@@ -9,6 +9,7 @@ import com.umbra.app.domain.nip55.AmberSignerGateway
 import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.relay.RelayIssue
 import com.umbra.app.domain.relay.RelayRequestInfo
+import com.umbra.app.domain.relay.RelayRole
 import com.umbra.app.domain.relay.appendBoundedRelayIssues
 import com.umbra.app.domain.nip77.SyncDirection
 import com.umbra.app.domain.preferences.DeveloperFlag
@@ -20,7 +21,6 @@ import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.repository.RelayInfoRepository
 import com.umbra.app.domain.repository.RelayRepository
 import com.umbra.app.domain.repository.UserRepository
-import com.umbra.app.domain.usecase.AddRelayUseCase
 import com.umbra.app.domain.nip01.EventFilter
 import com.umbra.app.domain.relay.normalizeRelayUrl
 import kotlinx.coroutines.flow.Flow
@@ -29,8 +29,6 @@ import com.umbra.app.domain.usecase.CountOnRelayUseCase
 import com.umbra.app.domain.usecase.TrackReferencedAuthorUseCase
 import com.umbra.app.domain.usecase.GetAllRelaysUseCase
 import com.umbra.app.domain.usecase.PublishSignedEventUseCase
-import com.umbra.app.domain.usecase.RemoveRelayUseCase
-import com.umbra.app.domain.usecase.UpdateRelayUseCase
 import com.umbra.app.ui.common.UiMessage
 import com.umbra.app.util.coroutines.runCatchingCancellable
 import com.umbra.app.util.coroutines.throttleLatest
@@ -49,14 +47,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class RelayRole {
-    OUTBOX,
-    INBOX,
-    DM,
-    SEARCH,
-    INDEX
-}
-
 data class RelayTelemetrySnapshot(
     val configured: Int = 0,
     val active: Int = 0,
@@ -66,12 +56,16 @@ data class RelayTelemetrySnapshot(
     val nonConnectedIssues: Int = 0
 )
 
+/** An unpublished change shown on a list row. */
+enum class RelayListChange { ADDED, REMOVED }
+
+/** One relay in one of the user's list sections; [change] is null when it matches what's published. */
+@Immutable
+data class RelayListRow(val relay: Relay, val change: RelayListChange?)
+
 data class RelayBuckets(
-    val outbox: List<Relay> = emptyList(),
-    val inbox: List<Relay> = emptyList(),
-    val dm: List<Relay> = emptyList(),
-    val search: List<Relay> = emptyList(),
-    val index: List<Relay> = emptyList(),
+    /** Each own list's section, including relays taken off it but not published yet. */
+    val lists: Map<RelayRole, List<RelayListRow>> = emptyMap(),
     // Discovered relays split by current connection state so the connected ones (the ones
     // actually doing something useful right now) surface first, with the rest that never
     // connected/dropped grouped in their own section at the end rather than interleaved.
@@ -82,7 +76,9 @@ data class RelayBuckets(
     val discoveredOther: List<Relay> = emptyList(),
     val discoveredDisabled: List<Relay> = emptyList(),
     val active: Int = 0,
-    val connectedNow: Int = 0
+    val connectedNow: Int = 0,
+    /** Unpublished list edits, one per relay and list. */
+    val pendingChangeCount: Int = 0
 )
 
 @Immutable
@@ -99,33 +95,9 @@ data class RelayConfigState(
     val connectedRelayUrls: Set<String> = emptySet(),
     val relayInfoLoading: Set<String> = emptySet(),
     val relayInfoRefreshResult: Map<String, Boolean> = emptyMap(),
-    val isLoading: Boolean = false,
-    val selectedRelay: Relay? = null,
     val isAnonymousSession: Boolean = false,
     val errorMessage: UiMessage? = null,
-    val showAddDialog: Boolean = false,
-    val editingRelay: Relay? = null,
-    val addRole: RelayRole = RelayRole.OUTBOX,
     val currentUserPubkey: String? = null,
-    // Set whenever a local edit changes what the corresponding relay-list kind would publish as
-    // (kind 10002 outbox/inbox, 10050 DM, 10007 search, 10086 index) — cleared once that kind is
-    // actually published. Drives RelayConfigScreen's top-bar Save button: local edits stay
-    // immediate, publishing is a separate explicit action.
-    val relayListDirty: Boolean = false,
-    val dmRelayListDirty: Boolean = false,
-    val searchListDirty: Boolean = false,
-    val indexListDirty: Boolean = false,
-    // Bumped *in the same state.update* as each paired *ListDirty flag above, by every
-    // dirtying site (saveRelay/deleteRelay mark all four; the individual set*Enabled/
-    // removeRelayRole setters mark one). RelayListPublishingCoordinator snapshots a kind's
-    // revision before signing and only clears that kind's dirty flag if the revision is
-    // unchanged afterwards — the sign round trip suspends for unbounded user interaction, and
-    // the version check is what keeps an edit made during that window from being republished
-    // as stale (or, worse, silently dropped) once the sign completes.
-    val outboxInboxListRevision: Long = 0L,
-    val dmListRevision: Long = 0L,
-    val searchListRevision: Long = 0L,
-    val indexListRevision: Long = 0L,
     val isPublishing: Boolean = false,
     // Derived from relays/connectedRelayUrls/relayIssues/relayRequests by
     // observeDerivedRelayState() on Dispatchers.Default — see that function's doc comment for
@@ -168,9 +140,6 @@ class RelayConfigViewModel @Inject constructor(
     private val amberSignerGateway: AmberSignerGateway,
     private val nip44Gateway: Nip44Gateway,
     private val getAllRelaysUseCase: GetAllRelaysUseCase,
-    private val addRelayUseCase: AddRelayUseCase,
-    private val updateRelayUseCase: UpdateRelayUseCase,
-    private val removeRelayUseCase: RemoveRelayUseCase,
     private val publishSignedEventUseCase: PublishSignedEventUseCase,
     private val developerPreferences: DeveloperPreferences,
     private val syncPreferences: SyncPreferences,
@@ -228,14 +197,11 @@ class RelayConfigViewModel @Inject constructor(
     val state: StateFlow<RelayConfigState> = _state.asStateFlow()
     private var defaultsBootstrapRequested = false
 
-    // Manually constructed facade delegate (not Hilt-injected) — see ProfileObserversCoordinator's
+    // Manually constructed facade delegates (not Hilt-injected) — see ProfileObserversCoordinator's
     // precedent. Declared right after _state, not earlier, to avoid a Kotlin
     // forward-property-reference bug: a coordinator field declared before _state would see it as
     // uninitialized at construction time, since property initializers run top-to-bottom.
-    private val relayCrudCoordinator = RelayCrudCoordinator(
-        addRelayUseCase = addRelayUseCase,
-        updateRelayUseCase = updateRelayUseCase,
-        removeRelayUseCase = removeRelayUseCase,
+    private val relayListEditCoordinator = RelayListEditCoordinator(
         relayRepository = relayRepository,
         eventRepository = eventRepository,
         userPreferences = userPreferences,
@@ -243,12 +209,11 @@ class RelayConfigViewModel @Inject constructor(
         scope = viewModelScope
     )
 
-    // Manually constructed facade delegate (not Hilt-injected) — same NPE-avoidance rule as
-    // relayCrudCoordinator above (declared after _state).
     private val relayListPublishingCoordinator = RelayListPublishingCoordinator(
         amberSignerGateway = amberSignerGateway,
         nip44Gateway = nip44Gateway,
         publishSignedEventUseCase = publishSignedEventUseCase,
+        relayRepository = relayRepository,
         userPreferences = userPreferences,
         state = _state,
         scope = viewModelScope
@@ -350,31 +315,25 @@ class RelayConfigViewModel @Inject constructor(
             it.copy(
                 relays = relays,
                 relaysLoaded = true,
-                isLoading = false,
                 isAnonymousSession = userPreferences.isAnonymousSession()
             )
         }
         enforceAnonymousRelayPolicyIfNeeded(relays)
     }
 
+    /** An anonymous session has no inbox or DM relays (nothing to read them with). */
     private fun enforceAnonymousRelayPolicyIfNeeded(relays: List<Relay>) {
         if (!userPreferences.isAnonymousSession()) return
 
         relays.asSequence()
-            .filter { it.isReadEnabled || it.isDmEnabled }
+            .filter { it.isListed(RelayRole.INBOX) || it.isListed(RelayRole.DM) }
             .forEach { relay ->
                 viewModelScope.launch {
                     runCatchingCancellable {
-                        updateRelayUseCase(
-                            relay.copy(
-                                isReadEnabled = false,
-                                isReadActive = false,
-                                isDmEnabled = false,
-                                isDmActive = false,
-                                dmRequiresAuth = false,
-                                isEnabled = relay.isWriteActive
-                            )
-                        )
+                        relayRepository.editRelay(relay.id) { current ->
+                            current.withPublished(RelayRole.INBOX, false).withPublished(RelayRole.DM, false)
+                                .copy(pendingRoleEdits = current.pendingRoleEdits - RelayRole.INBOX - RelayRole.DM)
+                        }
                     }.onFailure { e ->
                         logger.e(e) { "Failed to enforce anonymous-session relay restriction" }
                     }
@@ -418,55 +377,26 @@ class RelayConfigViewModel @Inject constructor(
 
     fun publishRelayLists() = relayListPublishingCoordinator.publishRelayLists()
 
-    fun selectRelay(relay: Relay) {
-        _state.update { it.copy(selectedRelay = relay) }
-    }
+    fun discardChanges() = relayListEditCoordinator.discardChanges()
 
-    fun openAddDialog(role: RelayRole = RelayRole.OUTBOX) {
-        _state.update { it.copy(showAddDialog = true, addRole = role) }
-    }
+    /** Adds the typed [url] to [role]'s list; returns why it can't, or null once added. */
+    fun addRelay(role: RelayRole, url: String): RelayAddError? = relayListEditCoordinator.addRelay(role, url)
 
-    fun closeAddDialog() {
-        _state.update { it.copy(showAddDialog = false, editingRelay = null, addRole = RelayRole.OUTBOX) }
-    }
+    /** Puts [relay] on [role]'s list or takes it off (pending until published). */
+    fun setListed(relay: Relay, role: RelayRole, listed: Boolean) = relayListEditCoordinator.setListed(relay.url, role, listed)
 
-    fun saveRelay(relay: Relay) = relayCrudCoordinator.saveRelay(relay)
-
-    fun deleteRelay(relayId: String) = relayCrudCoordinator.deleteRelay(relayId)
-
-    fun removeRelayRole(relayId: String, role: RelayRole) = relayCrudCoordinator.removeRelayRole(relayId, role)
-
-    fun setOutboxEnabled(relayId: String, enabled: Boolean) = relayCrudCoordinator.setOutboxEnabled(relayId, enabled)
-
-    fun setInboxEnabled(relayId: String, enabled: Boolean) = relayCrudCoordinator.setInboxEnabled(relayId, enabled)
-
-    fun setDmEnabled(relayId: String, enabled: Boolean) = relayCrudCoordinator.setDmEnabled(relayId, enabled)
-
-    fun setSearchEnabled(relayId: String, enabled: Boolean) = relayCrudCoordinator.setSearchEnabled(relayId, enabled)
-
-    fun setIndexEnabled(relayId: String, enabled: Boolean) = relayCrudCoordinator.setIndexEnabled(relayId, enabled)
+    /** Takes back the unpublished change to [relay] on [role]'s list. */
+    fun undoChange(relay: Relay, role: RelayRole) = relayListEditCoordinator.setListed(relay.url, role, relay.isPublished(role))
 
     /**
-     * Toggle for the Discovered section only — a discovered relay never carries a real
-     * isReadEnabled/isReadActive of its own (those exclusively reflect the user's genuine
-     * kind:10002 declaration, see RelayRepositoryImpl.buildFirstLoginRelaySet /
-     * UserRepositoryImpl.addDiscoveredRelays), so this must not route through setInboxEnabled —
-     * doing so would fabricate a fake inbox declaration, which is exactly what made the Relay
-     * Details "READ" badge (driven by isReadActive) incorrectly show ON for a relay that was
-     * never actually declared as the user's inbox. This purely flips whether Umbra keeps using
-     * this auto-discovered relay at all (mirrors connectToEnabledRelays()'s own `isEnabled ||
-     * isDiscovered` eligibility check) — no relay-list kind becomes dirty, since a discovered
-     * relay's on/off state is never part of anything published.
+     * On/off for a discovered relay only — whether Umbra keeps using it. Nothing is published:
+     * a discovered relay isn't on any of the user's lists.
      */
-    fun setDiscoveredRelayEnabled(relayId: String, enabled: Boolean) =
-        relayCrudCoordinator.setDiscoveredRelayEnabled(relayId, enabled)
+    fun setDiscoveredRelayEnabled(relay: Relay, enabled: Boolean) =
+        relayListEditCoordinator.setDiscoveredRelayEnabled(relay.url, enabled)
 
     fun clearError() {
         _state.update { it.copy(errorMessage = null) }
-    }
-
-    fun startEditingRelay(relay: Relay) {
-        _state.update { it.copy(editingRelay = relay, showAddDialog = true) }
     }
 
     fun loadRelayInfo(relayUrl: String, forceRefresh: Boolean = false) {

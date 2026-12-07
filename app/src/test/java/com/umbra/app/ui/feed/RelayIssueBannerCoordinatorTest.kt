@@ -129,7 +129,9 @@ class RelayIssueBannerCoordinatorTest {
     private fun discoveredRelay(): Relay = Relay(
         id = "disc1",
         url = "wss://discovered.relay.example",
-        isReadEnabled = true,
+        // A discovered relay is on none of the user's lists.
+        isReadEnabled = false,
+        isWriteEnabled = false,
         isDiscovered = true
     )
 

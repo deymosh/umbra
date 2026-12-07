@@ -68,7 +68,7 @@ class UseCaseCoreLogicTest {
     }
 
     @Test
-    fun `given_ownerOnlyKinds_when_building_then_includesSearchAndIndexRelayLists`() {
+    fun `given_ownerOnlyKinds_when_building_then_includesOwnRelayTagLists`() {
         val useCase = BuildProfileHydrationFiltersUseCase()
         val pubkey = "a".repeat(64)
 
@@ -81,7 +81,8 @@ class UseCaseCoreLogicTest {
         assertEquals(1, filters.size)
         assertTrue(filters[0].kinds.contains(Event.KIND_SEARCH_RELAYS))
         assertTrue(filters[0].kinds.contains(Event.KIND_INDEX_RELAYS))
-        assertEquals(8, filters[0].kinds.size)
+        assertTrue(filters[0].kinds.contains(Event.KIND_PRIVATE_RELAYS))
+        assertEquals(9, filters[0].kinds.size)
     }
 
     @Test

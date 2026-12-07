@@ -1,435 +1,509 @@
 package com.umbra.app.ui.relay
 
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.umbra.app.ui.components.UmbraIcons
-import androidx.compose.material.icons.outlined.RemoveCircleOutline
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import com.umbra.app.ui.nav.AppNavigator
-import com.umbra.app.R
+import androidx.annotation.StringRes
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.outlined.Info
-import com.umbra.app.ui.theme.MonoStyle
-import com.umbra.app.ui.theme.UmbraTheme
-import com.umbra.app.domain.nip11.RelayInfo
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.SubcomposeAsyncImage
+import com.umbra.app.R
 import com.umbra.app.domain.nip77.SyncDirection
 import com.umbra.app.domain.relay.Relay
+import com.umbra.app.domain.relay.RelayRole
 import com.umbra.app.domain.relay.normalizeRelayUrl
-import com.umbra.app.ui.components.launchExternalUrl
-import com.umbra.app.ui.components.ErrorBanner
-import com.umbra.app.ui.components.ExternalUrlWarningDialog
+import com.umbra.app.ui.common.resolve
 import com.umbra.app.ui.components.ChipBadge
+import com.umbra.app.ui.components.ErrorBanner
 import com.umbra.app.ui.components.InfoIcon
+import com.umbra.app.ui.components.InlineEmptyText
 import com.umbra.app.ui.components.LoadingSpinner
+import com.umbra.app.ui.components.SectionHeader
+import com.umbra.app.ui.components.UmbraIcons
 import com.umbra.app.ui.components.UmbraTopAppBar
 import com.umbra.app.ui.components.UmbraTopAppBarDefaults
-import com.umbra.app.ui.components.relayRoleSection
-import kotlin.OptIn
-import androidx.compose.material3.ExperimentalMaterial3Api
-import com.umbra.app.ui.common.resolve
-import coil3.compose.AsyncImage
-import coil3.compose.SubcomposeAsyncImage
+import com.umbra.app.ui.components.privateKeyboardOptions
+import com.umbra.app.ui.nav.AppNavigator
+import com.umbra.app.ui.theme.MonoStyle
+import com.umbra.app.ui.theme.UmbraTheme
 
-/**
- * Relay configuration screen
- * Allows users to add, edit, and manage Nostr relays
- */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/** The relay list: the user's own lists by role, then discovered relays. */
 @Composable
 fun RelayConfigScreen(
     navigator: AppNavigator,
     viewModel: RelayConfigViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    RelayConfigContent(
+        state = state,
+        onBack = { navigator.back() },
+        onOpenDetails = { relay -> navigator.openRelayDetails(relay.id) },
+        onOpenSubscriptions = { navigator.openActiveSubscriptions() },
+        onSyncDirectionChange = viewModel::setNegentropySyncDirection,
+        onAddRelay = viewModel::addRelay,
+        onRemove = { relay, role -> viewModel.setListed(relay, role, listed = false) },
+        onUndo = viewModel::undoChange,
+        onDiscoveredToggle = viewModel::setDiscoveredRelayEnabled,
+        onPublish = viewModel::publishRelayLists,
+        onDiscard = viewModel::discardChanges,
+        onClearError = viewModel::clearError
+    )
+}
+
+/** Stateless relay list, split out so it can be snapshotted. */
+@Composable
+internal fun RelayConfigContent(
+    state: RelayConfigState,
+    onBack: () -> Unit,
+    onOpenDetails: (Relay) -> Unit,
+    onOpenSubscriptions: () -> Unit,
+    onSyncDirectionChange: (SyncDirection) -> Unit,
+    onAddRelay: (RelayRole, String) -> RelayAddError?,
+    onRemove: (Relay, RelayRole) -> Unit,
+    onUndo: (Relay, RelayRole) -> Unit,
+    onDiscoveredToggle: (Relay, Boolean) -> Unit,
+    onPublish: () -> Unit,
+    onDiscard: () -> Unit,
+    onClearError: () -> Unit,
+    initialAddingTo: RelayRole? = null
+) {
     val context = LocalContext.current
-    var pendingExternalUrl by remember { mutableStateOf<String?>(null) }
-
-    // publishRelayLists()'s sign_event/nip44_encrypt round trips go through the single app-wide
-    // Amber launcher (see AppSessionEffects) now — no per-screen launcher needed here anymore.
-
-    pendingExternalUrl?.let { url ->
-        ExternalUrlWarningDialog(
-            url = url,
-            onConfirm = {
-                launchExternalUrl(context, url)
-                pendingExternalUrl = null
-            },
-            onDismiss = { pendingExternalUrl = null }
-        )
-    }
+    // The one list whose inline add field is open; opening another closes it.
+    var addingTo by rememberSaveable { mutableStateOf(initialAddingTo) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Header
-        val hasUnpublishedChanges = state.relayListDirty || state.dmRelayListDirty ||
-            state.searchListDirty || state.indexListDirty
         UmbraTopAppBar(
             title = { Text(stringResource(R.string.relay_config_title)) },
-            navigationIcon = {
-                UmbraTopAppBarDefaults.BackNavigationIcon(onClick = { navigator.back() })
-            },
+            navigationIcon = { UmbraTopAppBarDefaults.BackNavigationIcon(onClick = onBack) },
         )
 
-        // Error message
-        if (state.errorMessage != null) {
-            ErrorBanner(
-                message = state.errorMessage!!.resolve(context),
-                onDismiss = { viewModel.clearError() }
-            )
+        state.errorMessage?.let { message ->
+            ErrorBanner(message = message.resolve(context), onDismiss = onClearError)
         }
 
-        // In the page flow (it used to be emitted after this Column, which drew it over the top
-        // app bar instead).
         if (state.isAnonymousSession) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = null,
-                    tint = UmbraTheme.colors.caution,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = stringResource(R.string.relay_anonymous_inbox_dm_disabled),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            AnonymousRelayNotice()
         }
 
-        // Relays list — relayBuckets/relayConnectionStates/telemetrySnapshot are computed in
-        // RelayConfigViewModel on Dispatchers.Default (see observeDerivedRelayState()), not here.
-        // They used to be remember{} blocks recomputed synchronously on the main thread during
-        // this screen's first composition after every navigate() into it — an O(relays × issues)
-        // scan (relayConnectionStates) that's exactly the kind of first-frame cost that made
-        // opening this screen feel laggy even after the screen-scoped-ViewModel fix (nested nav
-        // graph) removed the *redundant* per-navigation recomputation; this removes the
-        // remaining per-open cost itself.
+        // relayBuckets/relayConnectionStates/telemetrySnapshot are computed in
+        // RelayConfigViewModel on Dispatchers.Default (see observeDerivedRelayState()), not here:
+        // relayConnectionStates is an O(relays × issues) scan that made opening this screen lag.
         val relayBuckets = state.relayBuckets
-        val relayConnectionStates = state.relayConnectionStates
-        val telemetrySnapshot = state.telemetrySnapshot
-        val outboxTitle = stringResource(R.string.relay_section_outbox)
-        val inboxTitle = stringResource(R.string.relay_section_inbox)
-        val dmTitle = stringResource(R.string.relay_section_dm)
-        val searchTitle = stringResource(R.string.relay_search_relays_title)
-        val indexTitle = stringResource(R.string.relay_index_relays_title)
-        val discoveredTitle = stringResource(R.string.relay_section_discovered, relayBuckets.discoveredConnected.size)
-        val discoveredDisconnectedTitle = stringResource(R.string.relay_section_discovered_disconnected, relayBuckets.discoveredOther.size)
-        val discoveredDisabledTitle = stringResource(R.string.relay_section_discovered_disabled, relayBuckets.discoveredDisabled.size)
-        val addRelayLabel = stringResource(R.string.add_relay)
-        val outboxEmpty = stringResource(R.string.relay_section_outbox_empty)
-        val inboxEmpty = stringResource(R.string.relay_section_inbox_empty)
-        val dmEmpty = stringResource(R.string.relay_section_dm_empty)
-        val searchEmpty = stringResource(R.string.relay_section_search_relays_empty)
-        val indexEmpty = stringResource(R.string.relay_section_index_relays_empty)
-        val discoveredEmpty = stringResource(R.string.relay_section_discovered_empty)
+        val connectionStates = state.relayConnectionStates
+        val pendingChanges = relayBuckets.pendingChangeCount
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item {
-                NegentropySyncCard(
-                    direction = state.negentropySyncDirection,
-                    onDirectionChange = viewModel::setNegentropySyncDirection
-                )
-            }
-
-            if (state.showRelayTelemetry) {
-                item {
-                    RelayTelemetryCard(
-                        telemetry = telemetrySnapshot,
-                        onSubscriptionsClick = { navigator.openActiveSubscriptions() }
-                    )
-                }
-            }
-
-            relayRoleSection(
-                title = outboxTitle,
-                actionLabel = addRelayLabel,
-                emptyTitle = outboxEmpty,
-                items = relayBuckets.outbox,
-                keyFactory = { "out-${it.id}" },
-                onAction = { viewModel.openAddDialog(RelayRole.OUTBOX) },
-                infoContent = { InfoIcon(title = outboxTitle, message = stringResource(R.string.relay_help_outbox_body)) }
-            ) { relay ->
-                // Remembered per relay.id so an unrelated relay's status/issue update (which
-                // changes relayConnectionStates/state and recomposes this whole section) doesn't
-                // hand every row a fresh callback identity — that would defeat RelayCard's own
-                // recomposition-skip for rows whose own data hasn't actually changed.
-                val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setOutboxEnabled(relay.id, enabled) } }
-                val onDelete = remember(relay.id) { { viewModel.removeRelayRole(relay.id, RelayRole.OUTBOX) } }
-                val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
-                RelayCard(
-                    relay = relay,
-                    relayInfo = relay.relayInfo,
-                    relayConnectionState = relayConnectionStates[normalizeRelayUrl(relay.url)] ?: RelayConnectionIndicatorState.CONNECTING,
-                    switchChecked = relay.isEnabled && relay.isWriteActive,
-                    switchEnabled = true,
-                    onToggle = onToggle,
-                    onDelete = onDelete,
-                    onOpenDetails = onOpenDetails
-                )
-            }
-
-            relayRoleSection(
-                title = inboxTitle,
-                actionLabel = addRelayLabel,
-                emptyTitle = inboxEmpty,
-                items = relayBuckets.inbox,
-                keyFactory = { "in-${it.id}" },
-                onAction = { viewModel.openAddDialog(RelayRole.INBOX) },
-                infoContent = { InfoIcon(title = inboxTitle, message = stringResource(R.string.relay_help_inbox_body)) }
-            ) { relay ->
-                val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setInboxEnabled(relay.id, enabled) } }
-                val onDelete = remember(relay.id) { { viewModel.removeRelayRole(relay.id, RelayRole.INBOX) } }
-                val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
-                RelayCard(
-                    relay = relay,
-                    relayInfo = relay.relayInfo,
-                    relayConnectionState = relayConnectionStates[normalizeRelayUrl(relay.url)] ?: RelayConnectionIndicatorState.CONNECTING,
-                    switchChecked = relay.isEnabled && relay.isReadActive,
-                    switchEnabled = !state.isAnonymousSession,
-                    onToggle = onToggle,
-                    onDelete = onDelete,
-                    onOpenDetails = onOpenDetails
-                )
-            }
-
-            relayRoleSection(
-                title = dmTitle,
-                actionLabel = addRelayLabel,
-                emptyTitle = dmEmpty,
-                items = relayBuckets.dm,
-                keyFactory = { "dm-${it.id}" },
-                onAction = { viewModel.openAddDialog(RelayRole.DM) },
-                infoContent = { InfoIcon(title = dmTitle, message = stringResource(R.string.relay_help_dm_body)) }
-            ) { relay ->
-                val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setDmEnabled(relay.id, enabled) } }
-                val onDelete = remember(relay.id) { { viewModel.removeRelayRole(relay.id, RelayRole.DM) } }
-                val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
-                RelayCard(
-                    relay = relay,
-                    relayInfo = relay.relayInfo,
-                    relayConnectionState = relayConnectionStates[normalizeRelayUrl(relay.url)] ?: RelayConnectionIndicatorState.CONNECTING,
-                    switchChecked = relay.isEnabled && relay.isDmActive,
-                    switchEnabled = !state.isAnonymousSession,
-                    onToggle = onToggle,
-                    onDelete = onDelete,
-                    onOpenDetails = onOpenDetails
-                )
-            }
-
-            // Search/index are first-class roles (isSearchEnabled/isIndexEnabled) the same way
-            // Outbox/Inbox/DM are — sourced from relayBuckets, which is itself derived from the
-            // relay table, so an incoming kind:10007/10086 declaration for the current user
-            // (applied via UserRepositoryImpl.applySearchRelayListToLocalConfig/
-            // applyIndexRelayListToLocalConfig) shows up here the same way a NIP-65/kind:10050
-            // change already does — not as a separate read-only list that could silently disagree
-            // with what actually got persisted.
-            relayRoleSection(
-                title = searchTitle,
-                actionLabel = addRelayLabel,
-                emptyTitle = searchEmpty,
-                items = relayBuckets.search,
-                keyFactory = { "search-${it.id}" },
-                onAction = { viewModel.openAddDialog(RelayRole.SEARCH) },
-                infoContent = { InfoIcon(title = searchTitle, message = stringResource(R.string.relay_help_search_body)) }
-            ) { relay ->
-                val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setSearchEnabled(relay.id, enabled) } }
-                val onDelete = remember(relay.id) { { viewModel.removeRelayRole(relay.id, RelayRole.SEARCH) } }
-                val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
-                RelayCard(
-                    relay = relay,
-                    relayInfo = relay.relayInfo,
-                    relayConnectionState = relayConnectionStates[normalizeRelayUrl(relay.url)] ?: RelayConnectionIndicatorState.CONNECTING,
-                    switchChecked = relay.isEnabled && relay.isSearchActive,
-                    switchEnabled = true,
-                    onToggle = onToggle,
-                    onDelete = onDelete,
-                    onOpenDetails = onOpenDetails
-                )
-            }
-
-            relayRoleSection(
-                title = indexTitle,
-                actionLabel = addRelayLabel,
-                emptyTitle = indexEmpty,
-                items = relayBuckets.index,
-                keyFactory = { "index-${it.id}" },
-                onAction = { viewModel.openAddDialog(RelayRole.INDEX) },
-                infoContent = { InfoIcon(title = indexTitle, message = stringResource(R.string.relay_help_index_body)) }
-            ) { relay ->
-                val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setIndexEnabled(relay.id, enabled) } }
-                val onDelete = remember(relay.id) { { viewModel.removeRelayRole(relay.id, RelayRole.INDEX) } }
-                val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
-                RelayCard(
-                    relay = relay,
-                    relayInfo = relay.relayInfo,
-                    relayConnectionState = relayConnectionStates[normalizeRelayUrl(relay.url)] ?: RelayConnectionIndicatorState.CONNECTING,
-                    switchChecked = relay.isEnabled && relay.isIndexActive,
-                    switchEnabled = true,
-                    onToggle = onToggle,
-                    onDelete = onDelete,
-                    onOpenDetails = onOpenDetails
-                )
-            }
-
-            if (relayBuckets.discoveredConnected.isNotEmpty()) {
-                relayRoleSection(
-                    title = discoveredTitle,
-                    emptyTitle = discoveredEmpty,
-                    items = relayBuckets.discoveredConnected,
-                    keyFactory = { "disc-${it.id}" },
-                    infoContent = { InfoIcon(title = discoveredTitle, message = stringResource(R.string.relay_help_discovered_body)) }
-                ) { relay ->
-                    // Not setInboxEnabled — a discovered relay never carries a real read/inbox
-                    // declaration of its own; see RelayConfigViewModel.setDiscoveredRelayEnabled.
-                    val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setDiscoveredRelayEnabled(relay.id, enabled) } }
-                    val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
-                    RelayCard(
-                        relay = relay,
-                        relayInfo = relay.relayInfo,
-                        relayConnectionState = relayConnectionStates[normalizeRelayUrl(relay.url)] ?: RelayConnectionIndicatorState.CONNECTING,
-                        switchChecked = relay.isEnabled,
-                        switchEnabled = !state.isAnonymousSession,
-                        onToggle = onToggle,
-                        onDelete = null,
-                        onOpenDetails = onOpenDetails
-                    )
-                }
-            }
-
-            if (relayBuckets.discoveredOther.isNotEmpty()) {
-                relayRoleSection(
-                    title = discoveredDisconnectedTitle,
-                    emptyTitle = discoveredEmpty,
-                    items = relayBuckets.discoveredOther,
-                    keyFactory = { "disc-other-${it.id}" },
-                    infoContent = { InfoIcon(title = discoveredDisconnectedTitle, message = stringResource(R.string.relay_help_discovered_body)) }
-                ) { relay ->
-                    // Not setInboxEnabled — a discovered relay never carries a real read/inbox
-                    // declaration of its own; see RelayConfigViewModel.setDiscoveredRelayEnabled.
-                    val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setDiscoveredRelayEnabled(relay.id, enabled) } }
-                    val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
-                    RelayCard(
-                        relay = relay,
-                        relayInfo = relay.relayInfo,
-                        relayConnectionState = relayConnectionStates[normalizeRelayUrl(relay.url)] ?: RelayConnectionIndicatorState.CONNECTING,
-                        switchChecked = relay.isEnabled,
-                        switchEnabled = !state.isAnonymousSession,
-                        onToggle = onToggle,
-                        onDelete = null,
-                        onOpenDetails = onOpenDetails
-                    )
-                }
-            }
-
-            if (relayBuckets.discoveredDisabled.isNotEmpty()) {
-                relayRoleSection(
-                    title = discoveredDisabledTitle,
-                    emptyTitle = discoveredEmpty,
-                    items = relayBuckets.discoveredDisabled,
-                    keyFactory = { "disc-disabled-${it.id}" },
-                    infoContent = { InfoIcon(title = discoveredDisabledTitle, message = stringResource(R.string.relay_help_discovered_body)) }
-                ) { relay ->
-                    // Not setInboxEnabled — a discovered relay never carries a real read/inbox
-                    // declaration of its own; see RelayConfigViewModel.setDiscoveredRelayEnabled.
-                    val onToggle = remember(relay.id) { { enabled: Boolean -> viewModel.setDiscoveredRelayEnabled(relay.id, enabled) } }
-                    val onOpenDetails = remember(relay.id) { { navigator.openRelayDetails(relay.id) } }
-                    RelayCard(
-                        relay = relay,
-                        relayInfo = relay.relayInfo,
-                        relayConnectionState = relayConnectionStates[normalizeRelayUrl(relay.url)] ?: RelayConnectionIndicatorState.CONNECTING,
-                        switchChecked = relay.isEnabled,
-                        switchEnabled = !state.isAnonymousSession,
-                        onToggle = onToggle,
-                        onDelete = null,
-                        onOpenDetails = onOpenDetails
-                    )
-                }
-            }
-        }
-
-        // Relay-list edits are local until published (signed via Amber): say so plainly with
-        // one clear action instead of a lone icon in the top bar.
-        androidx.compose.animation.AnimatedVisibility(
-            visible = hasUnpublishedChanges || state.isPublishing,
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp)
-        ) {
-            Button(
-                onClick = { viewModel.publishRelayLists() },
-                enabled = !state.isPublishing,
-                modifier = Modifier.height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = UmbraTheme.colors.corona),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (state.isPublishing) {
-                    LoadingSpinner(size = 18.dp, strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                } else {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                item(key = "sync", contentType = "card") {
+                    NegentropySyncCard(direction = state.negentropySyncDirection, onDirectionChange = onSyncDirectionChange)
                 }
-                Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.relay_publish_lists_action), style = MaterialTheme.typography.titleSmall)
+
+                if (state.showRelayTelemetry) {
+                    item(key = "telemetry", contentType = "card") {
+                        RelayTelemetryCard(telemetry = state.telemetrySnapshot, onSubscriptionsClick = onOpenSubscriptions)
+                    }
+                }
+
+                RelayRole.entries.forEach { role ->
+                    val canAdd = !(state.isAnonymousSession && (role == RelayRole.INBOX || role == RelayRole.DM))
+                    ownListSection(
+                        role = role,
+                        rows = relayBuckets.lists[role].orEmpty(),
+                        connectionStates = connectionStates,
+                        isAdding = addingTo == role,
+                        onStartAdding = if (canAdd) { { addingTo = role } } else null,
+                        onStopAdding = { addingTo = null },
+                        onAdd = { url -> onAddRelay(role, url) },
+                        onRemove = { relay -> onRemove(relay, role) },
+                        onUndo = { relay -> onUndo(relay, role) },
+                        onOpenDetails = onOpenDetails
+                    )
+                }
+
+                listOf(
+                    Triple("disc", R.string.relay_section_discovered, relayBuckets.discoveredConnected),
+                    Triple("disc-other", R.string.relay_section_discovered_disconnected, relayBuckets.discoveredOther),
+                    Triple("disc-disabled", R.string.relay_section_discovered_disabled, relayBuckets.discoveredDisabled)
+                ).forEach { (keyPrefix, titleRes, relays) ->
+                    if (relays.isEmpty()) return@forEach
+                    item(key = "$keyPrefix-header", contentType = "header") {
+                        val title = stringResource(titleRes, relays.size)
+                        SectionHeader(
+                            title = title,
+                            infoContent = { InfoIcon(title = title, message = stringResource(R.string.relay_help_discovered_body)) }
+                        )
+                    }
+                    items(relays, key = { "$keyPrefix-${it.id}" }, contentType = { "relay_card" }) { relay ->
+                        RelayCard(
+                            relay = relay,
+                            relayConnectionState = connectionStates[normalizeRelayUrl(relay.url)] ?: RelayConnectionIndicatorState.CONNECTING,
+                            onOpenDetails = { onOpenDetails(relay) }
+                        ) {
+                            DiscoveredRelaySwitch(
+                                checked = relay.isEnabled,
+                                enabled = !state.isAnonymousSession,
+                                onToggle = { enabled -> onDiscoveredToggle(relay, enabled) }
+                            )
+                        }
+                    }
+                }
             }
-        }
+
+            // List edits apply to Umbra's own traffic at once but reach other clients only once
+            // published (signed by the signer app), so the bar says how many are waiting.
+            // Fully qualified: the ColumnScope overload would otherwise be picked inside this Box.
+            androidx.compose.animation.AnimatedVisibility(
+                visible = pendingChanges > 0 || state.isPublishing,
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+            ) {
+                PendingChangesBar(
+                    count = pendingChanges,
+                    isPublishing = state.isPublishing,
+                    onDiscard = onDiscard,
+                    onPublish = onPublish
+                )
+            }
         }
     }
+}
 
-    // Add/Edit relay dialog
-    if (state.showAddDialog) {
-        RelayEditDialog(
-            relay = state.editingRelay,
-            addRole = state.addRole,
-            onSave = { relay -> viewModel.saveRelay(relay) },
-            onDismiss = { viewModel.closeAddDialog() }
+@Composable
+private fun AnonymousRelayNotice() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Info,
+            contentDescription = null,
+            tint = UmbraTheme.colors.caution,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = stringResource(R.string.relay_anonymous_inbox_dm_disabled),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+@StringRes
+internal fun RelayRole.sectionTitle(): Int = when (this) {
+    RelayRole.OUTBOX -> R.string.relay_section_outbox
+    RelayRole.INBOX -> R.string.relay_section_inbox
+    RelayRole.DM -> R.string.relay_section_dm
+    RelayRole.SEARCH -> R.string.relay_section_search
+    RelayRole.INDEX -> R.string.relay_section_index
+    RelayRole.PRIVATE -> R.string.relay_section_private
+}
+
+@StringRes
+private fun RelayRole.sectionEmpty(): Int = when (this) {
+    RelayRole.OUTBOX -> R.string.relay_section_outbox_empty
+    RelayRole.INBOX -> R.string.relay_section_inbox_empty
+    RelayRole.DM -> R.string.relay_section_dm_empty
+    RelayRole.SEARCH -> R.string.relay_section_search_empty
+    RelayRole.INDEX -> R.string.relay_section_index_empty
+    RelayRole.PRIVATE -> R.string.relay_section_private_empty
+}
+
+@StringRes
+private fun RelayRole.sectionHelp(): Int = when (this) {
+    RelayRole.OUTBOX -> R.string.relay_help_outbox_body
+    RelayRole.INBOX -> R.string.relay_help_inbox_body
+    RelayRole.DM -> R.string.relay_help_dm_body
+    RelayRole.SEARCH -> R.string.relay_help_search_body
+    RelayRole.INDEX -> R.string.relay_help_index_body
+    RelayRole.PRIVATE -> R.string.relay_help_private_body
+}
+
+/**
+ * One of the user's lists: header with an add action that opens an inline URL field, then the
+ * relays on it. A relay taken off the list stays here, marked removed, until the list is published.
+ */
+private fun LazyListScope.ownListSection(
+    role: RelayRole,
+    rows: List<RelayListRow>,
+    connectionStates: Map<String, RelayConnectionIndicatorState>,
+    isAdding: Boolean,
+    // Null when this session can't use the list (anonymous: no inbox or DM relays).
+    onStartAdding: (() -> Unit)?,
+    onStopAdding: () -> Unit,
+    onAdd: (String) -> RelayAddError?,
+    onRemove: (Relay) -> Unit,
+    onUndo: (Relay) -> Unit,
+    onOpenDetails: (Relay) -> Unit
+) {
+    val keyPrefix = role.name.lowercase()
+    item(key = "$keyPrefix-header", contentType = "header") {
+        val title = stringResource(role.sectionTitle())
+        SectionHeader(
+            title = title,
+            actionLabel = if (!isAdding && onStartAdding != null) stringResource(R.string.add_relay) else null,
+            onAction = onStartAdding,
+            infoContent = { InfoIcon(title = title, message = stringResource(role.sectionHelp())) }
+        )
+    }
+    if (isAdding) {
+        item(key = "$keyPrefix-add", contentType = "add_field") {
+            InlineAddRelayField(onAdd = onAdd, onClose = onStopAdding)
+        }
+    }
+    if (rows.isEmpty()) {
+        if (!isAdding) {
+            item(key = "$keyPrefix-empty", contentType = "empty") { InlineEmptyText(stringResource(role.sectionEmpty())) }
+        }
+        return
+    }
+    items(rows, key = { "$keyPrefix-${it.relay.id}" }, contentType = { "relay_card" }) { row ->
+        val relay = row.relay
+        RelayCard(
+            relay = relay,
+            relayConnectionState = connectionStates[normalizeRelayUrl(relay.url)] ?: RelayConnectionIndicatorState.CONNECTING,
+            onOpenDetails = { onOpenDetails(relay) },
+            change = row.change
+        ) {
+            if (row.change == RelayListChange.REMOVED) {
+                TextButton(onClick = { onUndo(relay) }) { Text(stringResource(R.string.relay_undo)) }
+            } else {
+                IconButton(onClick = { onRemove(relay) }) {
+                    Icon(
+                        imageVector = Icons.Outlined.RemoveCircleOutline,
+                        contentDescription = stringResource(R.string.relay_remove_from_list_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The URL field a list's "Add relay" opens in place: typed, checked, added to that list. Errors
+ * show under the field; a successful add closes it.
+ */
+@Composable
+internal fun InlineAddRelayField(
+    onAdd: (String) -> RelayAddError?,
+    onClose: () -> Unit,
+    initialText: String = "",
+    initialError: RelayAddError? = null
+) {
+    var text by rememberSaveable { mutableStateOf(initialText) }
+    var error by remember { mutableStateOf(initialError) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+
+    fun submit() {
+        val problem = onAdd(text)
+        error = problem
+        if (problem == null) {
+            text = ""
+            onClose()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    error = null
+                },
+                singleLine = true,
+                textStyle = MonoStyle.copy(fontSize = MaterialTheme.typography.bodyMedium.fontSize),
+                placeholder = { Text("wss://", style = MonoStyle) },
+                isError = error != null,
+                keyboardOptions = privateKeyboardOptions(
+                    KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done)
+                ),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focusRequester)
+            )
+            TextButton(onClick = { submit() }, enabled = text.isNotBlank()) {
+                Text(stringResource(R.string.relay_add_action))
+            }
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.cancel),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        error?.let { problem ->
+            Text(
+                text = stringResource(problem.message()),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(start = 4.dp, top = 6.dp, end = 8.dp)
+            )
+        }
+    }
+}
+
+@StringRes
+private fun RelayAddError.message(): Int = when (this) {
+    RelayAddError.INVALID_URL -> R.string.relay_invalid_url
+    RelayAddError.DM_NEEDS_ENCRYPTED_TRANSPORT -> R.string.relay_dm_wss_required
+    RelayAddError.ALREADY_LISTED -> R.string.relay_already_listed
+    RelayAddError.NOT_ALLOWED_ANONYMOUS -> R.string.relay_anonymous_inbox_dm_disabled
+}
+
+/** "N changes · Discard · Publish", floating above the list while edits wait to be published. */
+@Composable
+internal fun PendingChangesBar(
+    count: Int,
+    isPublishing: Boolean,
+    onDiscard: () -> Unit,
+    onPublish: () -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shadowElevation = 8.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = pluralStringResource(R.plurals.relay_pending_changes, count, count),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onDiscard, enabled = !isPublishing) {
+                Text(stringResource(R.string.relay_discard_action))
+            }
+            Button(
+                onClick = onPublish,
+                enabled = !isPublishing,
+                colors = ButtonDefaults.buttonColors(containerColor = UmbraTheme.colors.corona)
+            ) {
+                if (isPublishing) {
+                    LoadingSpinner(size = 16.dp, strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(stringResource(R.string.relay_publish_action))
+            }
+        }
+    }
+}
+
+/**
+ * A discovered relay's on/off switch. The confirmed value only arrives after the Room write
+ * round-trips through the derived-state recompute, so the switch flips optimistically and resyncs
+ * if the confirmed value disagrees (write failure, or an external change).
+ */
+@Composable
+private fun DiscoveredRelaySwitch(checked: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    var optimisticChecked by remember { mutableStateOf(checked) }
+    LaunchedEffect(checked) { optimisticChecked = checked }
+    Switch(
+        checked = optimisticChecked,
+        enabled = enabled,
+        onCheckedChange = { newValue ->
+            optimisticChecked = newValue
+            onToggle(newValue)
+        }
+    )
 }
 
 /**
@@ -521,113 +595,76 @@ internal fun RelayTelemetryCard(telemetry: RelayTelemetrySnapshot, onSubscriptio
 }
 
 /**
- * Relay card component
- * Displays relay information and controls
+ * One relay row: icon with connection dot, name, URL, and a status line when the relay is blocked
+ * or has an unpublished change. [trailing] holds the row's control (remove/undo for the user's own
+ * lists, the on/off switch for a discovered relay). A row marked removed is dimmed.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RelayCard(
     relay: Relay,
-    relayInfo: RelayInfo?,
     relayConnectionState: RelayConnectionIndicatorState,
-    switchChecked: Boolean,
-    switchEnabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    // null hides the delete button entirely — used for discovered relays, which would just be
-    // auto-re-added the next time the author whose outbox they cover is re-synced, so a trash
-    // icon there implies a permanence deleting doesn't actually have.
-    onDelete: (() -> Unit)?,
-    onOpenDetails: () -> Unit
+    onOpenDetails: () -> Unit,
+    modifier: Modifier = Modifier,
+    change: RelayListChange? = null,
+    trailing: @Composable RowScope.() -> Unit = {}
 ) {
-    Column(
-        modifier = Modifier
+    val relayInfo = relay.relayInfo
+    val isBlocked = relayConnectionState == RelayConnectionIndicatorState.BLOCKED
+    Row(
+        modifier = modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
             .background(color = MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onOpenDetails)
-            .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)
+            .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // Header row
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .weight(1f)
+                .alpha(if (change == RelayListChange.REMOVED) 0.55f else 1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                val isBlocked = relayConnectionState == RelayConnectionIndicatorState.BLOCKED
-                RelayIcon(
-                    // A blocked relay's icon may live on the relay's own host; it isn't fetched.
-                    iconUrl = relayInfo?.icon?.takeUnless { isBlocked },
-                    relayConnectionState = relayConnectionState,
-                    isOnion = relay.isOnion || relay.url.contains(".onion")
+            RelayIcon(
+                // A blocked relay's icon may live on the relay's own host; it isn't fetched.
+                iconUrl = relayInfo?.icon?.takeUnless { isBlocked },
+                relayConnectionState = relayConnectionState,
+                isOnion = relay.isOnion || relay.url.contains(".onion")
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = relayDisplayName(relay, relayInfo),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = relayDisplayName(relay, relayInfo),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = formatRelayUrl(relay.url),
-                        style = MonoStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (isBlocked) {
-                        Text(
-                            text = stringResource(R.string.relay_blocked_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                Text(
+                    text = formatRelayUrl(relay.url),
+                    style = MonoStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val status = when {
+                    change == RelayListChange.ADDED -> R.string.relay_change_added to UmbraTheme.colors.caution
+                    change == RelayListChange.REMOVED -> R.string.relay_change_removed to UmbraTheme.colors.caution
+                    isBlocked -> R.string.relay_blocked_label to MaterialTheme.colorScheme.error
+                    else -> null
                 }
-            }
-            
-            Row(
-                modifier = Modifier.offset(x = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(0.dp)
-            ) {
-                // switchChecked only reflects the toggle once the Room write it triggers has
-                // round-tripped back through observeDerivedRelayState's recompute — a real gap
-                // (DB write + Flow re-emit + O(relays) bucket/connection-state recompute) that
-                // otherwise makes every tap visually do nothing for a beat before snapping to the
-                // new state. Optimistic local state flips the instant the user taps; the
-                // LaunchedEffect resyncs it if the confirmed value ever disagrees (write failure,
-                // or an external change to this relay).
-                var optimisticChecked by remember(relay.id) { mutableStateOf(switchChecked) }
-                LaunchedEffect(switchChecked) { optimisticChecked = switchChecked }
-                Switch(
-                    checked = optimisticChecked,
-                    enabled = switchEnabled,
-                    onCheckedChange = { newValue ->
-                        optimisticChecked = newValue
-                        onToggle(newValue)
-                    }
-                )
-                // Removing a role is reversible (re-add it), so it's a quiet icon — not a red
-                // trash can shouting from every row. The whole card opens details, no chevron.
-                if (onDelete != null) {
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            imageVector = Icons.Outlined.RemoveCircleOutline,
-                            contentDescription = stringResource(R.string.delete),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                status?.let { (label, color) ->
+                    Text(
+                        text = stringResource(label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = color,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
+        trailing()
     }
 }
 

@@ -75,12 +75,12 @@ sealed interface RelayAuthDecision {
 }
 
 /**
- * "Own relay" definition shared by the AUTH policy and its UI: the relay must be present in the
- * user's declared relay config (i.e. [augmented relays][Relay.isDiscovered] excluded) and actually
- * assigned a role. Unknown relays (not in the stored config) are never own relays.
+ * "Own relay" definition shared by the AUTH policy and its UI: the relay is on one of the user's
+ * own lists, counting an edit not published yet (a discovered relay the user just added to a list
+ * is theirs from that moment). Unknown relays (not in the stored config) are never own relays.
  */
 fun isOwnRelay(relay: Relay?): Boolean =
-    relay != null && !relay.isDiscovered && relay.hasAnyAssignedRole()
+    relay != null && relay.hasAnyAssignedRole()
 
 /** Convenience overload for relays not present in the stored configuration. */
 fun isOwnRelayByConfig(relays: List<Relay>, relayUrl: String): Boolean {

@@ -23,7 +23,7 @@ import com.umbra.app.domain.nip01.EventFilter
  * the client-retrieval fallback (see MediaUploadRepository/BlossomServerUrl) needs to look up
  * ANY author's server list when their media URL breaks, not just the signed-in user's own.
  *
- * 10007 (search relays) and 10086 (index relays) are added only when [includeOwnerOnlyKinds] is
+ * 10007 (search relays), 10013 (private relays) and 10086 (index relays) are added only when [includeOwnerOnlyKinds] is
  * true — they configure *this client's* own search/discovery behavior and are meaningless for
  * anyone else's profile, so they must never be requested for a non-owner pubkey. Pass true only
  * from the signed-in user's own bootstrap/backfill; every other hydration path (referenced/
@@ -55,6 +55,7 @@ class BuildProfileHydrationFiltersUseCase {
         )
         private val OWNER_ONLY_HYDRATION_KINDS = setOf(
             Event.KIND_SEARCH_RELAYS,
+            Event.KIND_PRIVATE_RELAYS,
             Event.KIND_INDEX_RELAYS
         )
         private const val DEFAULT_GLOBAL_LIMIT = 120

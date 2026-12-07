@@ -1,8 +1,8 @@
 package com.umbra.app.domain.repository
 
 import com.umbra.app.domain.nip17.DmRelayList
-import com.umbra.app.domain.nip51.IndexRelaysList
-import com.umbra.app.domain.nip51.SearchRelaysList
+import com.umbra.app.domain.nip51.RelayTagList
+import com.umbra.app.domain.relay.OwnRelayList
 import com.umbra.app.domain.nip65.RelayListMetadata
 import com.umbra.app.domain.nipb7.UserServerList
 import com.umbra.app.domain.profile.UserProfile
@@ -57,43 +57,27 @@ interface UserRepository {
     /** Last-write-wins by [UserServerList.lastUpdated], same staleness guard as [saveRelayList]. */
     fun saveServerList(serverList: UserServerList)
     /**
-     * Caches [list] (last-write-wins by [SearchRelaysList.updatedAt], same staleness guard as
-     * [saveRelayList]). For the current user, applies it as a first-class Relay role
-     * (isSearchEnabled/isSearchActive — see UserRepositoryImpl.applySearchRelayListToLocalConfig)
-     * so RelayConfigScreen's Search section reflects it. For any other tracked author, feeds
-     * every relay URL into the same discovered-relay pool [discoverRelayHints] uses — a
-     * search-relay declaration from any user is still a real relay worth having reachable.
+     * Caches [list] (last-write-wins per list kind and owner by [RelayTagList.updatedAt], same
+     * staleness guard as [saveRelayList]). For the current user, its public tags become that
+     * list's published relays (an empty public part waits for decryption, see
+     * [applyDecryptedRelayTagList]). For anyone else, every URL feeds the discovered-relay pool
+     * [discoverRelayHints] uses.
      */
-    fun saveSearchRelaysList(list: SearchRelaysList)
-    /** Same treatment as [saveSearchRelaysList], for kind:10086 instead of kind:10007. */
-    fun saveIndexRelaysList(list: IndexRelaysList)
+    fun saveRelayTagList(list: RelayTagList)
     /**
-     * Reactive view of the cached search-relays list for [pubkey] — used by
-     * RelayConfigViewModel to notice a fresh [SearchRelaysList.encryptedContent] worth decrypting
-     * (via Amber's nip44_decrypt) as soon as it arrives, not just at the moment the screen opened.
+     * The cached list of kind [list] for [pubkey], live — the session's decryption coordinator
+     * watches it for a fresh [RelayTagList.encryptedContent] to decrypt.
      */
-    fun observeSearchRelaysList(pubkey: String): Flow<SearchRelaysList?>
-    /** Same as [observeSearchRelaysList], for kind:10086. */
-    fun observeIndexRelaysList(pubkey: String): Flow<IndexRelaysList?>
+    fun observeRelayTagList(list: OwnRelayList, pubkey: String): Flow<RelayTagList?>
     /**
-     * Applies a successfully nip44_decrypt-ed search-relays list for the *current* user — the
-     * merged public-tag ∪ decrypted-private-tag URL set — as the same first-class Relay role
-     * [saveSearchRelaysList] already applies for public-only declarations. No-ops if [pubkey]
-     * isn't the current user (decryption is only ever attempted for one's own list in the first
-     * place, but this stays defensive rather than trusting the caller).
+     * Applies the current user's decrypted [list] — public tags ∪ decrypted private tags — as that
+     * list's published relays. No-ops if [pubkey] isn't the current user.
      */
-    suspend fun applyDecryptedSearchRelays(pubkey: String, relayUrls: Set<String>)
-    /** Same as [applyDecryptedSearchRelays], for kind:10086. */
-    suspend fun applyDecryptedIndexRelays(pubkey: String, relayUrls: Set<String>)
+    suspend fun applyDecryptedRelayTagList(list: OwnRelayList, pubkey: String, relayUrls: Set<String>)
     /**
-     * True once [encryptedContent] (a NIP-44 ciphertext from a kind:10007/10086 event, i.e.
-     * [SearchRelaysList.encryptedContent]/[IndexRelaysList.encryptedContent]) has already been
-     * successfully decrypted and applied this session — lets RelayConfigViewModel skip
-     * re-prompting Amber for content it's already resolved. Needed because
-     * [observeSearchRelaysList]/[observeIndexRelaysList] replay their latest cached value to any
-     * new collector (a StateFlow), so a ViewModel recreated by leaving and reopening the relay
-     * screens would otherwise see the same already-handled content as "never seen before" every
-     * time, re-prompting Amber for nothing.
+     * True once [encryptedContent] (a NIP-44 ciphertext from one of the user's [RelayTagList]s)
+     * has been decrypted and applied this session, so the replayed cached list doesn't ask the
+     * signer to decrypt it again.
      */
     fun wasRelayListContentApplied(encryptedContent: String): Boolean
     /** Marks [encryptedContent] as resolved — see [wasRelayListContentApplied]. */

@@ -3,10 +3,11 @@ package com.umbra.app.data.repository
 import com.umbra.app.data.db.dao.UserProfileDao
 import com.umbra.app.data.db.entities.UserProfileEntity
 import com.umbra.app.domain.nip17.DmRelayList
-import com.umbra.app.domain.nip51.IndexRelaysList
-import com.umbra.app.domain.nip51.SearchRelaysList
+import com.umbra.app.domain.nip51.RELAY_TAG_LISTS
+import com.umbra.app.domain.nip51.RelayTagList
 import com.umbra.app.domain.nipb7.UserServerList
 import com.umbra.app.domain.relay.Relay
+import com.umbra.app.domain.relay.RelayRole
 import com.umbra.app.domain.repository.Nip05Repository
 import com.umbra.app.domain.repository.RelayRepository
 import com.umbra.app.domain.nip05.Nip05VerificationState
@@ -69,13 +70,16 @@ class UserRepositorySaveRaceTest {
     private class ThrowingRelayRepository : RelayRepository {
         override fun getAllRelays(): Flow<List<Relay>> = flowOf(emptyList())
         override suspend fun getRelayById(id: String): Relay? = null
-        override suspend fun addRelay(relay: Relay) {
+        override suspend fun editRelayByUrl(url: String, transform: (Relay?) -> Relay?) {
             throw IllegalStateException("test scenario must not reach relay config")
         }
-        override suspend fun updateRelay(relay: Relay) {
+        override suspend fun editRelay(id: String, transform: (Relay) -> Relay?) {
             throw IllegalStateException("test scenario must not reach relay config")
         }
-        override suspend fun removeRelay(id: String) {}
+        override suspend fun applyPublishedLists(lists: Map<RelayRole, Set<String>>, keepListed: Boolean) {
+            throw IllegalStateException("test scenario must not reach relay config")
+        }
+        override suspend fun discardPendingEdits() {}
         override suspend fun bootstrapDefaultsOnFirstLogin() {}
         override suspend fun clearUserRelayConfig() {}
     }
@@ -138,38 +142,22 @@ class UserRepositorySaveRaceTest {
     }
 
     @Test
-    fun `given older and newer search relay lists racing through saveSearchRelaysList then the newer always wins`() = runTest {
+    fun `given older and newer relay tag lists racing through saveRelayTagList then the newer always wins`() = runTest {
         val repo = repository()
-        val newer = SearchRelaysList(ownerPubkey = ownerKey, relayUrls = setOf("wss://new.example"), updatedAt = 2_000)
-        val older = SearchRelaysList(ownerPubkey = ownerKey, relayUrls = setOf("wss://old.example"), updatedAt = 1_000)
+        RELAY_TAG_LISTS.forEach { list ->
+            val newer = RelayTagList(list, ownerPubkey = ownerKey, relayUrls = setOf("wss://new.example"), updatedAt = 2_000)
+            val older = RelayTagList(list, ownerPubkey = ownerKey, relayUrls = setOf("wss://old.example"), updatedAt = 1_000)
 
-        val workers = (1..50).map { round ->
-            async(Dispatchers.Default) {
-                val (first, second) = if (round % 2 == 0) older to newer else newer to older
-                repo.saveSearchRelaysList(first)
-                withContext(Dispatchers.IO) { repo.saveSearchRelaysList(second) }
+            val workers = (1..50).map { round ->
+                async(Dispatchers.Default) {
+                    val (first, second) = if (round % 2 == 0) older to newer else newer to older
+                    repo.saveRelayTagList(first)
+                    withContext(Dispatchers.IO) { repo.saveRelayTagList(second) }
+                }
             }
+            workers.forEach { it.await() }
+
+            assertEquals(newer, repo.observeRelayTagList(list, ownerKey).first())
         }
-        workers.forEach { it.await() }
-
-        assertEquals(newer, repo.observeSearchRelaysList(ownerKey).first())
-    }
-
-    @Test
-    fun `given older and newer index relay lists racing through saveIndexRelaysList then the newer always wins`() = runTest {
-        val repo = repository()
-        val newer = IndexRelaysList(ownerPubkey = ownerKey, relayUrls = setOf("wss://new.example"), updatedAt = 2_000)
-        val older = IndexRelaysList(ownerPubkey = ownerKey, relayUrls = setOf("wss://old.example"), updatedAt = 1_000)
-
-        val workers = (1..50).map { round ->
-            async(Dispatchers.Default) {
-                val (first, second) = if (round % 2 == 0) older to newer else newer to older
-                repo.saveIndexRelaysList(first)
-                withContext(Dispatchers.IO) { repo.saveIndexRelaysList(second) }
-            }
-        }
-        workers.forEach { it.await() }
-
-        assertEquals(newer, repo.observeIndexRelaysList(ownerKey).first())
     }
 }

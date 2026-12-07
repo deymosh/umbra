@@ -6,8 +6,7 @@ import com.umbra.app.domain.crypto.EventCrypto
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip01.replaceableKey
 import com.umbra.app.domain.nip17.DmRelayList
-import com.umbra.app.domain.nip51.extractIndexRelaysList
-import com.umbra.app.domain.nip51.extractSearchRelaysList
+import com.umbra.app.domain.nip51.extractRelayTagList
 import com.umbra.app.domain.nip65.RelayListMetadata
 import com.umbra.app.domain.nipb7.UserServerList
 import com.umbra.app.domain.profile.UserProfile
@@ -193,11 +192,10 @@ internal class EventIngestionService(
                 runCatchingCancellable { userRepository.saveDmRelayList(DmRelayList.fromEvent(event)) }
             Event.KIND_BLOSSOM_SERVER_LIST ->
                 runCatchingCancellable { userRepository.saveServerList(UserServerList.fromEvent(event)) }
-            // Search/index relay lists widen relay discovery the way kind-10002 outboxes do.
-            Event.KIND_SEARCH_RELAYS ->
-                extractSearchRelaysList(event)?.let { runCatchingCancellable { userRepository.saveSearchRelaysList(it) } }
-            Event.KIND_INDEX_RELAYS ->
-                extractIndexRelaysList(event)?.let { runCatchingCancellable { userRepository.saveIndexRelaysList(it) } }
+            // Search/index/private relay lists: the user's own become relay roles, anyone else's
+            // widen relay discovery the way kind-10002 outboxes do.
+            Event.KIND_SEARCH_RELAYS, Event.KIND_INDEX_RELAYS, Event.KIND_PRIVATE_RELAYS ->
+                extractRelayTagList(event)?.let { runCatchingCancellable { userRepository.saveRelayTagList(it) } }
             Event.KIND_METADATA ->
                 runCatchingCancellable {
                     userRepository.saveProfile(UserProfile.fromJSON(event.pubkey, event.content, event.createdAt, event.tags))

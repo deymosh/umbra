@@ -523,7 +523,8 @@ class EventRepositoryImpl @Inject constructor(
     private fun sweepIdleDiscoveredRelays() {
         val now = System.currentTimeMillis()
         connectedRelays.values.toList().forEach { relay ->
-            if (!relay.isDiscovered) return@forEach
+            // A discovered relay the user put on a list (pending publish) is theirs: never swept.
+            if (!relay.isDiscovered || relay.hasAnyAssignedRole()) return@forEach
             if (!nostrClient.isConnected(relay.url)) return@forEach
             val lastNeeded = discoveredRelayLastNeededAtMillis[relay.url] ?: return@forEach
             val eligible = DiscoveredRelayIdlePolicy.isEligibleForIdleDisconnect(
@@ -855,6 +856,7 @@ class EventRepositoryImpl @Inject constructor(
             Event.KIND_BLOCKED_RELAYS,     // 10006 — NIP-51 blocked relays
             Event.KIND_SEARCH_RELAYS,      // 10007 — NIP-51 search relay list
             Event.KIND_FAVORITE_RELAYS,    // 10012 — NIP-51 favourite relays
+            Event.KIND_PRIVATE_RELAYS,     // 10013 — NIP-37 private relays
             Event.KIND_INTERESTS_LIST,     // 10015 — NIP-51 followed hashtags
             Event.KIND_DM_RELAY_LIST,      // 10050 — NIP-17 DM relay list
             Event.KIND_INDEX_RELAYS,       // 10086 — index relay list
@@ -1844,20 +1846,10 @@ class EventRepositoryImpl @Inject constructor(
         // discovered-relay pool can never starve the user's own relays of a connection slot —
         // defense in depth alongside the Dispatcher capacity sized for both in NetworkModule.
         //
-        // hasAnyActiveRole() (isReadActive/isWriteActive/isDmActive/isSearchActive/
-        // isIndexActive), not just read/write — a relay whose only active role was DM (never
-        // actually reachable, since DMs aren't published yet) or search/index (the new NIP-44
-        // relay-list feature: a relay enabled only there previously never got a connection
-        // opened at all, so it sat configured in the UI without ever actually being reachable)
-        // was silently excluded from ever connecting.
-        //
-        // `|| it.isDiscovered` is required separately: since isReadEnabled/isReadActive were
-        // changed to exclusively reflect a genuine kind:10002 declaration (see
-        // RelayRepositoryImpl.buildFirstLoginRelaySet / UserRepositoryImpl.addDiscoveredRelays),
-        // every discovered/bootstrap relay has hasAnyActiveRole() == false by construction even
-        // though isEnabled == true — without this clause they'd never reach nostrClient.
-        // connect() at all, despite canApplyChannelToRelay() already treating them as eligible
-        // for feed/inbox reads via that same isDiscovered flag.
+        // Relay.isConnectable: any role Umbra reads or writes through (not just read/write —
+        // a relay only on the DM, search or index list must be reachable too), or a discovered
+        // relay the user hasn't switched off. A relay only on the private list (kind 10013) isn't
+        // dialed: nothing uses it yet.
         // See DiscoveredRelayDialPolicy's doc comment: own relays dial first, then discovered
         // relays known to cover a followed author, then coverage-unknown discovered relays —
         // MAX_DISCOVERED_RELAY_DIALS_PER_PASS below defers the least valuable connections first
@@ -1866,7 +1858,7 @@ class EventRepositoryImpl @Inject constructor(
             // A blocked relay is never eligible, so one still tracked from before the block is
             // disconnected by the stale sweep below.
             relays = relays.filter {
-                it.isEnabled && (it.hasAnyActiveRole() || it.isDiscovered) && !blockedRelays.isBlocked(it.url)
+                it.isConnectable && !blockedRelays.isBlocked(it.url)
             },
             authorCoveredRelayUrls = feedAuthorsPerRelay.keys
         )

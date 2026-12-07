@@ -114,8 +114,8 @@ class EventChannelRoutingTest {
         id = url,
         url = url,
         isDiscovered = isDiscovered,
-        isReadActive = isReadActive,
-        isWriteActive = isWriteActive,
+        isReadEnabled = isReadActive,
+        isWriteEnabled = isWriteActive,
         relayInfo = RelayInfo(
             maxSubscriptions = maxSubscriptions,
             maxLimitEventCount = maxLimitEventCount,

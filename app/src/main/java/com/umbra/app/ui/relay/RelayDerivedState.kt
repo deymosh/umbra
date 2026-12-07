@@ -4,16 +4,17 @@ import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.relay.RelayIssue
 import com.umbra.app.domain.relay.RelayIssueKind
 import com.umbra.app.domain.relay.RelayRequestInfo
+import com.umbra.app.domain.relay.RelayRole
 import com.umbra.app.domain.relay.normalizeRelayUrl
 
 enum class RelayConnectionIndicatorState {
     CONNECTED,
     CONNECTING,
     FAILED,
-    // Relay has no active role (isEnabled/hasAnyActiveRole false) — not attempting to
-    // connect at all, so CONNECTED/CONNECTING/FAILED (all implying a live connection
-    // attempt) would misrepresent it, especially with a stale CONNECTED/CONNECTING issue
-    // left over from before the user disabled it.
+    // Umbra isn't connecting to the relay at all (Relay.isConnectable false: a discovered relay
+    // switched off, one the user took off their lists, or one only on the private list), so
+    // CONNECTED/CONNECTING/FAILED (all implying a live connection attempt) would misrepresent it,
+    // especially with a stale issue left over from before.
     DISABLED,
     // The user blocked the relay (NIP-51 kind 10006): Umbra never contacts it, whatever its
     // roles or switch say.
@@ -88,20 +89,29 @@ internal data class RelayDerivedState(
 internal fun computeRelayDerivedState(inputs: RelayDerivedStateInputs): RelayDerivedState {
     val normalizedConnectedRelayUrls = inputs.connectedRelayUrls.mapTo(mutableSetOf()) { normalizeRelayUrl(it) }
 
-    val outbox = mutableListOf<Relay>()
-    val inbox = mutableListOf<Relay>()
-    val dm = mutableListOf<Relay>()
-    val search = mutableListOf<Relay>()
-    val index = mutableListOf<Relay>()
+    val lists = RelayRole.entries.associateWith { mutableListOf<RelayListRow>() }
     val discoveredConnected = mutableListOf<Relay>()
     val discoveredOther = mutableListOf<Relay>()
     val discoveredDisabled = mutableListOf<Relay>()
     var active = 0
     var connectedNow = 0
+    var pendingChanges = 0
 
     inputs.relays.forEach { relay ->
         val normalizedRelayUrl = normalizeRelayUrl(relay.url)
-        if (relay.isDiscovered) {
+        var onAnyList = false
+        RelayRole.entries.forEach { role ->
+            // A published relay the user took off a list stays in that section, marked removed,
+            // until the list is published.
+            if (relay.isListed(role) || relay.isPublished(role)) {
+                onAnyList = true
+                lists.getValue(role) += RelayListRow(relay, relay.pendingRoleEdits[role]?.let { listed ->
+                    if (listed) RelayListChange.ADDED else RelayListChange.REMOVED
+                })
+            }
+        }
+        pendingChanges += relay.pendingRoleEdits.size
+        if (!onAnyList && relay.isDiscovered) {
             if (!relay.isEnabled) {
                 discoveredDisabled += relay
             } else if (normalizedRelayUrl in normalizedConnectedRelayUrls) {
@@ -109,34 +119,25 @@ internal fun computeRelayDerivedState(inputs: RelayDerivedStateInputs): RelayDer
             } else {
                 discoveredOther += relay
             }
-        } else {
-            if (relay.isWriteEnabled) outbox += relay
-            if (relay.isReadEnabled) inbox += relay
-            if (relay.isDmEnabled) dm += relay
-            if (relay.isSearchEnabled) search += relay
-            if (relay.isIndexEnabled) index += relay
         }
-        if (relay.isEnabled) active += 1
+        if (relay.isConnectable) active += 1
         if (normalizedRelayUrl in normalizedConnectedRelayUrls) connectedNow += 1
     }
 
     val buckets = RelayBuckets(
-        outbox = outbox,
-        inbox = inbox,
-        dm = dm,
-        search = search,
-        index = index,
+        lists = lists,
         discoveredConnected = discoveredConnected,
         discoveredOther = discoveredOther,
         discoveredDisabled = discoveredDisabled,
         active = active,
-        connectedNow = connectedNow
+        connectedNow = connectedNow,
+        pendingChangeCount = pendingChanges
     )
 
     val connectionStates = inputs.relays.associate { relay ->
         normalizeRelayUrl(relay.url) to resolveRelayConnectionIndicatorState(
             relayUrl = relay.url,
-            isEnabled = relay.isEnabled,
+            isEnabled = relay.isConnectable,
             connectedRelayUrls = normalizedConnectedRelayUrls,
             relayIssues = inputs.relayIssues,
             blockedRelayUrls = inputs.blockedRelayUrls

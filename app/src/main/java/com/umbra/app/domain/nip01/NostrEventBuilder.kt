@@ -591,20 +591,15 @@ object NostrEventBuilder {
     }
 
     /**
-     * NIP-51 "private list" variant of [searchRelaysList] (kind 10007) — [encryptedContent] is
-     * the NIP-44 self-encrypted ciphertext of the relay-tag JSON (see
-     * RelayTagListParsing.encodeRelayTagUrls + Nip44Gateway.createNip44EncryptIntent),
-     * with public tags left empty. This is the private-by-default convention for this kind — see
-     * the NIP-44 relay-list plan for why (declaring which relays you search with is itself a
-     * privacy leak). The encryption itself never happens here or anywhere in Umbra locally — only
-     * Amber ever touches the private key.
+     * NIP-51 "private list" form of a relay-tag list — search (10007), index (10086) or private
+     * relays (NIP-37, 10013): [encryptedContent] is the NIP-44 self-encrypted ciphertext of the
+     * relay-tag JSON (see RelayTagListParsing.encodeRelayTagUrls), with no public tags. Declaring
+     * which relays you search with or keep drafts on is itself a privacy leak, so Umbra publishes
+     * these lists only this way. The encryption never happens here or anywhere in Umbra locally —
+     * only the signer touches the private key.
      */
-    fun searchRelaysListEncrypted(encryptedContent: String): String =
-        buildUnsignedEvent(kind = Event.KIND_SEARCH_RELAYS, content = encryptedContent, tags = buildJsonArray {})
-
-    /** Same as [searchRelaysListEncrypted], for kind 10086 (index relays). */
-    fun indexRelaysListEncrypted(encryptedContent: String): String =
-        buildUnsignedEvent(kind = Event.KIND_INDEX_RELAYS, content = encryptedContent, tags = buildJsonArray {})
+    fun encryptedRelayTagList(kind: Int, encryptedContent: String): String =
+        buildUnsignedEvent(kind = kind, content = encryptedContent, tags = buildJsonArray {})
 
     /**
      * NIP-51: interests list (kind 10015) — hashtags ("t") and interest-set ("a", kind 30015)

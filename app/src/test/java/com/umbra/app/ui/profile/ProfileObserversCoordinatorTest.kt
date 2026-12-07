@@ -10,15 +10,16 @@ import com.umbra.app.domain.nip02.ContactList
 import com.umbra.app.domain.nip11.RelayInfo
 import com.umbra.app.domain.nip17.DmRelayList
 import com.umbra.app.domain.nip45.RelayCountResult
-import com.umbra.app.domain.nip51.IndexRelaysList
+import com.umbra.app.domain.nip51.RelayTagList
 import com.umbra.app.domain.nip51.MuteList
 import com.umbra.app.domain.nip51.PinList
-import com.umbra.app.domain.nip51.SearchRelaysList
+import com.umbra.app.domain.relay.OwnRelayList
 import com.umbra.app.domain.nip65.RelayListMetadata
 import com.umbra.app.domain.nipb7.UserServerList
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.domain.relay.Relay
+import com.umbra.app.domain.relay.RelayRole
 import com.umbra.app.domain.relay.RelayIssue
 import com.umbra.app.domain.relay.RelayRequestInfo
 import com.umbra.app.domain.repository.ContactListRepository
@@ -147,9 +148,10 @@ class ProfileObserversCoordinatorTest {
     ) : RelayRepository {
         override fun getAllRelays(): Flow<List<Relay>> = relaysFlow
         override suspend fun getRelayById(id: String): Relay? = throw NotImplementedError()
-        override suspend fun addRelay(relay: Relay): Unit = throw NotImplementedError()
-        override suspend fun updateRelay(relay: Relay): Unit = throw NotImplementedError()
-        override suspend fun removeRelay(id: String): Unit = throw NotImplementedError()
+        override suspend fun editRelayByUrl(url: String, transform: (Relay?) -> Relay?): Unit = throw NotImplementedError()
+        override suspend fun editRelay(id: String, transform: (Relay) -> Relay?): Unit = throw NotImplementedError()
+        override suspend fun applyPublishedLists(lists: Map<RelayRole, Set<String>>, keepListed: Boolean): Unit = throw NotImplementedError()
+        override suspend fun discardPendingEdits(): Unit = throw NotImplementedError()
         override suspend fun bootstrapDefaultsOnFirstLogin(): Unit = throw NotImplementedError()
         override suspend fun clearUserRelayConfig(): Unit = throw NotImplementedError()
     }
@@ -172,12 +174,9 @@ class ProfileObserversCoordinatorTest {
         override fun saveDmRelayList(dmRelayList: DmRelayList): Unit = throw NotImplementedError()
         override fun getServerList(pubkey: String): UserServerList? = throw NotImplementedError()
         override fun saveServerList(serverList: UserServerList): Unit = throw NotImplementedError()
-        override fun saveSearchRelaysList(list: SearchRelaysList): Unit = throw NotImplementedError()
-        override fun saveIndexRelaysList(list: IndexRelaysList): Unit = throw NotImplementedError()
-        override fun observeSearchRelaysList(pubkey: String): Flow<SearchRelaysList?> = throw NotImplementedError()
-        override fun observeIndexRelaysList(pubkey: String): Flow<IndexRelaysList?> = throw NotImplementedError()
-        override suspend fun applyDecryptedSearchRelays(pubkey: String, relayUrls: Set<String>): Unit = throw NotImplementedError()
-        override suspend fun applyDecryptedIndexRelays(pubkey: String, relayUrls: Set<String>): Unit = throw NotImplementedError()
+        override fun saveRelayTagList(list: RelayTagList): Unit = throw NotImplementedError()
+        override fun observeRelayTagList(list: OwnRelayList, pubkey: String): Flow<RelayTagList?> = throw NotImplementedError()
+        override suspend fun applyDecryptedRelayTagList(list: OwnRelayList, pubkey: String, relayUrls: Set<String>): Unit = throw NotImplementedError()
         override fun wasRelayListContentApplied(encryptedContent: String): Boolean = throw NotImplementedError()
         override fun markRelayListContentApplied(encryptedContent: String): Unit = throw NotImplementedError()
         override fun clearAll(): Unit = throw NotImplementedError()
