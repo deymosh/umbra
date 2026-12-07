@@ -4,6 +4,7 @@ import com.umbra.app.domain.logging.UmbraLogger
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.repository.BroadcastRepository
 import com.umbra.app.domain.repository.EventRepository
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.umbra.app.domain.nip01.NostrEventBuilder
@@ -52,10 +53,11 @@ class PublishSignedEventUseCase(
  */
 class PublishAuthEventUseCase(
     private val eventRepository: EventRepository,
-    private val logger: UmbraLogger
+    private val logger: UmbraLogger,
+    private val workDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
     suspend operator fun invoke(signedEventJson: String, relayUrl: String): Result<Event> =
-        withContext(Dispatchers.Default) {
+        withContext(workDispatcher) {
             runCatching {
                 val event = parseSignedEvent(signedEventJson)
 

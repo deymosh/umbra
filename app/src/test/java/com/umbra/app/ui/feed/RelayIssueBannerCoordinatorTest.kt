@@ -17,8 +17,11 @@ import com.umbra.app.testutil.fakes.FakeEventRepository
 import com.umbra.app.testutil.fakes.FakeUserPreferences
 import com.umbra.app.ui.common.UiMessage
 import com.umbra.app.domain.util.JsonUtils
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
@@ -66,12 +69,13 @@ class RelayIssueBannerCoordinatorTest {
         amberSignerGateway: FakeAmberSignerGateway = FakeAmberSignerGateway(fakeSignedAuthEventJson),
         throwawayAuthSigner: ThrowawayAuthSigner = FakeThrowawayAuthSigner(),
         uiState: MutableStateFlow<FeedState> = MutableStateFlow(FeedState()),
-        latestRelays: () -> List<Relay> = { emptyList() }
+        latestRelays: () -> List<Relay> = { emptyList() },
+        publishDispatcher: CoroutineDispatcher = Dispatchers.Default
     ): RelayIssueBannerCoordinator = RelayIssueBannerCoordinator(
         eventRepository = eventRepository,
         userPreferences = userPreferences,
         amberSignerGateway = amberSignerGateway,
-        publishAuthEventUseCase = PublishAuthEventUseCase(eventRepository, NoOpUmbraLogger),
+        publishAuthEventUseCase = PublishAuthEventUseCase(eventRepository, NoOpUmbraLogger, publishDispatcher),
         throwawayAuthSigner = throwawayAuthSigner,
         uiState = uiState,
         scope = scope,
@@ -352,7 +356,10 @@ class RelayIssueBannerCoordinatorTest {
             scope = this,
             eventRepository = eventRepository,
             throwawayAuthSigner = FakeThrowawayAuthSigner(),
-            latestRelays = { listOf(discoveredRelay()) }
+            latestRelays = { listOf(discoveredRelay()) },
+            // The use case's parse/publish runs on the test scheduler, so advanceUntilIdle
+            // covers it; a real dispatcher would race the assertion.
+            publishDispatcher = StandardTestDispatcher(testScheduler)
         )
 
         coordinator.maybeHandleRelayAuthChallenge(
@@ -360,16 +367,7 @@ class RelayIssueBannerCoordinatorTest {
         )
         advanceUntilIdle()
 
-        // PublishAuthEventUseCase runs its parse/publish inside withContext(Dispatchers.Default),
-        // a real dispatcher whose work doesn't advance under the test scheduler — poll briefly
-        // for the (fast, purely local) recording instead of assuming advanceUntilIdle covers it.
-        var published = eventRepository.publishedAuthEvents[relayUrl]
-        var waitedMs = 0L
-        while (published == null && waitedMs < 5_000) {
-            kotlinx.coroutines.delay(50)
-            waitedMs += 50
-            published = eventRepository.publishedAuthEvents[relayUrl]
-        }
+        val published = eventRepository.publishedAuthEvents[relayUrl]
         assertTrue("expected a published AUTH event", published != null)
         assertTrue(EventCrypto.verifyEvent(published!!))
         assertEquals(22242, published.kind)
