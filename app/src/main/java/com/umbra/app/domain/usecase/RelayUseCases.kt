@@ -12,36 +12,3 @@ class GetAllRelaysUseCase(
 ) {
     operator fun invoke(): Flow<List<Relay>> = relayRepository.getAllRelays()
 }
-
-/**
- * Add a new relay configuration
- */
-class AddRelayUseCase(
-    private val relayRepository: RelayRepository
-) {
-    suspend operator fun invoke(relay: Relay) {
-        relayRepository.addRelay(relay)
-    }
-}
-
-/**
- * Update an existing relay configuration
- */
-class UpdateRelayUseCase(
-    private val relayRepository: RelayRepository
-) {
-    suspend operator fun invoke(relay: Relay) {
-        relayRepository.updateRelay(relay)
-    }
-}
-
-/**
- * Remove a relay by ID
- */
-class RemoveRelayUseCase(
-    private val relayRepository: RelayRepository
-) {
-    suspend operator fun invoke(relayId: String) {
-        relayRepository.removeRelay(relayId)
-    }
-}

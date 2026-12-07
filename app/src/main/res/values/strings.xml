@@ -158,7 +158,20 @@
     </plurals>
 
     <string name="relay_config_title">Relays</string>
-    <string name="relay_publish_lists_action">Publish changes</string>
+    <string name="relay_publish_action">Publish</string>
+    <string name="relay_discard_action">Discard</string>
+    <plurals name="relay_pending_changes">
+        <item quantity="one">%1$d change</item>
+        <item quantity="other">%1$d changes</item>
+    </plurals>
+    <string name="relay_change_added">Added · not published</string>
+    <string name="relay_change_removed">Removed · not published</string>
+    <string name="relay_undo">Undo</string>
+    <string name="relay_lists_title">Your lists</string>
+    <string name="relay_lists_hint">Changes apply in Umbra right away. Publish them from the relay list so your other apps see them too.</string>
+    <string name="relay_remove_from_list_cd">Remove from this list</string>
+    <string name="relay_add_action">Add</string>
+    <string name="relay_already_listed">Already on this list</string>
     <string name="relay_detail_title">Relay details</string>
     <string name="relay_detail_not_found">Relay not found</string>
     <string name="relay_anonymous_inbox_dm_disabled">Browsing without signing in: only Outbox relays can be used. Sign in to read your inbox and DMs.</string>
@@ -167,14 +180,9 @@
     <string name="relay_onion">Onion</string>
     <string name="relay_active_subscriptions">Active subscriptions</string>
     <string name="relay_no_active_subscriptions">No active subscriptions</string>
-    <string name="relay_read">Read</string>
-    <string name="relay_write">Write</string>
     <string name="relay_dm">DM</string>
-    <string name="relay_search">Search</string>
-    <string name="relay_index">Index</string>
-    <string name="relay_auth_nip42">AUTH (NIP-42)</string>
-    <string name="relay_section_outbox">Outbox relays (publish)</string>
-    <string name="relay_section_inbox">Inbox relays (receive)</string>
+    <string name="relay_section_outbox">Outbox relays</string>
+    <string name="relay_section_inbox">Inbox relays</string>
     <string name="relay_subscriptions_outbox">Outbox</string>
     <string name="relay_subscriptions_inbox">Inbox</string>
     <string name="relay_subscriptions_feed">Feed</string>
@@ -198,16 +206,19 @@
     <string name="relay_subscription_type_negentropy_fetch">Sync · Fetching missing</string>
     <string name="relay_subscription_type_default">General</string>
     <string name="relay_subscription_type_other">Other</string>
-    <string name="relay_section_dm">DM relays (NIP-17)</string>
+    <string name="relay_section_dm">DM relays</string>
+    <string name="relay_section_search">Search relays</string>
+    <string name="relay_section_index">Index relays</string>
+    <string name="relay_section_private">Private relays</string>
     <string name="relay_section_discovered">Discovered relays (connected) (%1$d)</string>
     <string name="relay_section_discovered_disconnected">Discovered relays (not connected) (%1$d)</string>
     <string name="relay_section_discovered_disabled">Discovered relays (disabled) (%1$d)</string>
-    <string name="relay_section_outbox_empty">No Outbox relays configured</string>
-    <string name="relay_section_inbox_empty">No Inbox relays configured</string>
-    <string name="relay_section_dm_empty">No DM relays (use wss://, or ws:// for .onion, with AUTH NIP-42)</string>
-    <string name="relay_section_discovered_empty">No discovered relays</string>
-    <string name="relay_section_search_relays_empty">No search relays declared on your account yet (kind 10007)</string>
-    <string name="relay_section_index_relays_empty">No index relays declared on your account yet (kind 10086)</string>
+    <string name="relay_section_outbox_empty">No outbox relays: others can\'t find your posts</string>
+    <string name="relay_section_inbox_empty">No inbox relays: replies to you may not reach you</string>
+    <string name="relay_section_dm_empty">No DM relays</string>
+    <string name="relay_section_search_empty">No search relays</string>
+    <string name="relay_section_index_empty">No index relays</string>
+    <string name="relay_section_private_empty">No private relays</string>
     <string name="relay_dm_wss_required">DM relays must use wss:// (or ws:// for .onion) with AUTH (NIP-42)</string>
     <string name="relay_diag_issues_title">Relay info messages</string>
     <string name="relay_diag_no_issues">No relay info messages recorded in this session</string>
@@ -217,10 +228,8 @@
     <string name="relay_state_connected">Connected</string>
     <string name="relay_state_connecting">Connecting</string>
     <string name="relay_state_failed">Failing</string>
-    <string name="relay_state_disabled">Disabled</string>
+    <string name="relay_state_disabled">Not in use</string>
     <string name="relay_diag_nip11_title">About this relay</string>
-    <string name="relay_search_relays_title">Your search relays</string>
-    <string name="relay_index_relays_title">Your index relays</string>
     <string name="relay_diag_loading_nip11">Loading relay metadata…</string>
     <string name="relay_diag_banner_cd">Relay banner</string>
     <string name="relay_diag_owner_pubkey">Owner</string>
@@ -236,8 +245,9 @@
     <string name="relay_help_outbox_body">Outbox relays are where your own posts, replies, and other events get published (NIP-65 write relays).</string>
     <string name="relay_help_inbox_body">Inbox relays are where mentions and replies addressed to you are expected to land (NIP-65 read relays).</string>
     <string name="relay_help_dm_body">DM relays are used for private messages (NIP-17). They require AUTH (NIP-42) before a relay will accept or serve your DMs.</string>
-    <string name="relay_help_search_body">Search relays are the relays you\'ve declared as capable of full-text search (kind 10007).</string>
-    <string name="relay_help_index_body">Index relays are the relays you\'ve declared for indexing/discovery (kind 10086).</string>
+    <string name="relay_help_search_body">Search relays answer full-text searches (NIP-50). Your list is encrypted so only you can read it (kind 10007).</string>
+    <string name="relay_help_index_body">Index relays are extra relays Umbra reads feeds and lookups from. Your list is encrypted so only you can read it (kind 10086).</string>
+    <string name="relay_help_private_body">Private relays keep events only you should read, such as drafts (NIP-37, kind 10013). Your list is encrypted, and Umbra doesn\'t connect to these relays until a feature stores something there.</string>
     <string name="relay_help_discovered_body">Discovered relays were learned automatically from the NIP-65 lists of people you follow. They aren\'t part of your own declared relay lists yet.</string>
     <string name="relay_requirement_auth">NIP-42 auth</string>
     <string name="relay_requirement_payment">Payment required</string>
@@ -366,10 +376,6 @@
     <string name="active_subscriptions_collapse_group">Collapse</string>
     <string name="edit">Edit</string>
     <string name="delete">Delete</string>
-    <string name="add_relay_title">Add relay</string>
-    <string name="edit_relay_title">Edit relay</string>
-    <string name="relay_url_label">URL (ws://, wss://, or .onion)</string>
-    <string name="relay_onion_help">.onion relay (routed through TOR)</string>
     <string name="relay_invalid_url">Invalid relay URL. Use ws:// or wss:// with a valid host.</string>
     <string name="save">Save</string>
 
@@ -704,8 +710,6 @@
     <string name="error_reset_filters">Failed to reset filters: %1$s</string>
 
     <!-- Relay config error messages -->
-    <string name="error_save_relay">Failed to save relay: %1$s</string>
-    <string name="error_delete_relay">Failed to delete relay: %1$s</string>
     <string name="error_inbox_anonymous_disabled">Inbox relays are disabled in anonymous mode.</string>
     <string name="error_dm_anonymous_disabled">DM relays are disabled in anonymous mode.</string>
     <string name="error_update_relay">Failed to update relay: %1$s</string>
@@ -791,8 +795,6 @@
     <string name="stay_in_umbra">Stay private</string>
     <string name="thread_reply_hint">Reply to %1$s…</string>
     <string name="settings_group_feed">Feed and look</string>
-    <string name="relay_capability_on_cd">%1$s on</string>
-    <string name="relay_capability_off_cd">%1$s off</string>
     <string name="profile_stat_following">following</string>
     <string name="profile_stat_followers">followers</string>
     <string name="feed_filter_delete_confirm_title">Delete this filter?</string>

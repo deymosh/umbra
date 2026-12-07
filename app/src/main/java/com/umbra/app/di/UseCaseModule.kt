@@ -16,7 +16,6 @@ import com.umbra.app.domain.repository.TorStatusRepository
 import com.umbra.app.domain.repository.UserRepository
 import com.umbra.app.domain.usecase.AddFeedFilterUseCase
 import com.umbra.app.domain.usecase.AddMutedAuthorUseCase
-import com.umbra.app.domain.usecase.AddRelayUseCase
 import com.umbra.app.domain.usecase.CheckTorStatusUseCase
 import com.umbra.app.domain.usecase.DismissBroadcastUseCase
 import com.umbra.app.domain.usecase.GetActiveFilterUseCase
@@ -44,13 +43,11 @@ import com.umbra.app.domain.usecase.DetermineMissingHydrationKindsUseCase
 import com.umbra.app.domain.usecase.TrackReferencedAuthorUseCase
 import com.umbra.app.domain.usecase.RemoveFeedFilterUseCase
 import com.umbra.app.domain.usecase.RemoveMutedAuthorUseCase
-import com.umbra.app.domain.usecase.RemoveRelayUseCase
 import com.umbra.app.domain.usecase.ResetFeedFiltersUseCase
 import com.umbra.app.domain.usecase.RetryBroadcastRelaysUseCase
 import com.umbra.app.domain.usecase.SetFilterActiveUseCase
 import com.umbra.app.domain.usecase.UpdateFeedFilterUseCase
 import com.umbra.app.domain.usecase.TrimMemoryCachesUseCase
-import com.umbra.app.domain.usecase.UpdateRelayUseCase
 import com.umbra.app.domain.usecase.UploadBlossomBlobUseCase
 import dagger.Module
 import dagger.Provides
@@ -121,21 +118,6 @@ object UseCaseModule {
     @Singleton
     fun provideGetAllRelaysUseCase(repo: RelayRepository): GetAllRelaysUseCase =
         GetAllRelaysUseCase(repo)
-
-    @Provides
-    @Singleton
-    fun provideAddRelayUseCase(repo: RelayRepository): AddRelayUseCase =
-        AddRelayUseCase(repo)
-
-    @Provides
-    @Singleton
-    fun provideUpdateRelayUseCase(repo: RelayRepository): UpdateRelayUseCase =
-        UpdateRelayUseCase(repo)
-
-    @Provides
-    @Singleton
-    fun provideRemoveRelayUseCase(repo: RelayRepository): RemoveRelayUseCase =
-        RemoveRelayUseCase(repo)
 
     @Provides
     @Singleton

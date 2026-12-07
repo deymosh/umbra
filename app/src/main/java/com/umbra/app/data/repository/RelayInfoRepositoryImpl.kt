@@ -2,8 +2,7 @@ package com.umbra.app.data.repository
 
 import com.umbra.app.TorProxyConfig
 import com.umbra.app.data.db.dao.RelayDao
-import com.umbra.app.data.db.mapper.toDomain
-import com.umbra.app.data.db.mapper.toEntity
+import com.umbra.app.data.db.mapper.toRelayInfoJson
 import com.umbra.app.data.network.boundedForOneShotCall
 import com.umbra.app.data.network.logNetworkFailure
 import com.umbra.app.domain.nip11.RelayInfo
@@ -59,12 +58,8 @@ class RelayInfoRepositoryImpl @Inject constructor(
 
         runCatching { fetchFromNetwork(relayUrl) }
             .onSuccess { info ->
-                val freshEntity = (entity ?: relayDao.getRelayByUrl(relayUrl)) ?: return@onSuccess
-                val updated = freshEntity.toDomain().copy(
-                    relayInfo = info,
-                    nip11FetchedAtMillis = System.currentTimeMillis()
-                )
-                relayDao.updateRelay(updated.toEntity())
+                val id = (entity ?: relayDao.getRelayByUrl(relayUrl))?.id ?: return@onSuccess
+                relayDao.updateRelayInfo(id, info.toRelayInfoJson(), System.currentTimeMillis())
             }
             .onFailure { e -> logNetworkFailure(logger, "NIP-11 fetch failed for ${scrubUrlForLogs(relayUrl)}", e) }
     }

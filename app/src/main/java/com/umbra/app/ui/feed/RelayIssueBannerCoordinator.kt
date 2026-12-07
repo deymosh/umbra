@@ -10,6 +10,7 @@ import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.relay.RelayAuthDecision
 import com.umbra.app.domain.relay.RelayAuthMode
 import com.umbra.app.domain.relay.isOwnRelay
+import com.umbra.app.domain.relay.isOwnRelayByConfig
 import com.umbra.app.domain.relay.RelayIssue
 import com.umbra.app.domain.relay.RelayIssueKind
 import com.umbra.app.domain.relay.normalizeRelayUrl
@@ -143,6 +144,9 @@ internal class RelayIssueBannerCoordinator(
                     // DUPLICATE_SUBSCRIPTION above. Still logged unconditionally in Relay Details/
                     // Active Subscriptions for anyone who wants to see it.
                     RelayIssueKind.NOTICE -> state.verboseRelayBanners
+                    // Only discovered relays are switched off (NostrSessionManager); one of the
+                    // user's own keeps retrying, so "was disabled" would be untrue for it.
+                    RelayIssueKind.AUTO_DISABLED -> !isOwnRelayByConfig(latestRelays(), issue.relayUrl)
                     else -> true
                 }
                 if (!shouldRenderBanner) return@collect

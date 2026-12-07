@@ -5,12 +5,12 @@ import com.umbra.app.data.db.mapper.toDomain
 import com.umbra.app.data.db.mapper.toEntity
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.nip17.DmRelayList
-import com.umbra.app.domain.nip51.IndexRelaysList
-import com.umbra.app.domain.nip51.SearchRelaysList
+import com.umbra.app.domain.nip51.RelayTagList
 import com.umbra.app.domain.nip65.RelayListMetadata
 import com.umbra.app.domain.nipb7.UserServerList
-import com.umbra.app.domain.relay.Relay
-import com.umbra.app.domain.relay.RelayIdGenerator
+import com.umbra.app.domain.relay.OwnRelayList
+import com.umbra.app.domain.relay.RelayRole
+import com.umbra.app.domain.relay.newRelay
 import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.domain.nip05.Nip05VerificationState
 import com.umbra.app.domain.relay.normalizeRelayUrl
@@ -85,38 +85,21 @@ class UserRepositoryImpl @Inject constructor(
     private val relayLists = ConcurrentHashMap<String, RelayListMetadata>()
     private val dmRelayLists = ConcurrentHashMap<String, DmRelayList>()
     private val serverLists = ConcurrentHashMap<String, UserServerList>()
-    // StateFlow rather than a plain map (unlike relayLists/dmRelayLists above) — RelayConfigScreen
-    // needs to react to a fresh SearchRelaysList.encryptedContent worth decrypting as soon as it
-    // arrives while the screen is open, not just read whatever was cached at screen-open time.
-    private val _searchRelayLists = MutableStateFlow<Map<String, SearchRelaysList>>(emptyMap())
-    private val _indexRelayLists = MutableStateFlow<Map<String, IndexRelaysList>>(emptyMap())
-    // See wasRelayListContentApplied's doc comment — session-lifetime only (not persisted), since
-    // the actual result of decryption (which relays are search/index-enabled) is already durably
-    // persisted via applySearchRelayListToLocalConfig/applyIndexRelayListToLocalConfig; this set
-    // exists purely to avoid re-prompting Amber for a ciphertext already resolved this session.
+    // StateFlow rather than a plain map (unlike relayLists/dmRelayLists above) — the decryption
+    // coordinator reacts to a fresh RelayTagList.encryptedContent as soon as it arrives. Keyed by
+    // list kind and owner.
+    private val _relayTagLists = MutableStateFlow<Map<Pair<OwnRelayList, String>, RelayTagList>>(emptyMap())
+    // See wasRelayListContentApplied's doc comment — session-lifetime only (not persisted): the
+    // decrypted lists themselves are stored as relay roles; this set only avoids asking the
+    // signer again for a ciphertext already resolved this session.
     private val appliedRelayListContent: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val profiles = ConcurrentHashMap<String, UserProfile>()
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // Guards every read-existing-then-write local relay-config sequence in this repository:
-    // addDiscoveredRelays, and the four applyXToLocalConfig functions for the current user's own
-    // kind:10002/10050/10007/10086 declarations. All five follow the same shape — snapshot
-    // relayRepository.getAllRelays().first(), decide add/update/remove per relay based on that
-    // snapshot, then write it back call by call — and every one of them can run concurrently with
-    // any other: EventRepositoryImpl.subscribeToEvents() launches a fresh, independent
-    // repoScope.launch(Dispatchers.IO) coroutine per incoming event, and the OUTBOX_PROFILE/
-    // BootstrapOwnProfileUseCase filter requests all four of the current user's own social-graph
-    // kinds in one REQ — so a relay's response burst routinely delivers kind:10002, 10050, 10007,
-    // and 10086 within the same second. Without a shared lock, two of these functions racing on
-    // the same relay URL is a classic lost update: both snapshot the row before either write
-    // lands, both compute their own modified copy unaware of the other's change, and whichever
-    // writes last silently discards the other's role flag (e.g. a relay declared in both the
-    // user's real kind:10002 AND their kind:10007 search list could end up missing isSearchEnabled
-    // or isReadEnabled depending on interleaving) — this is exactly what made a relay that should
-    // land in the Search/Index sections sometimes never show up there despite the underlying
-    // kind:10007/10086 event and NIP-44 decrypt both succeeding. relaysMutex inside
-    // RelayRepositoryImpl only ever protects the individual DB write, not this whole
-    // read-then-write span across potentially several relay rows.
+    // Orders the own-list applies (and the discovered-relay budget check) so a list that lost the
+    // newer-wins race in its save method can't land after the winner. Row-level atomicity is the
+    // relay repository's job: its single lock keeps concurrent writers from overwriting each
+    // other's change to the same relay.
     private val relayConfigMutex = Mutex()
 
     private val _profileFlow = MutableSharedFlow<UserProfile>(replay = 0)
@@ -312,109 +295,60 @@ class UserRepositoryImpl @Inject constructor(
         logger.d { "Relay list updated" }
     }
 
-    override fun observeSearchRelaysList(pubkey: String): Flow<SearchRelaysList?> {
-        val normalizedPubkey = pubkey.lowercase()
-        return _searchRelayLists.map { it[normalizedPubkey] }.distinctUntilChanged()
+    override fun observeRelayTagList(list: OwnRelayList, pubkey: String): Flow<RelayTagList?> {
+        val key = list to pubkey.lowercase()
+        return _relayTagLists.map { it[key] }.distinctUntilChanged()
     }
 
-    override fun observeIndexRelaysList(pubkey: String): Flow<IndexRelaysList?> {
-        val normalizedPubkey = pubkey.lowercase()
-        return _indexRelayLists.map { it[normalizedPubkey] }.distinctUntilChanged()
+    override suspend fun applyDecryptedRelayTagList(list: OwnRelayList, pubkey: String, relayUrls: Set<String>) {
+        if (!isCurrentUser(pubkey)) return
+        // A decrypted list is the owner's own signed state, so an empty one (every relay removed
+        // in another client) applies too.
+        runCatching { applyOwnListToLocalConfig(list, relayUrls, allowEmpty = true) }
+            .onFailure { e ->
+                logger.d { "Failed to apply decrypted relay list: ${scrubThrowableMessageForLogs(e)}" }
+            }
     }
 
-    override suspend fun applyDecryptedSearchRelays(pubkey: String, relayUrls: Set<String>) {
-        val normalizedPubkey = pubkey.lowercase()
-        if (!isCurrentUser(normalizedPubkey)) return
-        runCatching {
-            applySearchRelayListToLocalConfig(
-                SearchRelaysList(ownerPubkey = normalizedPubkey, relayUrls = relayUrls, updatedAt = System.currentTimeMillis() / 1000)
-            )
-        }.onFailure { e ->
-            logger.d { "Failed to apply decrypted search relays: ${scrubThrowableMessageForLogs(e)}" }
-        }
-    }
-
-    override suspend fun applyDecryptedIndexRelays(pubkey: String, relayUrls: Set<String>) {
-        val normalizedPubkey = pubkey.lowercase()
-        if (!isCurrentUser(normalizedPubkey)) return
-        runCatching {
-            applyIndexRelayListToLocalConfig(
-                IndexRelaysList(ownerPubkey = normalizedPubkey, relayUrls = relayUrls, updatedAt = System.currentTimeMillis() / 1000)
-            )
-        }.onFailure { e ->
-            logger.d { "Failed to apply decrypted index relays: ${scrubThrowableMessageForLogs(e)}" }
-        }
-    }
-
-    override fun saveSearchRelaysList(list: SearchRelaysList) {
+    override fun saveRelayTagList(list: RelayTagList) {
         // Same staleness guard as saveRelayList/saveDmRelayList. updateAndGet() (not
         // read-then-write) so the staleness check and the map write are one atomic step; only the
         // value that wins ever triggers side effects. "Did mine win" is read back from the value
         // it RETURNED, not latched by a flag inside the lambda — the operator re-runs the lambda
         // when another thread wins the compare-and-set, so a flag set by a losing attempt would
         // survive into the winning one and let a rejected (stale) list apply its side effects.
-        val updated = _searchRelayLists.updateAndGet { current ->
-            val existing = current[list.ownerPubkey]
+        val key = list.list to list.ownerPubkey
+        val updated = _relayTagLists.updateAndGet { current ->
+            val existing = current[key]
             if (existing != null && existing.updatedAt >= list.updatedAt) {
                 current
             } else {
-                current + (list.ownerPubkey to list)
+                current + (key to list)
             }
         }
-        if (updated[list.ownerPubkey] !== list) return
+        if (updated[key] !== list) return
         if (isCurrentUser(list.ownerPubkey)) {
-            // Applied as a first-class Relay role (isSearchEnabled/isSearchActive) the same way
-            // DM is, so RelayConfigScreen's Search section — driven by the same relay-table Flow
-            // as Outbox/Inbox/DM — reflects it reliably instead of only when addDiscoveredRelays
-            // below happens to insert a brand new row (see applySearchRelayListToLocalConfig doc).
+            // A list with an encrypted part applies once RelayListDecryptionCoordinator has
+            // decrypted it (public ∪ private tags); applying the public tags here as well could
+            // land after that and drop the private ones.
+            if (list.encryptedContent != null || list.relayUrls.isEmpty()) return
             repoScope.launch(Dispatchers.IO) {
-                runCatching { applySearchRelayListToLocalConfig(list) }
+                runCatching { applyOwnListToLocalConfig(list.list, list.relayUrls) }
                     .onFailure { e ->
-                        logger.d { "Failed to apply search relay list automatically: ${scrubThrowableMessageForLogs(e)}" }
+                        logger.d { "Failed to apply relay list automatically: ${scrubThrowableMessageForLogs(e)}" }
                     }
             }
         } else {
-            // Any other tracked author's declared search relays are candidates to auto-add, same
-            // as an outbox relay — informational discovery only, not a role on their relay rows.
+            // Any other tracked author's declared relays are candidates to auto-add, same as an
+            // outbox relay — informational discovery only, not a role on their relay rows.
             repoScope.launch(Dispatchers.IO) {
                 runCatching { addDiscoveredRelays(list.relayUrls.toList()) }
                     .onFailure { e ->
-                        logger.d { "Failed to add discovered search relays automatically: ${scrubThrowableMessageForLogs(e)}" }
+                        logger.d { "Failed to add discovered relays automatically: ${scrubThrowableMessageForLogs(e)}" }
                     }
             }
         }
-        logger.d { "Search relay list updated (${list.relayUrls.size} relays)" }
-    }
-
-    override fun saveIndexRelaysList(list: IndexRelaysList) {
-        // Same staleness guard as saveSearchRelaysList — atomized via updateAndGet(), with
-        // acceptance read back from the returned value rather than a flag the lambda could set on
-        // an attempt it then loses the compare-and-set for.
-        val updated = _indexRelayLists.updateAndGet { current ->
-            val existing = current[list.ownerPubkey]
-            if (existing != null && existing.updatedAt >= list.updatedAt) {
-                current
-            } else {
-                current + (list.ownerPubkey to list)
-            }
-        }
-        if (updated[list.ownerPubkey] !== list) return
-        if (isCurrentUser(list.ownerPubkey)) {
-            repoScope.launch(Dispatchers.IO) {
-                runCatching { applyIndexRelayListToLocalConfig(list) }
-                    .onFailure { e ->
-                        logger.d { "Failed to apply index relay list automatically: ${scrubThrowableMessageForLogs(e)}" }
-                    }
-            }
-        } else {
-            repoScope.launch(Dispatchers.IO) {
-                runCatching { addDiscoveredRelays(list.relayUrls.toList()) }
-                    .onFailure { e ->
-                        logger.d { "Failed to add discovered index relays automatically: ${scrubThrowableMessageForLogs(e)}" }
-                    }
-            }
-        }
-        logger.d { "Index relay list updated (${list.relayUrls.size} relays)" }
+        logger.d { "Relay tag list updated (${list.relayUrls.size} public relays)" }
     }
 
     override fun discoverRelayHints(relayUrls: List<String>) {
@@ -428,12 +362,13 @@ class UserRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Auto-adds any of [candidateUrls] not already configured as a read-only isDiscovered relay
-     * — shared by [saveRelayList] (a tracked author's outbox relays) and [discoverRelayHints]
-     * (NIP-19 relay hints), so both agree on what's safe to add. Bounded by
-     * [MAX_TOTAL_DISCOVERED_RELAYS] across the whole session (neither a malformed relay list nor
-     * a malicious relay hint can run away the pool), and never adds a relay whose host is a
-     * loopback/private/link-local address — see [isLocalNetworkRelayUrl].
+     * Auto-adds any of [candidateUrls] not already configured as a discovered relay — shared by
+     * [saveRelayList] (a tracked author's relays) and [discoverRelayHints] (NIP-19 relay hints), so
+     * both agree on what's safe to add. Bounded by [MAX_TOTAL_DISCOVERED_RELAYS] across the whole
+     * session (neither a malformed relay list nor a malicious relay hint can run away the pool),
+     * and never adds a relay whose host is a loopback/private/link-local address — see
+     * [isLocalNetworkRelayUrl]. Each insert re-checks the URL under the relay table's lock, so a
+     * relay the user adds at the same moment is never replaced.
      */
     private suspend fun addDiscoveredRelays(candidateUrls: List<String>) = relayConfigMutex.withLock {
         val allRelays = relayRepository.getAllRelays().first()
@@ -447,25 +382,8 @@ class UserRepositoryImpl @Inject constructor(
             budget = budget
         )
 
-        toAdd.forEachIndexed { index, url ->
-            relayRepository.addRelay(
-                Relay(
-                    id = RelayIdGenerator.create(System.currentTimeMillis() + index),
-                    url = url,
-                    isEnabled = true,
-                    // isReadEnabled/isReadActive stay false — they exclusively reflect a genuine
-                    // kind:10002 inbox declaration now (see applyRelayListToLocalConfig's doc
-                    // comment). isDiscovered alone is what makes this relay eligible for feed/
-                    // inbox/search reads (see canApplyChannelToRelay); it's still fully usable,
-                    // just no longer misclassified as the user's own configured inbox in the UI.
-                    isReadEnabled = false,
-                    isReadActive = false,
-                    isWriteEnabled = false,
-                    isWriteActive = false,
-                    isOnion = url.contains(".onion", ignoreCase = true),
-                    isDiscovered = true
-                )
-            )
+        toAdd.forEach { url ->
+            relayRepository.editRelayByUrl(url) { current -> current ?: newRelay(url, discovered = true) }
         }
     }
 
@@ -480,8 +398,7 @@ class UserRepositoryImpl @Inject constructor(
         relayLists.clear()
         dmRelayLists.clear()
         serverLists.clear()
-        _searchRelayLists.value = emptyMap()
-        _indexRelayLists.value = emptyMap()
+        _relayTagLists.value = emptyMap()
         appliedRelayListContent.clear()
         profiles.clear()
         repoScope.launch(Dispatchers.IO) {
@@ -560,339 +477,40 @@ class UserRepositoryImpl @Inject constructor(
         Unit
     }
 
+    /**
+     * The user's own kind 10002 from a relay: its write and read markers become the published
+     * Outbox and Inbox lists. Other lists' roles on the same relays are untouched, and the user's
+     * unpublished edits stay on top (see [RelayRepository.applyPublishedLists]).
+     */
     private suspend fun applyRelayListToLocalConfig(relayList: RelayListMetadata): Unit = relayConfigMutex.withLock {
         // saveRelayList's compute() guarantees relayLists[pubkey] always holds the most recently
         // accepted list, but not that this coroutine runs before one scheduled for a newer list —
         // mutex acquisition order isn't recency order. If a newer list has since won the map slot,
-        // this call is provably stale (superseded before it got the lock) and must not mutate
-        // relayRepository, or it would wrongly strip/delete relays the newer list just declared.
+        // this call is provably stale (superseded before it got the lock) and must not touch the
+        // relay table, or it would strip relays the newer list just declared.
         if (relayLists[relayList.pubkey] != relayList) return@withLock
-        val outbox = relayList.getOutboxRelays()
-            .map(::normalizeRelayUrl)
-            .filter { it.isNotBlank() }
-            .toSet()
-        val inbox = relayList.getInboxRelays()
-            .map(::normalizeRelayUrl)
-            .filter { it.isNotBlank() }
-            .toSet()
-        val desired = (outbox + inbox)
-
-        if (desired.isEmpty()) return
-
-        val existing = relayRepository.getAllRelays().first()
-        val existingByUrl = existing
-            .groupBy { normalizeRelayUrl(it.url) }
-            .mapValues { (_, relaysWithSameUrl) ->
-                val canonical = relaysWithSameUrl.first()
-                if (relaysWithSameUrl.size > 1) {
-                    val mergedRead = relaysWithSameUrl.any { it.isReadEnabled }
-                    val mergedWrite = relaysWithSameUrl.any { it.isWriteEnabled }
-                    val mergedDm = relaysWithSameUrl.any { it.isDmEnabled }
-                    val mergedRelay = canonical.copy(
-                        url = normalizeRelayUrl(canonical.url),
-                        isEnabled = mergedRead || mergedWrite || mergedDm,
-                        isReadEnabled = mergedRead,
-                        isReadActive = mergedRead,
-                        isWriteEnabled = mergedWrite,
-                        isWriteActive = mergedWrite,
-                        isDmEnabled = mergedDm,
-                        isDmActive = mergedDm,
-                        isOnion = canonical.url.contains(".onion", ignoreCase = true)
-                    )
-                    relayRepository.updateRelay(mergedRelay)
-                    relaysWithSameUrl.drop(1).forEach { duplicate ->
-                        relayRepository.removeRelay(duplicate.id)
-                    }
-                    mergedRelay
-                } else {
-                    canonical
-                }
-            }
-            .toMutableMap()
-
-        desired.forEachIndexed { index, relayUrl ->
-            val normalizedUrl = normalizeRelayUrl(relayUrl)
-            val isWrite = relayUrl in outbox
-            val isRead = relayUrl in inbox
-            val current = existingByUrl[normalizedUrl]
-
-            if (current == null) {
-                val newRelay = Relay(
-                        id = RelayIdGenerator.create(System.currentTimeMillis() + index),
-                        url = normalizedUrl,
-                        isEnabled = true,
-                        isReadEnabled = isRead,
-                        isReadActive = isRead,
-                        isWriteEnabled = isWrite,
-                        isWriteActive = isWrite,
-                        isOnion = normalizedUrl.contains(".onion", ignoreCase = true)
-                    )
-                relayRepository.addRelay(newRelay)
-                existingByUrl[normalizedUrl] = newRelay
-            } else {
-                val keepDmEnabled = current.isDmEnabled
-                val keepDmActive = current.isDmActive
-                relayRepository.updateRelay(
-                    current.copy(
-                        url = normalizedUrl,
-                        isEnabled = isRead || isWrite || keepDmEnabled,
-                        isReadEnabled = isRead,
-                        isReadActive = isRead,
-                        isWriteEnabled = isWrite,
-                        isWriteActive = isWrite,
-                        isDmEnabled = keepDmEnabled,
-                        isDmActive = keepDmActive,
-                        isOnion = normalizedUrl.contains(".onion", ignoreCase = true),
-                        // A relay that was only auto-discovered (e.g. from a followed author's
-                        // outbox) is now also the current user's own declared relay — it must
-                        // stop being classified as merely "discovered" or RelayConfigScreen's
-                        // Outbox/Inbox sections (which skip isDiscovered rows entirely) would
-                        // never show it, leaving it stuck in the Discovered section forever.
-                        isDiscovered = false
-                    )
-                )
-            }
-        }
-
-        // NIP-65 is authoritative for the user's own read/write roles: a relay that was
-        // previously enabled (e.g. a bootstrap default, or a role from an older relay list)
-        // but is absent from this fresh declaration is no longer part of the user's real relay
-        // list and must stop being treated as one — otherwise defaults just keep accumulating
-        // instead of being replaced. isDiscovered relays are a separate mechanism (followed
-        // authors' outbox coverage, not the current user's own list) and are left untouched;
-        // isDmEnabled/isSearchEnabled/isIndexEnabled (orthogonal roles from other kinds) are
-        // preserved either way — only removed entirely once no role at all is left.
-        existingByUrl.values.toList().forEach { relay ->
-            val normalizedUrl = normalizeRelayUrl(relay.url)
-            if (relay.isDiscovered || normalizedUrl in desired) return@forEach
-            if (!relay.isReadEnabled && !relay.isWriteEnabled) return@forEach
-
-            if (relay.isDmEnabled || relay.isSearchEnabled || relay.isIndexEnabled) {
-                relayRepository.updateRelay(
-                    relay.copy(
-                        isEnabled = true,
-                        isReadEnabled = false,
-                        isReadActive = false,
-                        isWriteEnabled = false,
-                        isWriteActive = false
-                    )
-                )
-            } else {
-                relayRepository.removeRelay(relay.id)
-            }
-        }
+        val outbox = relayList.getOutboxRelays().toSet()
+        val inbox = relayList.getInboxRelays().toSet()
+        // An empty list is never applied: it would wipe every own relay, and a relay answering
+        // with an empty or broken event is likelier than a user who deliberately has none.
+        if (outbox.isEmpty() && inbox.isEmpty()) return@withLock
+        relayRepository.applyPublishedLists(mapOf(RelayRole.OUTBOX to outbox, RelayRole.INBOX to inbox))
     }
 
-    /**
-     * Applies the user's kind 10050 DM relay list to the local relay config.
-     * Adds missing relays with isDmEnabled=true and enables the DM flag on existing ones. Always
-     * force-clears isReadEnabled/isWriteEnabled on the relays it touches — those exclusively
-     * reflect a genuine kind:10002 declaration, applied independently by
-     * [applyRelayListToLocalConfig] — so a relay this function later re-declares as read/write
-     * (because it's also the user's real inbox/outbox) is corrected again on that function's own
-     * next run, not by this one.
-     */
+    /** The user's own kind 10050 from a relay; same rules as [applyRelayListToLocalConfig]. */
     private suspend fun applyDmRelayListToLocalConfig(dmRelayList: DmRelayList): Unit = relayConfigMutex.withLock {
-        val dmUrls = dmRelayList.relays
-            .map(::normalizeRelayUrl)
-            .filter { it.isNotBlank() }
-            .toSet()
-
-        if (dmUrls.isEmpty()) return
-
-        val existing = relayRepository.getAllRelays().first()
-        val existingByUrl = existing.associateBy { normalizeRelayUrl(it.url) }.toMutableMap()
-
-        dmUrls.forEachIndexed { index, normalizedUrl ->
-            val current = existingByUrl[normalizedUrl]
-            if (current == null) {
-                val newRelay = Relay(
-                    id = RelayIdGenerator.create(System.currentTimeMillis() + index),
-                    url = normalizedUrl,
-                    isEnabled = true,
-                    isReadEnabled = false,
-                    isReadActive = false,
-                    isWriteEnabled = false,
-                    isWriteActive = false,
-                    isDmEnabled = true,
-                    isDmActive = true,
-                    isOnion = normalizedUrl.contains(".onion", ignoreCase = true)
-                )
-                relayRepository.addRelay(newRelay)
-                existingByUrl[normalizedUrl] = newRelay
-            } else if (!current.isDmEnabled) {
-                relayRepository.updateRelay(
-                    current.copy(
-                        url = normalizedUrl,
-                        isDmEnabled = true,
-                        isDmActive = current.isEnabled,
-                        isOnion = normalizedUrl.contains(".onion", ignoreCase = true),
-                        // See applyRelayListToLocalConfig's matching comment — a merely-discovered
-                        // relay that now carries an explicit role of the current user's own must
-                        // stop being classified as "discovered" or it never surfaces in the DM
-                        // section.
-                        isDiscovered = false,
-                        // Force-cleared, not just left as whatever `current` happened to carry —
-                        // isReadEnabled/isWriteEnabled must exclusively reflect a genuine kind:10002
-                        // declaration (see applyRelayListToLocalConfig's doc comment); a stale true
-                        // inherited from e.g. a bootstrap default would otherwise leak this DM relay
-                        // into the Inbox/Outbox sections too.
-                        isReadEnabled = false,
-                        isReadActive = false,
-                        isWriteEnabled = false,
-                        isWriteActive = false
-                    )
-                )
-            }
-        }
-
-        // Same replace-not-add semantics as applyRelayListToLocalConfig, scoped to the DM role:
-        // a relay that was DM-enabled but is absent from this fresh kind 10050 declaration is no
-        // longer part of the user's DM relay list. Read/write roles (kind 10002, orthogonal) and
-        // isDiscovered relays are left untouched.
-        existingByUrl.values.toList().forEach { relay ->
-            val normalizedUrl = normalizeRelayUrl(relay.url)
-            if (relay.isDiscovered || normalizedUrl in dmUrls) return@forEach
-            if (!relay.isDmEnabled) return@forEach
-
-            if (relay.isReadEnabled || relay.isWriteEnabled || relay.isSearchEnabled || relay.isIndexEnabled) {
-                relayRepository.updateRelay(relay.copy(isDmEnabled = false, isDmActive = false))
-            } else {
-                relayRepository.removeRelay(relay.id)
-            }
-        }
+        if (dmRelayLists[dmRelayList.pubkey] != dmRelayList) return@withLock
+        val urls = dmRelayList.relays.toSet()
+        if (urls.isEmpty()) return@withLock
+        relayRepository.applyPublishedLists(mapOf(RelayRole.DM to urls))
     }
 
-    /**
-     * Applies the user's kind 10007 search relay list to the local relay config. Same shape as
-     * [applyDmRelayListToLocalConfig]: adds missing relays with isSearchEnabled=true and flips the
-     * flag on existing ones, so RelayConfigScreen's Search section — sourced from the relay table
-     * like Outbox/Inbox/DM — reflects the declaration reliably instead of only when
-     * addDiscoveredRelays happens to insert a genuinely new row (the previous behavior: a
-     * declared search relay that already existed for another reason never triggered any write,
-     * so the list silently never appeared in the UI). Force-clears read/write (see
-     * [applyDmRelayListToLocalConfig]'s doc comment); does not touch the DM role.
-     */
-    private suspend fun applySearchRelayListToLocalConfig(list: SearchRelaysList): Unit = relayConfigMutex.withLock {
-        val urls = list.relayUrls.map(::normalizeRelayUrl).filter { it.isNotBlank() }.toSet()
-        if (urls.isEmpty()) return
-
-        val existing = relayRepository.getAllRelays().first()
-        val existingByUrl = existing.associateBy { normalizeRelayUrl(it.url) }.toMutableMap()
-
-        urls.forEachIndexed { index, normalizedUrl ->
-            val current = existingByUrl[normalizedUrl]
-            if (current == null) {
-                val newRelay = Relay(
-                    id = RelayIdGenerator.create(System.currentTimeMillis() + index),
-                    url = normalizedUrl,
-                    isEnabled = true,
-                    isReadEnabled = false,
-                    isReadActive = false,
-                    isWriteEnabled = false,
-                    isWriteActive = false,
-                    isSearchEnabled = true,
-                    isSearchActive = true,
-                    isOnion = normalizedUrl.contains(".onion", ignoreCase = true)
-                )
-                relayRepository.addRelay(newRelay)
-                existingByUrl[normalizedUrl] = newRelay
-            } else if (!current.isSearchEnabled) {
-                relayRepository.updateRelay(
-                    current.copy(
-                        url = normalizedUrl,
-                        isSearchEnabled = true,
-                        isSearchActive = current.isEnabled,
-                        isOnion = normalizedUrl.contains(".onion", ignoreCase = true),
-                        // See applyRelayListToLocalConfig's matching comment.
-                        isDiscovered = false,
-                        // See applyDmRelayListToLocalConfig's matching comment — force-cleared,
-                        // not preserved, so a stale true never leaks this relay into Inbox/Outbox.
-                        isReadEnabled = false,
-                        isReadActive = false,
-                        isWriteEnabled = false,
-                        isWriteActive = false
-                    )
-                )
-            }
+    /** One of the user's own [RelayTagList]s (public tags, or public ∪ decrypted private tags). */
+    private suspend fun applyOwnListToLocalConfig(list: OwnRelayList, relayUrls: Set<String>, allowEmpty: Boolean = false): Unit =
+        relayConfigMutex.withLock {
+            if (relayUrls.isEmpty() && !allowEmpty) return@withLock
+            relayRepository.applyPublishedLists(list.roles.associateWith { relayUrls })
         }
-
-        // Same replace-not-add semantics as applyDmRelayListToLocalConfig, scoped to the search
-        // role: a relay that was search-enabled but is absent from this fresh kind 10007
-        // declaration is no longer part of the user's search relay list.
-        existingByUrl.values.toList().forEach { relay ->
-            val normalizedUrl = normalizeRelayUrl(relay.url)
-            if (relay.isDiscovered || normalizedUrl in urls) return@forEach
-            if (!relay.isSearchEnabled) return@forEach
-
-            if (relay.isReadEnabled || relay.isWriteEnabled || relay.isDmEnabled || relay.isIndexEnabled) {
-                relayRepository.updateRelay(relay.copy(isSearchEnabled = false, isSearchActive = false))
-            } else {
-                relayRepository.removeRelay(relay.id)
-            }
-        }
-    }
-
-    /**
-     * Applies the user's kind 10086 index relay list to the local relay config. Same treatment as
-     * [applySearchRelayListToLocalConfig], for the index role instead of search.
-     */
-    private suspend fun applyIndexRelayListToLocalConfig(list: IndexRelaysList): Unit = relayConfigMutex.withLock {
-        val urls = list.relayUrls.map(::normalizeRelayUrl).filter { it.isNotBlank() }.toSet()
-        if (urls.isEmpty()) return
-
-        val existing = relayRepository.getAllRelays().first()
-        val existingByUrl = existing.associateBy { normalizeRelayUrl(it.url) }.toMutableMap()
-
-        urls.forEachIndexed { index, normalizedUrl ->
-            val current = existingByUrl[normalizedUrl]
-            if (current == null) {
-                val newRelay = Relay(
-                    id = RelayIdGenerator.create(System.currentTimeMillis() + index),
-                    url = normalizedUrl,
-                    isEnabled = true,
-                    isReadEnabled = false,
-                    isReadActive = false,
-                    isWriteEnabled = false,
-                    isWriteActive = false,
-                    isIndexEnabled = true,
-                    isIndexActive = true,
-                    isOnion = normalizedUrl.contains(".onion", ignoreCase = true)
-                )
-                relayRepository.addRelay(newRelay)
-                existingByUrl[normalizedUrl] = newRelay
-            } else if (!current.isIndexEnabled) {
-                relayRepository.updateRelay(
-                    current.copy(
-                        url = normalizedUrl,
-                        isIndexEnabled = true,
-                        isIndexActive = current.isEnabled,
-                        isOnion = normalizedUrl.contains(".onion", ignoreCase = true),
-                        // See applyRelayListToLocalConfig's matching comment.
-                        isDiscovered = false,
-                        // See applyDmRelayListToLocalConfig's matching comment — force-cleared,
-                        // not preserved, so a stale true never leaks this relay into Inbox/Outbox.
-                        isReadEnabled = false,
-                        isReadActive = false,
-                        isWriteEnabled = false,
-                        isWriteActive = false
-                    )
-                )
-            }
-        }
-
-        existingByUrl.values.toList().forEach { relay ->
-            val normalizedUrl = normalizeRelayUrl(relay.url)
-            if (relay.isDiscovered || normalizedUrl in urls) return@forEach
-            if (!relay.isIndexEnabled) return@forEach
-
-            if (relay.isReadEnabled || relay.isWriteEnabled || relay.isDmEnabled || relay.isSearchEnabled) {
-                relayRepository.updateRelay(relay.copy(isIndexEnabled = false, isIndexActive = false))
-            } else {
-                relayRepository.removeRelay(relay.id)
-            }
-        }
-    }
 
     /**
      * Auto-verify NIP-05 identifier for the profile if not yet verified.

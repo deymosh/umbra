@@ -13,6 +13,7 @@ import com.umbra.app.domain.feed.FeedFilter
 import com.umbra.app.domain.feed.FeedSource
 import com.umbra.app.domain.nip25.ReactionEmoji
 import com.umbra.app.domain.relay.Relay
+import com.umbra.app.domain.relay.RelayRole
 import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.domain.broadcast.BroadcastEvent
 import com.umbra.app.domain.repository.BroadcastRepository
@@ -261,9 +262,10 @@ class ProfileNip05VerificationStateTest {
     private class FakeRelayRepository : RelayRepository {
         override fun getAllRelays(): Flow<List<Relay>> = flowOf(emptyList())
         override suspend fun getRelayById(id: String): Relay? = null
-        override suspend fun addRelay(relay: Relay) = Unit
-        override suspend fun updateRelay(relay: Relay) = Unit
-        override suspend fun removeRelay(id: String) = Unit
+        override suspend fun editRelayByUrl(url: String, transform: (Relay?) -> Relay?) = Unit
+        override suspend fun editRelay(id: String, transform: (Relay) -> Relay?) = Unit
+        override suspend fun applyPublishedLists(lists: Map<RelayRole, Set<String>>, keepListed: Boolean) = Unit
+        override suspend fun discardPendingEdits() = Unit
         override suspend fun bootstrapDefaultsOnFirstLogin() = Unit
         override suspend fun clearUserRelayConfig() = Unit
     }

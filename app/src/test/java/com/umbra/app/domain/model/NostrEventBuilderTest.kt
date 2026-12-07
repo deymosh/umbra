@@ -818,20 +818,13 @@ class NostrEventBuilderTest {
     }
 
     @Test
-    fun `given ciphertext when building encrypted search relays list then content is verbatim and tags empty`() {
-        val obj = parseObject(NostrEventBuilder.searchRelaysListEncrypted("2:some-nip44-ciphertext"))
+    fun `given ciphertext when building an encrypted relay tag list then kind is kept, content verbatim and tags empty`() {
+        listOf(Event.KIND_SEARCH_RELAYS, Event.KIND_INDEX_RELAYS, Event.KIND_PRIVATE_RELAYS).forEach { kind ->
+            val obj = parseObject(NostrEventBuilder.encryptedRelayTagList(kind, "2:some-nip44-ciphertext"))
 
-        assertEquals(Event.KIND_SEARCH_RELAYS, obj.getValue("kind").jsonPrimitive.content.toInt())
-        assertEquals("2:some-nip44-ciphertext", obj.getValue("content").jsonPrimitive.content)
-        assertTrue(tagArrays(obj).isEmpty())
-    }
-
-    @Test
-    fun `given ciphertext when building encrypted index relays list then content is verbatim and tags empty`() {
-        val obj = parseObject(NostrEventBuilder.indexRelaysListEncrypted("2:another-nip44-ciphertext"))
-
-        assertEquals(Event.KIND_INDEX_RELAYS, obj.getValue("kind").jsonPrimitive.content.toInt())
-        assertEquals("2:another-nip44-ciphertext", obj.getValue("content").jsonPrimitive.content)
-        assertTrue(tagArrays(obj).isEmpty())
+            assertEquals(kind, obj.getValue("kind").jsonPrimitive.content.toInt())
+            assertEquals("2:some-nip44-ciphertext", obj.getValue("content").jsonPrimitive.content)
+            assertTrue(tagArrays(obj).isEmpty())
+        }
     }
 }

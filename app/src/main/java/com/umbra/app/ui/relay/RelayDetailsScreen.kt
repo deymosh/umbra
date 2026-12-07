@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +65,8 @@ import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.relay.RelayIssue
 import com.umbra.app.domain.relay.RelayIssueKind
 import com.umbra.app.domain.relay.RelayRequestInfo
+import com.umbra.app.domain.relay.RelayRole
+import com.umbra.app.domain.relay.relayUrlProblem
 import com.umbra.app.domain.relay.groupByPurpose
 import com.umbra.app.domain.relay.isBrowsableRelayUrl
 import com.umbra.app.domain.relay.normalizeRelayUrl
@@ -186,17 +191,18 @@ fun RelayDetailsScreen(
         onNavigateBack = { navigator.back() },
         onRefreshInfo = { relay?.let { viewModel.loadRelayInfo(it.url, forceRefresh = true) } },
         onManageRelay = { navigator.openRelayManagement(relayId) },
-        onOpenUrl = { pendingExternalUrl = it }
+        onOpenUrl = { pendingExternalUrl = it },
+        onSetListed = relay?.let { listedRelay ->
+            { role: RelayRole, listed: Boolean -> viewModel.setListed(listedRelay, role, listed) }
+        },
+        unavailableRoles = buildSet {
+            if (state.isAnonymousSession) {
+                add(RelayRole.INBOX)
+                add(RelayRole.DM)
+            }
+            if (relay != null && relayUrlProblem(relay.url, RelayRole.DM) != null) add(RelayRole.DM)
+        }
     )
-
-    if (state.showAddDialog) {
-        RelayEditDialog(
-            relay = state.editingRelay,
-            addRole = state.addRole,
-            onSave = { relayToSave -> viewModel.saveRelay(relayToSave) },
-            onDismiss = { viewModel.closeAddDialog() }
-        )
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -223,7 +229,11 @@ internal fun RelayDetailsContent(
     onBrowse: (() -> Unit)? = null,
     isBlocked: Boolean = false,
     // Null when the session can't sign, so neither block nor unblock is offered.
-    onToggleBlock: (() -> Unit)? = null
+    onToggleBlock: (() -> Unit)? = null,
+    // Puts the relay on one of the user's lists or takes it off (pending until published).
+    onSetListed: ((RelayRole, Boolean) -> Unit)? = null,
+    // Lists this relay can't go on here (anonymous session; DM over plain ws://), shown disabled.
+    unavailableRoles: Set<RelayRole> = emptySet()
 ) {
     Scaffold(
         topBar = {
@@ -286,6 +296,12 @@ internal fun RelayDetailsContent(
                         hint = stringResource(R.string.relay_browse_hint),
                         onClick = onBrowse
                     )
+                }
+            }
+
+            if (onSetListed != null) {
+                item(key = "lists", contentType = "group") {
+                    RelayListsGroup(relay = relay, unavailableRoles = unavailableRoles, onSetListed = onSetListed)
                 }
             }
 
@@ -544,6 +560,55 @@ private fun RelayLinkGroup(title: String, row: String, hint: String, onClick: ()
 }
 
 /**
+ * Which of the user's lists this relay is on, one switch per list. A change is stored as an
+ * unpublished edit — Umbra uses it at once, other clients see it once the list is published from
+ * the relay list's changes bar, as the hint says.
+ */
+@Composable
+private fun RelayListsGroup(
+    relay: Relay,
+    unavailableRoles: Set<RelayRole>,
+    onSetListed: (RelayRole, Boolean) -> Unit
+) {
+    SettingsGroup(title = stringResource(R.string.relay_lists_title)) {
+        RelayRole.entries.forEach { role ->
+            val listed = relay.isListed(role)
+            val enabled = role !in unavailableRoles || listed
+            val change = relay.pendingRoleEdits[role]
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = listed, enabled = enabled, role = Role.Switch) { onSetListed(role, it) }
+                    .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(role.sectionTitle()),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (change != null) {
+                        Text(
+                            text = stringResource(if (change) R.string.relay_change_added else R.string.relay_change_removed),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = UmbraTheme.colors.caution
+                        )
+                    }
+                }
+                Switch(checked = listed, onCheckedChange = null, enabled = enabled)
+            }
+        }
+        Text(
+            text = stringResource(R.string.relay_lists_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)
+        )
+    }
+}
+
+/**
  * Block or unblock the relay (NIP-51 kind 10006). Blocking reads in the error colour, since it
  * cuts the relay off everywhere; the dialog it opens says so before anything changes.
  */
@@ -653,11 +718,6 @@ private fun RelayHero(relay: Relay, info: RelayInfo?, connectionState: RelayConn
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                RelayCapabilityChip(label = stringResource(R.string.relay_read), enabled = relay.isEnabled && relay.isReadActive)
-                RelayCapabilityChip(label = stringResource(R.string.relay_write), enabled = relay.isEnabled && relay.isWriteActive)
-                RelayCapabilityChip(label = stringResource(R.string.relay_dm), enabled = relay.isEnabled && relay.isDmActive)
             }
         }
     }
@@ -777,36 +837,6 @@ private fun InfoRow(label: String, value: String, mono: Boolean, onClick: (() ->
     }
     if (showDivider) {
         HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    }
-}
-
-@Composable
-private fun RelayCapabilityChip(label: String, enabled: Boolean) {
-    val tint = if (enabled) UmbraTheme.colors.secure else MaterialTheme.colorScheme.onSurfaceVariant
-    val description = stringResource(
-        if (enabled) R.string.relay_capability_on_cd else R.string.relay_capability_off_cd,
-        label
-    )
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .semantics(mergeDescendants = true) { contentDescription = description }
-            .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Icon(
-            imageVector = if (enabled) Icons.Default.Check else Icons.Default.Remove,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(14.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 

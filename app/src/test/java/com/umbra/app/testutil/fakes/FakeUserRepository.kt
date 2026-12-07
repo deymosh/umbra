@@ -1,11 +1,11 @@
 package com.umbra.app.testutil.fakes
 
 import com.umbra.app.domain.nip17.DmRelayList
-import com.umbra.app.domain.nip51.IndexRelaysList
-import com.umbra.app.domain.nip51.SearchRelaysList
+import com.umbra.app.domain.nip51.RelayTagList
 import com.umbra.app.domain.nip65.RelayListMetadata
 import com.umbra.app.domain.nipb7.UserServerList
 import com.umbra.app.domain.profile.UserProfile
+import com.umbra.app.domain.relay.OwnRelayList
 import com.umbra.app.domain.repository.UserRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -47,12 +47,9 @@ internal class FakeUserRepository(
     override fun saveDmRelayList(dmRelayList: DmRelayList) = Unit
     override fun getServerList(pubkey: String): UserServerList? = cachedServerList
     override fun saveServerList(serverList: UserServerList) = Unit
-    override fun saveSearchRelaysList(list: SearchRelaysList) = Unit
-    override fun saveIndexRelaysList(list: IndexRelaysList) = Unit
-    override fun observeSearchRelaysList(pubkey: String): Flow<SearchRelaysList?> = flowOf(null)
-    override fun observeIndexRelaysList(pubkey: String): Flow<IndexRelaysList?> = flowOf(null)
-    override suspend fun applyDecryptedSearchRelays(pubkey: String, relayUrls: Set<String>) = Unit
-    override suspend fun applyDecryptedIndexRelays(pubkey: String, relayUrls: Set<String>) = Unit
+    override fun saveRelayTagList(list: RelayTagList) = Unit
+    override fun observeRelayTagList(list: OwnRelayList, pubkey: String): Flow<RelayTagList?> = flowOf(null)
+    override suspend fun applyDecryptedRelayTagList(list: OwnRelayList, pubkey: String, relayUrls: Set<String>) = Unit
     override fun wasRelayListContentApplied(encryptedContent: String): Boolean = false
     override fun markRelayListContentApplied(encryptedContent: String) = Unit
 

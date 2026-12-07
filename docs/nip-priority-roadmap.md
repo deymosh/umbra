@@ -28,8 +28,8 @@ here just because it once appeared — check coverage status first.
 2. NIP-A4 Public messages — pending: domain builder/parser only, no subscription or UI
 3. NIP-C7 Chats — pending: domain builder/parser only, no chat UI
 4. NIP-A3 Payment targets — editing/publishing your own list (reading and paying is done)
-5. NIP-51 Lists — communities and search relays, plus editing interest sets (`30015`);
-   interests (`10015`), follow sets, bookmark sets and blocked relays (`10006`) are done
+5. NIP-51 Lists — communities, plus editing interest sets (`30015`); interests (`10015`), follow
+   sets, bookmark sets, blocked relays (`10006`) and search relays (`10007`) are done
 6. NIP-58 Badges — kind constants only, no badge UX
 7. NIP-71 Video events end-to-end — profiles' Media grid and the post view are done; home feed,
    addressable videos and composing remain
@@ -38,6 +38,7 @@ here just because it once appeared — check coverage status first.
 10. NIP-89 Recommended app handlers
 11. NIP-A0 Voice messages
 12. NIP-B0 Web bookmarks
+13. NIP-37 Draft wraps — the private relay list (`10013`) is done; drafts (`31234`) remain
 
 *(NIP-27, 30, 36, 56, 57, 68 and 92 shipped — removed from this tier.)*
 

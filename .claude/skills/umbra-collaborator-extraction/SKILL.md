@@ -39,10 +39,8 @@ val state: StateFlow<RelayConfigState> = _state.asStateFlow()
 
 // Manually constructed facade delegate (not Hilt-injected). Declared right after _state, not
 // earlier — see the NPE gotcha below.
-private val relayCrudCoordinator = RelayCrudCoordinator(
-    addRelayUseCase = addRelayUseCase,
-    updateRelayUseCase = updateRelayUseCase,
-    removeRelayUseCase = removeRelayUseCase,
+private val relayListEditCoordinator = RelayListEditCoordinator(
+    relayRepository = relayRepository,
     eventRepository = eventRepository,
     userPreferences = userPreferences,
     state = _state,
@@ -65,13 +63,13 @@ extraction since.
 
 ### Naming and placement
 
-- Suffix: `XxxCoordinator` for stateful/side-effecting collaborators (`RelayCrudCoordinator`,
+- Suffix: `XxxCoordinator` for stateful/side-effecting collaborators (`RelayListEditCoordinator`,
   `ProfileObserversCoordinator`, `FeedStateMergeCoordinator`). The repository-layer equivalents
   from `EventRepositoryImpl`'s decomposition dropped the suffix (`EventChannelRouting`,
   `EventIngestCache`) — match whichever sibling pattern already exists in the file you're touching
   rather than picking one convention cold.
 - Placement: same package as the sole owner for an owner-specific collaborator (`ui/feed/` for
-  `FeedStateMergeCoordinator`, `ui/relay/` for `RelayCrudCoordinator`, `data/repository/` for
+  `FeedStateMergeCoordinator`, `ui/relay/` for `RelayListEditCoordinator`, `data/repository/` for
   `EventIngestCache`). If two owners genuinely share the same logic — not just similar-looking
   logic — put the shared collaborator in `ui/common/` instead (see below).
 

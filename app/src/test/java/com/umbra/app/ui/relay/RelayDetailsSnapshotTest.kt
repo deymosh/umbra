@@ -7,6 +7,7 @@ import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.relay.RelayIssue
 import com.umbra.app.domain.relay.RelayIssueKind
 import com.umbra.app.domain.relay.RelayRequestInfo
+import com.umbra.app.domain.relay.RelayRole
 import com.umbra.app.domain.relay.SubscriptionType
 import com.umbra.app.ui.snapshot.NARROW_PHONE
 import com.umbra.app.ui.snapshot.PHONE
@@ -30,6 +31,8 @@ class RelayDetailsSnapshotTest {
         id = "r1",
         url = "wss://relay.damus.io",
         isDmEnabled = false,
+        // One unpublished edit so the "Your lists" group shows its marker.
+        pendingRoleEdits = mapOf(RelayRole.SEARCH to true),
         relayInfo = RelayInfo(
             name = "damus",
             description = "Damus strfry relay. Fast, public, rate-limited per IP.",
@@ -77,7 +80,9 @@ class RelayDetailsSnapshotTest {
             isFavorite = true,
             canEditFavorite = true,
             onBrowse = {},
-            onToggleBlock = {}
+            onToggleBlock = {},
+            onSetListed = { _, _ -> },
+            unavailableRoles = setOf(RelayRole.DM)
         )
     }
 

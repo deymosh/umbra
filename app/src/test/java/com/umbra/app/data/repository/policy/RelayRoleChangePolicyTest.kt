@@ -18,11 +18,9 @@ class RelayRoleChangePolicyTest {
         url = "wss://relay.example.com",
         isReadEnabled = isReadActive,
         isWriteEnabled = isWriteActive,
-        isReadActive = isReadActive,
-        isWriteActive = isWriteActive,
         isDiscovered = isDiscovered,
-        isSearchActive = isSearchActive,
-        isIndexActive = isIndexActive
+        isSearchEnabled = isSearchActive,
+        isIndexEnabled = isIndexActive
     )
 
     @Test

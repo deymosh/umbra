@@ -3,6 +3,7 @@ package com.umbra.app.data.db.mapper
 import com.umbra.app.data.db.entities.RelayEntity
 import com.umbra.app.domain.nip11.RelayInfo
 import com.umbra.app.domain.relay.Relay
+import com.umbra.app.domain.relay.RelayRole
 import com.umbra.app.domain.util.JsonUtils
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
@@ -39,21 +40,25 @@ private fun decodeRelayInfo(json: String): RelayInfo? {
 }
 
 fun RelayEntity.toDomain(): Relay {
+    val edits = buildMap {
+        pendingRead?.let { put(RelayRole.INBOX, it) }
+        pendingWrite?.let { put(RelayRole.OUTBOX, it) }
+        pendingDm?.let { put(RelayRole.DM, it) }
+        pendingSearch?.let { put(RelayRole.SEARCH, it) }
+        pendingIndex?.let { put(RelayRole.INDEX, it) }
+        pendingPrivate?.let { put(RelayRole.PRIVATE, it) }
+    }
     return Relay(
         id = id,
         url = url,
         isEnabled = isEnabled,
         isReadEnabled = isReadEnabled,
-        isReadActive = isReadActive,
         isWriteEnabled = isWriteEnabled,
-        isWriteActive = isWriteActive,
         isDmEnabled = isDmEnabled,
-        isDmActive = isDmActive,
-        dmRequiresAuth = dmRequiresAuth,
         isSearchEnabled = isSearchEnabled,
-        isSearchActive = isSearchActive,
         isIndexEnabled = isIndexEnabled,
-        isIndexActive = isIndexActive,
+        isPrivateEnabled = isPrivateEnabled,
+        pendingRoleEdits = edits,
         isOnion = isOnion,
         isDiscovered = isDiscovered,
         connectionTimeoutMs = connectionTimeoutMs,
@@ -69,30 +74,28 @@ fun Relay.toEntity(): RelayEntity {
         url = url,
         isEnabled = isEnabled,
         isReadEnabled = isReadEnabled,
-        isReadActive = isReadActive,
         isWriteEnabled = isWriteEnabled,
-        isWriteActive = isWriteActive,
         isDmEnabled = isDmEnabled,
-        isDmActive = isDmActive,
-        dmRequiresAuth = dmRequiresAuth,
         isSearchEnabled = isSearchEnabled,
-        isSearchActive = isSearchActive,
         isIndexEnabled = isIndexEnabled,
-        isIndexActive = isIndexActive,
+        isPrivateEnabled = isPrivateEnabled,
+        pendingRead = pendingRoleEdits[RelayRole.INBOX],
+        pendingWrite = pendingRoleEdits[RelayRole.OUTBOX],
+        pendingDm = pendingRoleEdits[RelayRole.DM],
+        pendingSearch = pendingRoleEdits[RelayRole.SEARCH],
+        pendingIndex = pendingRoleEdits[RelayRole.INDEX],
+        pendingPrivate = pendingRoleEdits[RelayRole.PRIVATE],
         isOnion = isOnion,
         isDiscovered = isDiscovered,
         connectionTimeoutMs = connectionTimeoutMs,
         addedAtMillis = addedAtMillis,
-        relayInfoJson = relayInfo?.let { info ->
-            try {
-                JsonUtils.NostrJson.encodeToString(info)
-            } catch (e: Exception) {
-                null
-            }
-        },
+        relayInfoJson = relayInfo?.toRelayInfoJson(),
         nip11FetchedAtMillis = nip11FetchedAtMillis
     )
 }
+
+fun RelayInfo.toRelayInfoJson(): String? =
+    runCatching { JsonUtils.NostrJson.encodeToString(this) }.getOrNull()
 
 fun List<RelayEntity>.toDomains(): List<Relay> = map { it.toDomain() }
 

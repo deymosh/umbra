@@ -22,8 +22,8 @@ import com.umbra.app.domain.feed.FeedFilter
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip01.EventFilter
 import com.umbra.app.domain.nip17.DmRelayList
-import com.umbra.app.domain.nip51.IndexRelaysList
-import com.umbra.app.domain.nip51.SearchRelaysList
+import com.umbra.app.domain.nip51.RelayTagList
+import com.umbra.app.domain.relay.OwnRelayList
 import com.umbra.app.domain.nip65.RelayListMetadata
 import com.umbra.app.domain.model.FeedNotesResult
 import com.umbra.app.domain.nip77.SyncDirection
@@ -289,12 +289,9 @@ class EventRepositoryIngestionIntegrationTest {
         override fun saveDmRelayList(dmRelayList: DmRelayList) {}
         override fun getServerList(pubkey: String): UserServerList? = null
         override fun saveServerList(serverList: UserServerList) {}
-        override fun saveSearchRelaysList(list: SearchRelaysList) {}
-        override fun saveIndexRelaysList(list: IndexRelaysList) {}
-        override fun observeSearchRelaysList(pubkey: String) = throw NotImplementedError()
-        override fun observeIndexRelaysList(pubkey: String) = throw NotImplementedError()
-        override suspend fun applyDecryptedSearchRelays(pubkey: String, relayUrls: Set<String>) {}
-        override suspend fun applyDecryptedIndexRelays(pubkey: String, relayUrls: Set<String>) {}
+        override fun saveRelayTagList(list: RelayTagList) {}
+        override fun observeRelayTagList(list: OwnRelayList, pubkey: String) = throw NotImplementedError()
+        override suspend fun applyDecryptedRelayTagList(list: OwnRelayList, pubkey: String, relayUrls: Set<String>) {}
         override fun wasRelayListContentApplied(encryptedContent: String): Boolean = false
         override fun markRelayListContentApplied(encryptedContent: String) {}
         override fun clearAll() {}

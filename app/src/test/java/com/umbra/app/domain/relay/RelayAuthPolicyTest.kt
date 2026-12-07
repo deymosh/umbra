@@ -21,7 +21,9 @@ class RelayAuthPolicyTest {
     private fun discoveredRelay() = Relay(
         id = "r2",
         url = "wss://discovered.relay",
-        isReadEnabled = true,
+        // A discovered relay is on none of the user's lists.
+        isReadEnabled = false,
+        isWriteEnabled = false,
         isDiscovered = true
     )
 
@@ -41,6 +43,8 @@ class RelayAuthPolicyTest {
         assertFalse(isOwnRelay(discoveredRelay()))
         assertFalse(isOwnRelay(configuredButNoRole()))
         assertFalse(isOwnRelay(null))
+        // A discovered relay the user just put on a list is theirs before it is published.
+        assertTrue(isOwnRelay(discoveredRelay().withListed(RelayRole.OUTBOX, true)))
     }
 
     @Test

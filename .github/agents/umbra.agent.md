@@ -302,7 +302,7 @@ ui/
                    FeedEngagementSchedulingCoordinator
   feedconfig/     Feed filter configuration screens/viewmodels
   profile/        ProfileScreen, ProfileViewModel, plus ProfileObserversCoordinator
-  relay/          RelayConfigScreen, RelayConfigViewModel, plus RelayCrudCoordinator,
+  relay/          RelayConfigScreen, RelayConfigViewModel, plus RelayListEditCoordinator,
                    RelayListPublishingCoordinator, and pure function computeRelayDerivedState()
   settings/       SettingsScreen
   theme/          UmbraTheme (dark only)

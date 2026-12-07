@@ -23,6 +23,9 @@ interface RelayDao {
     @Query("SELECT * FROM relays ORDER BY addedAtMillis DESC")
     fun getAllRelays(): Flow<List<RelayEntity>>
 
+    @Query("SELECT * FROM relays")
+    suspend fun getAllRelaysOnce(): List<RelayEntity>
+
     /**
      * Get a single relay by URL
      */
@@ -52,6 +55,13 @@ interface RelayDao {
      */
     @Update
     suspend fun updateRelay(relay: RelayEntity)
+
+    /**
+     * Stores a fetched NIP-11 document on the relay's row without touching its list flags, so a
+     * slow fetch can't overwrite an edit made while it ran.
+     */
+    @Query("UPDATE relays SET relayInfoJson = :relayInfoJson, nip11FetchedAtMillis = :fetchedAtMillis WHERE id = :id")
+    suspend fun updateRelayInfo(id: String, relayInfoJson: String?, fetchedAtMillis: Long?)
 
     /**
      * Delete a relay by ID

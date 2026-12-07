@@ -4,6 +4,7 @@ import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.relay.RelayIssue
 import com.umbra.app.domain.relay.RelayIssueKind
 import com.umbra.app.domain.relay.RelayRequestInfo
+import com.umbra.app.domain.relay.RelayRole
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -31,12 +32,48 @@ class RelayDerivedStateTest {
             )
         )
 
-        assertEquals(listOf(relay), derived.buckets.outbox)
-        assertEquals(listOf(relay), derived.buckets.inbox)
-        assertEquals(emptyList<Relay>(), derived.buckets.dm)
-        assertEquals(listOf(relay), derived.buckets.search)
-        assertEquals(emptyList<Relay>(), derived.buckets.index)
+        val unchanged = listOf(RelayListRow(relay, change = null))
+        assertEquals(unchanged, derived.buckets.lists[RelayRole.OUTBOX])
+        assertEquals(unchanged, derived.buckets.lists[RelayRole.INBOX])
+        assertEquals(emptyList<RelayListRow>(), derived.buckets.lists[RelayRole.DM])
+        assertEquals(unchanged, derived.buckets.lists[RelayRole.SEARCH])
+        assertEquals(emptyList<RelayListRow>(), derived.buckets.lists[RelayRole.INDEX])
         assertEquals(1, derived.buckets.active)
+        assertEquals(0, derived.buckets.pendingChangeCount)
+    }
+
+    @Test
+    fun `given unpublished edits when computing derived state then removed relays stay listed, marked, and every edit counts`() {
+        val removed = Relay(
+            id = "relay_removed",
+            url = "wss://removed.example.com",
+            isReadEnabled = false,
+            isWriteEnabled = true,
+            pendingRoleEdits = mapOf(RelayRole.OUTBOX to false)
+        )
+        val added = Relay(
+            id = "relay_added",
+            url = "wss://added.example.com",
+            isReadEnabled = false,
+            isWriteEnabled = false,
+            isDiscovered = true,
+            pendingRoleEdits = mapOf(RelayRole.OUTBOX to true, RelayRole.PRIVATE to true)
+        )
+
+        val buckets = computeRelayDerivedState(
+            RelayDerivedStateInputs(relays = listOf(removed, added), connectedRelayUrls = emptySet(), relayIssues = emptyList(), relayRequests = emptyList())
+        ).buckets
+
+        assertEquals(
+            listOf(RelayListRow(removed, RelayListChange.REMOVED), RelayListRow(added, RelayListChange.ADDED)),
+            buckets.lists[RelayRole.OUTBOX]
+        )
+        assertEquals(listOf(RelayListRow(added, RelayListChange.ADDED)), buckets.lists[RelayRole.PRIVATE])
+        // A discovered relay the user put on a list is shown there, not among discovered relays.
+        assertEquals(emptyList<Relay>(), buckets.discoveredOther)
+        assertEquals(3, buckets.pendingChangeCount)
+        // Taken off its only list, the removed relay is no longer dialed.
+        assertEquals(1, buckets.active)
     }
 
     @Test
@@ -45,18 +82,24 @@ class RelayDerivedStateTest {
             id = "relay_connected",
             url = "wss://connected.example.com",
             isEnabled = true,
+            isReadEnabled = false,
+            isWriteEnabled = false,
             isDiscovered = true
         )
         val otherDiscovered = Relay(
             id = "relay_other",
             url = "wss://other.example.com",
             isEnabled = true,
+            isReadEnabled = false,
+            isWriteEnabled = false,
             isDiscovered = true
         )
         val disabledDiscovered = Relay(
             id = "relay_disabled",
             url = "wss://disabled.example.com",
             isEnabled = false,
+            isReadEnabled = false,
+            isWriteEnabled = false,
             isDiscovered = true
         )
 
@@ -118,7 +161,7 @@ class RelayDerivedStateTest {
         relays.forEach { relay ->
             val expected = resolveRelayConnectionIndicatorState(
                 relayUrl = relay.url,
-                isEnabled = relay.isEnabled,
+                isEnabled = relay.isConnectable,
                 connectedRelayUrls = connectedRelayUrls,
                 relayIssues = relayIssues
             )
