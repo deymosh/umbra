@@ -93,6 +93,15 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
   relays stays in their list marked "Blocked"; the block wins. The page shows a blocked state with
   Unblock instead of loading. Known gap: on a fresh login, private entries apply only after the
   signer decrypts them once (later launches use the encrypted on-device copy).
+- **Relay list redesign — shipped.** Each own list (Outbox, Inbox, DM, Search, Index and a new
+  Private section for NIP-37 kind 10013) has an "Add relay" chip opening an inline URL field; the
+  add/edit dialog is gone, and Relay details has a "Your lists" group with a switch per list. An
+  edit is stored on the relay's row as pending (persisted, so it survives restarts), applies to
+  Umbra's traffic at once, and shows as "Added" or "Removed" (with Undo) until published; a
+  floating "N changes · Discard · Publish" bar signs one event per touched list. A list arriving
+  from another client becomes the published state, with pending edits kept on top. Own relays
+  have no on/off switch and are never auto-disabled; discovered relays keep both. Private relays
+  aren't dialed until drafts use them.
 
 ## Phase 4: interactions and moderation
 

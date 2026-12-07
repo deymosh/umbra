@@ -37,9 +37,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Pinned notes on every profile: the newest three of the profile's NIP-51 pins (kind 10001) open the Notes tab under a "Pinned" line, fetched with the profile and looked up by id when they aren't cached yet
 - NIP-71 video posts (kinds 21 and 22) open with their title and a playable video when reached from a profile's Media grid or a link
 - Blocked relays (NIP-51 kind 10006): Umbra never contacts a relay you blocked, whether it comes from your own relay lists, a relay page, a link's relay hint, outbox routing or someone else's relay list. No socket is opened, no info document or management request is sent, and its icon and banner aren't loaded. Block a relay from its page (top-bar action) or from Relay details, and unblock it there; blocking asks first and closes any open connection at once. New blocks go into the list's encrypted private part, so only you can read them; public and private blocks made in other clients are honored too. Your block list is kept on-device, encrypted, so it holds from the first connection after a restart. A blocked relay that's also one of your own stays in your relay list, marked "Blocked"
+- Private relays (NIP-37 kind 10013): a Private section in the relay list for the relays that will keep your drafts. The list is published NIP-44 encrypted to yourself and read back from your other clients; Umbra doesn't connect to these relays until a feature stores something there
 
 ### Changed
 
+- The relay list is edited in place: each list (Outbox, Inbox, DM, Search, Index, Private) has its own "Add relay" field, the add/edit dialog is gone, and Relay details has a "Your lists" group with a switch per list. Edits apply in Umbra at once and are kept until you publish them: a bar shows "N changes" with Discard and Publish, a relay you add is marked "Added", and a relay you take off stays visible as "Removed" with Undo until the list is published. Unpublished edits survive leaving the screen and restarts, and an updated list arriving from another client keeps them on top
+- Only discovered relays have an on/off switch and are switched off after failing to connect too often; your own relays keep retrying until you remove them
 - One tap on Like now sends a like (❤); long-press it for the emoji picker
 - A profile's Pictures tab is now a Media grid: picture posts (NIP-68), video posts (NIP-71) and notes linking an image or video, three to a row, newest first; videos carry a play badge, multi-image posts a gallery badge, and posts with a content warning stay veiled. Tapping a cell opens the post
 - Your own profile no longer has a Pinned tab: your newest pins open the Notes tab instead, as on everyone else's profile
@@ -68,6 +71,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Your DM, search or index relay list arriving from a relay no longer takes those relays off your Outbox and Inbox lists
+- A relay's info document (NIP-11) arriving while you edit that relay no longer undoes the edit
+- A flaky relay AUTH unit test now runs its signed-event publish on the test scheduler instead of racing it
 - Incoming events are verified and stored for the whole session, whichever screen is open: after a process-death restore or a deep link that never showed the home feed, they were dropped
 - Editing a follow, mute, pin or bookmark list no longer drops other clients' entries (private mutes, word/hashtag mutes, petnames)
 - Kotlin compiler warnings are now errors, and the existing warnings were fixed

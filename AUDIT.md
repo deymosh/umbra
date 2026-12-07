@@ -553,7 +553,7 @@ domain/
   nip44/          Nip44Payload (encrypted payload envelope)
   nip45/          RelayCountResult (COUNT)
   nip51/          MuteList, PinList, BookmarkList, CommunitiesList, BlockedRelaysList,
-                   SearchRelaysList, InterestsList
+                   RelayTagList (search/index/private relays), InterestsList
   nip65/          RelayListMetadata
   nip68/          PictureEvent
   nip7d/          ForumThread
@@ -595,7 +595,7 @@ ui/
   feedconfig/     Feed filter configuration
   profile/        ProfileScreen, ProfileViewModel, plus ProfileObserversCoordinator
   relay/          RelayConfigScreen, RelayDetailsScreen, ActiveSubscriptionsScreen,
-                   RelayConfigViewModel, plus RelayCrudCoordinator, RelayListPublishingCoordinator,
+                   RelayConfigViewModel, plus RelayListEditCoordinator, RelayListPublishingCoordinator,
                    and the pure computeRelayDerivedState() function (RelayDerivedState.kt)
   settings/       SettingsScreen
   theme/          UmbraTheme (palettes/UmbraThemeOption, UmbraTypography + bundled fonts,
@@ -629,7 +629,7 @@ ui/
 | User events encrypted archive only | Historical rule, superseded by "single encrypted database" above — there is no public database left to accidentally put them in |
 | `DefaultRelays` in `domain/relay/DefaultRelays.kt` | Bootstrap relay list is a domain concern, not tied to any entity |
 | Content moderation is `FeedFilter` state, never hardcoded | User-controlled, fully editable/removable defaults — matches Nostr's censorship-resistance guarantee; the app itself never makes an unconditional "hide this" decision |
-| Large `ViewModel`/repository files decompose into manually-constructed (never Hilt-injected) collaborator classes, one cluster of related methods per collaborator | Established across `EventRepositoryImpl` (`EventChannelRouting`, `EventIngestCache`), `FeedViewModel`/`ProfileViewModel` (`RelayIssueBannerCoordinator`, `FeedStateMergeCoordinator`, `FeedEngagementSchedulingCoordinator`, `ProfileObserversCoordinator`, shared `InteractionActionsCoordinator`), and `RelayConfigViewModel` (`RelayCrudCoordinator`, `RelayListPublishingCoordinator`) — keeps each extraction independently testable and reviewable without changing the owning class's public contract; a collaborator field must be declared after the owning class's own `_state`/`_uiState` property or Kotlin's forward-property-reference behavior produces an NPE |
+| Large `ViewModel`/repository files decompose into manually-constructed (never Hilt-injected) collaborator classes, one cluster of related methods per collaborator | Established across `EventRepositoryImpl` (`EventChannelRouting`, `EventIngestCache`), `FeedViewModel`/`ProfileViewModel` (`RelayIssueBannerCoordinator`, `FeedStateMergeCoordinator`, `FeedEngagementSchedulingCoordinator`, `ProfileObserversCoordinator`, shared `InteractionActionsCoordinator`), and `RelayConfigViewModel` (`RelayListEditCoordinator`, `RelayListPublishingCoordinator`) — keeps each extraction independently testable and reviewable without changing the owning class's public contract; a collaborator field must be declared after the owning class's own `_state`/`_uiState` property or Kotlin's forward-property-reference behavior produces an NPE |
 
 ---
 

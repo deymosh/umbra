@@ -73,6 +73,7 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 - **Signing** — any installed NIP-55 signer app (Amber suggested); `nsec` never touches Umbra
 - **Anonymous mode** — read-only usage without providing identity
 - **Relays** — connect to clearnet and .onion relays, always routed through TOR; per-relay details, subscriptions, logs and what each relay stores for you
+- **Relay lists** — edit your Outbox, Inbox, DM, Search, Index and Private relay lists in place; edits apply at once and stay pending ("N changes · Publish / Discard") until you publish them, with search, index and private lists encrypted to yourself
 - **Relay pages and favorite relays** — browse one relay's notes (even a relay you don't use, opened read-only over Tor just for the page), star the ones you like (NIP-51 favorite relays) and reach them from Home's feed switcher
 - **Blocked relays** — block a relay from its page or Relay details (NIP-51 kind 10006, kept private) and Umbra never contacts it again, whatever link, relay hint or relay list points to it
 - **Transparency** — per-relay network usage, app resource usage, and an on-device database inspector
@@ -210,6 +211,7 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP-27 | Text Note References | ✅ Implemented | Mention/reference parsing and rendering, plus outgoing `p`/`q` tagging on compose |
 | NIP-30 | Custom Emoji | ✅ Implemented | `:shortcode:` emoji render in notes and reactions; the composer suggests your own emoji (kind-`10030` list plus referenced `30030` sets) as you type `:` and tags the ones a note uses |
 | NIP-36 | Sensitive Content | ✅ Implemented | Reads/builds the `content-warning` tag; wired into the feed's NSFW filter, a reveal card on every note surface (also for `#nsfw` notes while NSFW is hidden), veiled notification snippets and the composer's "mark as sensitive" toggle |
+| NIP-37 | Draft Wraps | ⏳ Partial | Private relay list (`10013`, NIP-44 encrypted to yourself) is edited, published and synced; Umbra doesn't connect to those relays yet, and drafts (`31234`) are still planned |
 | NIP-42 | Client Authentication | ✅ Implemented | AUTH challenge/response, with active subscriptions replayed to the relay after a successful login |
 | NIP-44 | Encrypted payloads | ⏳ Partial | Envelope model and domain scaffold exist; cryptographic payload pipeline remains incomplete |
 | NIP-45 | Counting results | ✅ Implemented | COUNT asked only of relays advertising NIP-45; profile note/follower counts (merged by maximum, never summed) and per-relay "stored for you" counts on Relay details. Threads count from the events they already download. HyperLogLog (`hll`) merging not supported |
@@ -219,7 +221,7 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP-55 | Android Signer Application | ✅ Implemented | Any installed NIP-55 signer (Amber suggested): Android asks which one when several are installed, and every later request goes to the one chosen; `nsec` never touches the device |
 | NIP-56 | Reporting | ✅ Implemented | Report a note or a profile from its menu (all seven report types, optional reason); reports go to your own write relays only. Others' reports aren't read |
 | NIP-57 | Lightning Zaps | ✅ Implemented | Zap requests signed by the NIP-55 signer, LNURL-pay over Tor, invoice handed to the user's wallet; receipts counted on notes, listed per note (who zapped) and grouped in Notifications |
-| NIP-65 | Relay List Metadata | ✅ Implemented | Domain model and relay metadata workflow in place |
+| NIP-65 | Relay List Metadata | ✅ Implemented | Your read/write list is edited in the relay list (pending until published) and synced from your other clients; others' lists drive outbox routing and relay discovery |
 | NIP-67 | EOSE Completeness Hint | ✅ Implemented | Parses EOSE's optional completeness hint; a `more` hint withholds the feed's per-relay resume watermark instead of assuming full coverage |
 | NIP-86 | Relay Management | ✅ Implemented | Manage relay screen for relays advertising NIP-86: people/events/kinds/IP moderation lists and relay metadata, authenticated per call with NIP-98 |
 | NIP-98 | HTTP Auth | ✅ Implemented | Kind-27235 event builder and `Authorization: Nostr` header, signing each HTTP request through the NIP-55 signer |
