@@ -85,6 +85,14 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
   A star on the page and on Relay details edits the NIP-51 favourite relays list (kind 10012,
   public `relay` tags); Home's switcher lists the favourites as shortcuts that open their pages
   rather than replacing Home's feed.
+- **Blocked relays — shipped.** A block action on the relay page's top bar and a Blocking group on
+  Relay details edit the NIP-51 blocked relays list (kind 10006); blocking asks first, unblocking
+  doesn't. New blocks are private (NIP-44 to self); public and private entries from other clients
+  are honored. A blocked relay is never contacted on any path (relay list, relay page, hints,
+  outbox routing, others' relay lists, NIP-11/NIP-86, relay-hosted images). One of the user's own
+  relays stays in their list marked "Blocked"; the block wins. The page shows a blocked state with
+  Unblock instead of loading. Known gap: on a fresh login, private entries apply only after the
+  signer decrypts them once (later launches use the encrypted on-device copy).
 
 ## Phase 4: interactions and moderation
 

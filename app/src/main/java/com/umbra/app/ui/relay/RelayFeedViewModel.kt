@@ -18,6 +18,7 @@ import com.umbra.app.domain.profile.UserProfile
 import com.umbra.app.domain.relay.isBrowsableRelayUrl
 import com.umbra.app.domain.relay.normalizeRelayUrl
 import com.umbra.app.domain.relay.relayHostOf
+import com.umbra.app.domain.repository.BlockedRelaysRepository
 import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.repository.MuteListRepository
 import com.umbra.app.domain.repository.RelayRepository
@@ -58,6 +59,8 @@ data class RelayFeedState(
     val isInRelayList: Boolean = true,
     /** Not a ws:// or wss:// relay Umbra may dial (a local-network address, a bad link). */
     val isBrowsable: Boolean = true,
+    /** The user blocked the relay, so the page doesn't connect to it. */
+    val isBlocked: Boolean = false,
     val connection: RelayFeedConnection = RelayFeedConnection.CONNECTING,
     val notes: List<Event> = emptyList(),
     val profiles: Map<String, UserProfile> = emptyMap(),
@@ -87,7 +90,8 @@ class RelayFeedViewModel @Inject constructor(
     private val trackReferencedAuthor: TrackReferencedAuthorUseCase,
     private val videoCacheDataSourceProvider: VideoCacheDataSourceProvider,
     observeHomeFeedFilter: ObserveHomeFeedFilterUseCase,
-    coordinatorFactory: InteractionActionsCoordinator.Factory
+    coordinatorFactory: InteractionActionsCoordinator.Factory,
+    blockedRelaysRepository: BlockedRelaysRepository
 ) : ViewModel() {
 
     private val relayUrl: String = normalizeRelayUrl(checkNotNull(savedStateHandle.get<String>("url")))
@@ -114,20 +118,30 @@ class RelayFeedViewModel @Inject constructor(
     private var emptyPages = 0
     private var olderPageTimeout: Job? = null
 
+    // The connection watch of the open channel; cancelled when the relay gets blocked.
+    private var connectionJob: Job? = null
+
     init {
-        if (_state.value.isBrowsable) start(relayRepository, muteListRepository, observeHomeFeedFilter)
+        if (_state.value.isBrowsable) start(relayRepository, muteListRepository, observeHomeFeedFilter, blockedRelaysRepository)
     }
 
     private fun start(
         relayRepository: RelayRepository,
         muteListRepository: MuteListRepository,
-        observeHomeFeedFilter: ObserveHomeFeedFilterUseCase
+        observeHomeFeedFilter: ObserveHomeFeedFilterUseCase,
+        blockedRelaysRepository: BlockedRelaysRepository
     ) {
-        eventRepository.subscribeRelayChannel(
-            channelId,
-            relayUrl,
-            listOf(EventFilter(kinds = setOf(Event.KIND_TEXT_NOTE), limit = FETCH_LIMIT))
-        )
+        // A blocked relay is never dialed: the channel opens only while the relay isn't blocked,
+        // and closes (dropping a connection the page made) the moment it is.
+        viewModelScope.launch {
+            blockedRelaysRepository.blockedRelays
+                .map { relayUrl in it }
+                .distinctUntilChanged()
+                .collect { blocked ->
+                    _state.update { it.copy(isBlocked = blocked) }
+                    if (blocked) closeChannel() else openChannel()
+                }
+        }
         viewModelScope.launch {
             relayRepository.getAllRelays()
                 .map { relays -> relays.firstOrNull { normalizeRelayUrl(it.url) == relayUrl } }
@@ -140,27 +154,6 @@ class RelayFeedViewModel @Inject constructor(
                         )
                     }
                 }
-        }
-        val connected = eventRepository.observeConnectedRelayUrls()
-            .map { urls -> urls.any { normalizeRelayUrl(it) == relayUrl } }
-            .distinctUntilChanged()
-        viewModelScope.launch {
-            // Tor circuits are slow to build; a relay that hasn't answered by then is reported
-            // unreachable, and the page still switches over if it connects later.
-            val reached = withTimeoutOrNull(CONNECT_TIMEOUT_MS) { connected.first { it } } != null
-            if (!reached) _state.update { it.copy(connection = RelayFeedConnection.UNREACHABLE, isLoading = false) }
-            connected.collect { isConnected ->
-                if (isConnected) {
-                    _state.update { it.copy(connection = RelayFeedConnection.CONNECTED) }
-                } else if (_state.value.connection == RelayFeedConnection.CONNECTED) {
-                    _state.update { it.copy(connection = RelayFeedConnection.CONNECTING) }
-                }
-            }
-        }
-        viewModelScope.launch {
-            connected.first { it }
-            delay(FIRST_ANSWER_GRACE_MS)
-            _state.update { it.copy(isLoading = false) }
         }
         val me = userPreferences.getPublicKey()
         val mutes = if (me.isNullOrBlank()) flowOf(null) else muteListRepository.getMuteList(me)
@@ -194,6 +187,47 @@ class RelayFeedViewModel @Inject constructor(
         }
     }
 
+    private fun openChannel() {
+        _state.update { it.copy(connection = RelayFeedConnection.CONNECTING, isLoading = it.notes.isEmpty()) }
+        eventRepository.subscribeRelayChannel(
+            channelId,
+            relayUrl,
+            listOf(EventFilter(kinds = setOf(Event.KIND_TEXT_NOTE), limit = FETCH_LIMIT))
+        )
+        val connected = eventRepository.observeConnectedRelayUrls()
+            .map { urls -> urls.any { normalizeRelayUrl(it) == relayUrl } }
+            .distinctUntilChanged()
+        connectionJob?.cancel()
+        connectionJob = viewModelScope.launch {
+            launch {
+                // Tor circuits are slow to build; a relay that hasn't answered by then is reported
+                // unreachable, and the page still switches over if it connects later.
+                val reached = withTimeoutOrNull(CONNECT_TIMEOUT_MS) { connected.first { it } } != null
+                if (!reached) _state.update { it.copy(connection = RelayFeedConnection.UNREACHABLE, isLoading = false) }
+                connected.collect { isConnected ->
+                    if (isConnected) {
+                        _state.update { it.copy(connection = RelayFeedConnection.CONNECTED) }
+                    } else if (_state.value.connection == RelayFeedConnection.CONNECTED) {
+                        _state.update { it.copy(connection = RelayFeedConnection.CONNECTING) }
+                    }
+                }
+            }
+            launch {
+                connected.first { it }
+                delay(FIRST_ANSWER_GRACE_MS)
+                _state.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    private fun closeChannel() {
+        connectionJob?.cancel()
+        connectionJob = null
+        olderPageTimeout?.cancel()
+        eventRepository.clearChannel(channelId)
+        _state.update { it.copy(isLoading = false, isLoadingMore = false) }
+    }
+
     /**
      * Asks the relay for the page of notes just older than the oldest one it delivered. A page that
      * brings nothing older doesn't end paging: the next continues where it ended with twice the
@@ -202,7 +236,7 @@ class RelayFeedViewModel @Inject constructor(
      */
     fun loadOlder() {
         val current = _state.value
-        if (current.isLoading || current.isLoadingMore || current.olderExhausted) return
+        if (current.isBlocked || current.isLoading || current.isLoadingMore || current.olderExhausted) return
         val oldest = oldestSeenAt ?: return
         if (oldest != pagedFrom) {
             pagedFrom = oldest

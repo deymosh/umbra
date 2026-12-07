@@ -53,6 +53,7 @@ import com.umbra.app.data.nostr.NostrClient
 import com.umbra.app.domain.model.NostrChannels
 import com.umbra.app.domain.preferences.SyncPreferences
 import com.umbra.app.domain.preferences.UserPreferences
+import com.umbra.app.domain.repository.BlockedRelaysRepository
 import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.repository.LightningRepository
 import com.umbra.app.domain.repository.UserRepository
@@ -111,7 +112,8 @@ class EventRepositoryImpl @Inject constructor(
     // BackfillAnchorClearer's doc comment.
     private val backfillAnchorStore: BackfillAnchorClearer,
     private val syncPreferences: SyncPreferences,
-    private val lightningRepository: LightningRepository
+    private val lightningRepository: LightningRepository,
+    private val blockedRelays: BlockedRelaysRepository
 ) : EventRepository {
 
     companion object {
@@ -709,10 +711,14 @@ class EventRepositoryImpl @Inject constructor(
             authorsWithKnownOutbox = emptySet()
             return
         }
+        // Blocked relays never count as covering anyone, so an author whose only outbox relays are
+        // blocked is read from the general relays instead of from nowhere.
         feedAuthorsPerRelay = computeAuthorsPerRelay(
             followedPubkeys = activeSessionAuthors,
-            outboxRelaysFor = { pubkey -> userRepository.getRelayList(pubkey)?.getOutboxRelays().orEmpty() },
-            hintRelaysFor = { pubkey -> relayHintsByPubkey[pubkey]?.toList().orEmpty() }
+            outboxRelaysFor = { pubkey ->
+                userRepository.getRelayList(pubkey)?.getOutboxRelays().orEmpty().filterNot(blockedRelays::isBlocked)
+            },
+            hintRelaysFor = { pubkey -> relayHintsByPubkey[pubkey]?.filterNot(blockedRelays::isBlocked).orEmpty() }
         )
         authorsWithKnownOutbox = feedAuthorsPerRelay.values.flatten().toHashSet()
     }
@@ -846,6 +852,7 @@ class EventRepositoryImpl @Inject constructor(
             Event.KIND_PINNED_EVENTS,      // 10001 — NIP-51 pin list
             Event.KIND_RELAY_LIST_METADATA, // 10002 — NIP-65 relay list
             Event.KIND_BOOKMARK_LIST,      // 10003 — NIP-51 bookmarks
+            Event.KIND_BLOCKED_RELAYS,     // 10006 — NIP-51 blocked relays
             Event.KIND_SEARCH_RELAYS,      // 10007 — NIP-51 search relay list
             Event.KIND_FAVORITE_RELAYS,    // 10012 — NIP-51 favourite relays
             Event.KIND_INTERESTS_LIST,     // 10015 — NIP-51 followed hashtags
@@ -1103,6 +1110,7 @@ class EventRepositoryImpl @Inject constructor(
      * channel needs a connected relay (EventChannelRouting.canApplyChannel).
      */
     private fun dialPinnedRelay(relayUrl: String) {
+        if (blockedRelays.isBlocked(relayUrl)) return
         if (nostrClient.isConnected(relayUrl) || nostrClient.hasActiveSocket(relayUrl)) return
         nostrClient.connect(relayUrl)
     }
@@ -1405,7 +1413,7 @@ class EventRepositoryImpl @Inject constructor(
         if (relayUrls.isEmpty()) return
         relayUrls.asSequence()
             .map { normalizeRelayUrl(it) }
-            .filter { it.isNotBlank() && !isLocalNetworkRelayUrl(it) }
+            .filter { it.isNotBlank() && !isLocalNetworkRelayUrl(it) && !blockedRelays.isBlocked(it) }
             .distinct()
             .take(MAX_HINT_RELAYS_PER_LOOKUP)
             .forEach { hintUrl ->
@@ -1450,7 +1458,7 @@ class EventRepositoryImpl @Inject constructor(
     private fun reviveTriedHintRelaysForLookup(id: String, relayHints: List<String>) {
         val normalizedHints = relayHints.asSequence()
             .map { normalizeRelayUrl(it) }
-            .filter { it.isNotBlank() && !isLocalNetworkRelayUrl(it) }
+            .filter { it.isNotBlank() && !isLocalNetworkRelayUrl(it) && !blockedRelays.isBlocked(it) }
             .distinct()
             .take(MAX_HINT_RELAYS_PER_LOOKUP)
             .toList()
@@ -1855,7 +1863,11 @@ class EventRepositoryImpl @Inject constructor(
         // MAX_DISCOVERED_RELAY_DIALS_PER_PASS below defers the least valuable connections first
         // if a pass is large enough to hit the cap.
         val enabledRelays = DiscoveredRelayDialPolicy.sortForDialing(
-            relays = relays.filter { it.isEnabled && (it.hasAnyActiveRole() || it.isDiscovered) },
+            // A blocked relay is never eligible, so one still tracked from before the block is
+            // disconnected by the stale sweep below.
+            relays = relays.filter {
+                it.isEnabled && (it.hasAnyActiveRole() || it.isDiscovered) && !blockedRelays.isBlocked(it.url)
+            },
             authorCoveredRelayUrls = feedAuthorsPerRelay.keys
         )
 

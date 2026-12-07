@@ -114,6 +114,7 @@ import com.umbra.app.ui.profile.EditProfileScreen
 import com.umbra.app.ui.relay.ActiveSubscriptionsScreen
 import com.umbra.app.ui.relay.RelayConfigScreen
 import com.umbra.app.ui.relay.FavoriteRelaysViewModel
+import com.umbra.app.ui.relay.BlockedRelaysViewModel
 import com.umbra.app.ui.relay.RelayDetailsScreen
 import com.umbra.app.ui.relay.RelayFeedScreen
 import com.umbra.app.ui.relay.RelayFeedViewModel
@@ -625,6 +626,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
             RelayFeedScreen(
                 viewModel = hiltViewModel<RelayFeedViewModel>(),
                 favoritesViewModel = hiltViewModel<FavoriteRelaysViewModel>(),
+                blockedViewModel = hiltViewModel<BlockedRelaysViewModel>(),
                 onNavigateBack = { navigator.back() },
                 onOpenThread = { navigator.openThread(it) },
                 onOpenProfile = { navigator.openProfile(it) },
@@ -706,7 +708,8 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                         navigator = navigator,
                         relayId = relayId,
                         viewModel = relayConfigViewModel,
-                        favoritesViewModel = hiltViewModel<FavoriteRelaysViewModel>()
+                        favoritesViewModel = hiltViewModel<FavoriteRelaysViewModel>(),
+                        blockedViewModel = hiltViewModel<BlockedRelaysViewModel>()
                     )
                 }
             }

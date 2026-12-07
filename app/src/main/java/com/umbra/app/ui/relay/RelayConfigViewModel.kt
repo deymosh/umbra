@@ -15,6 +15,7 @@ import com.umbra.app.domain.preferences.DeveloperFlag
 import com.umbra.app.domain.preferences.DeveloperPreferences
 import com.umbra.app.domain.preferences.SyncPreferences
 import com.umbra.app.domain.preferences.UserPreferences
+import com.umbra.app.domain.repository.BlockedRelaysRepository
 import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.repository.RelayInfoRepository
 import com.umbra.app.domain.repository.RelayRepository
@@ -131,6 +132,8 @@ data class RelayConfigState(
     // why this isn't computed in the screen's own remember{} blocks.
     val relayBuckets: RelayBuckets = RelayBuckets(),
     val relayConnectionStates: Map<String, RelayConnectionIndicatorState> = emptyMap(),
+    /** Normalized URLs of the relays the user blocked. */
+    val blockedRelayUrls: Set<String> = emptySet(),
     val telemetrySnapshot: RelayTelemetrySnapshot = RelayTelemetrySnapshot(),
     // Dev-flag gated (DeveloperFlag.SHOW_RELAY_TELEMETRY) — off by default, matches
     // SHOW_ALL_RELAY_BANNERS' existing default-hidden behavior for a comparable card.
@@ -172,7 +175,8 @@ class RelayConfigViewModel @Inject constructor(
     private val developerPreferences: DeveloperPreferences,
     private val syncPreferences: SyncPreferences,
     private val countOnRelay: CountOnRelayUseCase,
-    private val trackReferencedAuthor: TrackReferencedAuthorUseCase
+    private val trackReferencedAuthor: TrackReferencedAuthorUseCase,
+    private val blockedRelaysRepository: BlockedRelaysRepository
 ) : ViewModel() {
 
     companion object {
@@ -262,6 +266,9 @@ class RelayConfigViewModel @Inject constructor(
         observeRelayIssues()
         observeConnectedRelays()
         observeDerivedRelayState()
+        viewModelScope.launch {
+            blockedRelaysRepository.blockedRelays.collect { blocked -> _state.update { it.copy(blockedRelayUrls = blocked) } }
+        }
         observeDeveloperOptions()
         observeSyncDirection()
     }
@@ -308,7 +315,7 @@ class RelayConfigViewModel @Inject constructor(
     private fun observeDerivedRelayState() {
         viewModelScope.launch {
             _state
-                .map { RelayDerivedStateInputs(it.relays, it.connectedRelayUrls, it.relayIssues, it.relayRequests) }
+                .map { RelayDerivedStateInputs(it.relays, it.connectedRelayUrls, it.relayIssues, it.relayRequests, it.blockedRelayUrls) }
                 .distinctUntilChanged()
                 .map { inputs -> computeRelayDerivedState(inputs) }
                 .flowOn(Dispatchers.Default)
@@ -465,6 +472,7 @@ class RelayConfigViewModel @Inject constructor(
     fun loadRelayInfo(relayUrl: String, forceRefresh: Boolean = false) {
         if (!TorProxyConfig.isReady) return
         if (relayUrl in _state.value.relayInfoLoading) return
+        if (blockedRelaysRepository.isBlocked(relayUrl)) return
 
         _state.update {
             val clearedStatus = if (forceRefresh) {

@@ -77,11 +77,27 @@ class RelayFeedSnapshotTest {
         )
     }
 
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun blocked() = snapshot("RelayFeed_blocked") {
+        Content(
+            RelayFeedState(
+                relayUrl = "wss://relay.averyveryverylongrelaydomainname.example",
+                name = "relay.averyveryverylongrelaydomainname.example",
+                isInRelayList = false,
+                isBlocked = true,
+                isLoading = false
+            ),
+            isFavorite = false
+        )
+    }
+
     @Composable
     private fun Content(state: RelayFeedState, isFavorite: Boolean) = RelayFeedContent(
         state = state,
         isFavorite = isFavorite,
-        canEditFavorite = true,
+        canEditFavorite = !state.isBlocked,
+        canEditBlock = true,
         userRepository = SnapshotFixtures.userRepository,
         dataSourceFactory = SnapshotFixtures.tors,
         currentUserPubkey = null,

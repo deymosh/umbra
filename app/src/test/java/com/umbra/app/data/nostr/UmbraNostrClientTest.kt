@@ -178,6 +178,54 @@ class UmbraNostrClientTest {
     }
 
     @Test
+    fun `given a blocked relay when it is dialed then the dial is refused before anything is sent`() {
+        val blocked = object : com.umbra.app.domain.repository.BlockedRelaysRepository {
+            override val blockedRelays = kotlinx.coroutines.flow.MutableStateFlow(setOf(testRelayUrl))
+        }
+        val client = UmbraNostrClient(
+            OkHttpClient(),
+            OrBotConnectivityCheck(),
+            com.umbra.app.data.crypto.ThrowawayAuthSignerImpl(),
+            blockedRelays = blocked
+        )
+        try {
+            TorProxyConfig.update(TorProxyConfig.DEFAULT_HOST, TorProxyConfig.DEFAULT_PORT)
+
+            // Another spelling of the blocked URL is still the blocked relay.
+            val result = client.connect("WSS://Relay.Invalid/")
+
+            assertTrue(result.exceptionOrNull() is UmbraNostrClient.BlockedRelayException)
+            assertTrue(client.webSockets.isEmpty())
+            assertTrue(client.relayIssueFlow.replayCache.none { it.relayUrl == testRelayUrl })
+        } finally {
+            TorProxyConfig.reset()
+        }
+    }
+
+    @Test
+    fun `given an open socket when its relay gets blocked then the socket is closed`() {
+        val blockedUrls = kotlinx.coroutines.flow.MutableStateFlow(emptySet<String>())
+        val blocked = object : com.umbra.app.domain.repository.BlockedRelaysRepository {
+            override val blockedRelays = blockedUrls
+        }
+        val client = UmbraNostrClient(
+            OkHttpClient(),
+            OrBotConnectivityCheck(),
+            com.umbra.app.data.crypto.ThrowawayAuthSignerImpl(),
+            blockedRelays = blocked
+        )
+        val socket = RecordingWebSocket()
+        client.webSockets[testRelayUrl] = socket
+
+        blockedUrls.value = setOf(testRelayUrl)
+
+        val deadline = System.currentTimeMillis() + 2_000
+        while (socket.closeCalls == 0 && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertEquals(1, socket.closeCalls)
+        assertNull(client.webSockets[testRelayUrl])
+    }
+
+    @Test
     fun `given a pending reconnect when the relay is disconnected then the redial never runs`() {
         val client = subject()
         val redialed = CountDownLatch(1)

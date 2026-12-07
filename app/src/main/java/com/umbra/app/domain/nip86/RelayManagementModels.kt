@@ -44,6 +44,9 @@ sealed interface RelayManagementCause {
     /** Orbot/Tor wasn't ready, so no request was attempted. */
     data object TorNotReady : RelayManagementCause
 
+    /** The user blocked the relay (NIP-51 kind 10006), so no request was attempted. */
+    data object RelayBlocked : RelayManagementCause
+
     /** The external signer declined or was dismissed before the NIP-98 event was signed. */
     data object SigningCancelled : RelayManagementCause
 

@@ -10,6 +10,7 @@ import com.umbra.app.domain.nip86.RelayManagementResult
 import com.umbra.app.domain.nip86.RelayManagementRpc
 import com.umbra.app.domain.nip98.Nip98HttpAuth
 import com.umbra.app.domain.preferences.UserPreferences
+import com.umbra.app.domain.repository.BlockedRelaysRepository
 import com.umbra.app.domain.repository.RelayManagementRepository
 import com.umbra.app.util.logging.LogScrubber.scrubUrlForLogs
 import com.umbra.app.util.logging.UmbraLog
@@ -31,7 +32,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 class RelayManagementRepositoryImpl @Inject constructor(
     @Named("tor") torClient: OkHttpClient,
     private val amberSignerGateway: AmberSignerGateway,
-    private val userPreferences: UserPreferences
+    private val userPreferences: UserPreferences,
+    private val blockedRelays: BlockedRelaysRepository
 ) : RelayManagementRepository {
 
     companion object {
@@ -60,6 +62,9 @@ class RelayManagementRepositoryImpl @Inject constructor(
     ): RelayManagementResult = withContext(Dispatchers.IO) {
         if (!TorProxyConfig.isReady) {
             return@withContext RelayManagementResult.Transport(RelayManagementCause.TorNotReady)
+        }
+        if (blockedRelays.isBlocked(relayUrl)) {
+            return@withContext RelayManagementResult.Transport(RelayManagementCause.RelayBlocked)
         }
 
         // The URL the NIP-98 `u` tag names MUST be the exact URL posted to (NIP-86): the same

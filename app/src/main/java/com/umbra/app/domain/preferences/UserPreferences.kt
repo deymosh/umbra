@@ -108,4 +108,13 @@ interface UserPreferences {
         kotlinx.coroutines.flow.MutableStateFlow(com.umbra.app.domain.nip57.DEFAULT_ZAP_AMOUNTS_SATS)
 
     fun setZapPresets(amounts: List<Long>) {}
+
+    /**
+     * The blocked relays last read from the user's own kind-10006 list. Encrypted at rest, wiped by
+     * [clearAll]; kept across [logout] like the account's other data, and applied only while its
+     * owner is signed in.
+     */
+    fun getBlockedRelays(): com.umbra.app.domain.nip51.BlockedRelaysSnapshot? = null
+
+    fun setBlockedRelays(snapshot: com.umbra.app.domain.nip51.BlockedRelaysSnapshot) {}
 }

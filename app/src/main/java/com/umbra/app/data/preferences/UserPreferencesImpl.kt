@@ -4,6 +4,7 @@ import android.content.Context
 import com.umbra.app.data.security.SecurePreferences
 import com.umbra.app.domain.crypto.normalizePubkey
 import com.umbra.app.domain.feed.FeedSource
+import com.umbra.app.domain.nip51.BlockedRelaysSnapshot
 import com.umbra.app.domain.nip57.DEFAULT_ZAP_AMOUNTS_SATS
 import com.umbra.app.domain.nip57.normalizeZapPresets
 import com.umbra.app.domain.preferences.UserPreferences
@@ -182,7 +183,16 @@ class UserPreferencesImpl @Inject constructor(
         zapPresets.value = normalized
     }
 
+    override fun getBlockedRelays(): BlockedRelaysSnapshot? =
+        encryptedPreferences.getString(KEY_BLOCKED_RELAYS)
+            ?.let { json -> runCatching { JsonUtils.CompactJson.decodeFromString<BlockedRelaysSnapshot>(json) }.getOrNull() }
+
+    override fun setBlockedRelays(snapshot: BlockedRelaysSnapshot) {
+        encryptedPreferences.putString(KEY_BLOCKED_RELAYS, JsonUtils.CompactJson.encodeToString(snapshot))
+    }
+
     private companion object {
+        const val KEY_BLOCKED_RELAYS = "blocked_relays"
         const val KEY_ZAP_PRESETS = "zap_presets"
         const val KEY_FEED_SOURCE = "feed_source"
         const val KEY_FEED_DEFAULTS_VERSION = "feed_defaults_version"

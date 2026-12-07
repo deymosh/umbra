@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,14 +90,28 @@ fun RelayDetailsScreen(
     navigator: AppNavigator,
     relayId: String,
     viewModel: RelayConfigViewModel,
-    favoritesViewModel: FavoriteRelaysViewModel
+    favoritesViewModel: FavoriteRelaysViewModel,
+    blockedViewModel: BlockedRelaysViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val favorites by favoritesViewModel.favorites.collectAsStateWithLifecycle()
+    val blocked by blockedViewModel.blocked.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingExternalUrl by remember { mutableStateOf<String?>(null) }
+    var confirmBlock by rememberSaveable { mutableStateOf(false) }
+    BlockedRelaysFailureToast(blockedViewModel)
     val relay = state.relays.firstOrNull { it.id == relayId }
 
+    if (confirmBlock && relay != null) {
+        BlockRelayConfirmDialog(
+            relayName = relayDisplayName(relay, relay.relayInfo),
+            onConfirm = {
+                confirmBlock = false
+                blockedViewModel.setBlocked(relay.url, block = true)
+            },
+            onDismiss = { confirmBlock = false }
+        )
+    }
 
     pendingExternalUrl?.let { url ->
         ExternalUrlWarningDialog(
@@ -109,14 +124,17 @@ fun RelayDetailsScreen(
         )
     }
 
-    LaunchedEffect(relay?.url) {
-        relay?.let { viewModel.loadRelayInfo(it.url) }
-    }
-
     // Normalized comparisons below, not exact-string: the URL a relay connected with (captured in
     // requests/issues at connect time) and the stored relay.url can differ in case, trailing slash
     // or whitespace, and an exact match would silently show nothing for this relay.
     val normalizedUrl = relay?.url?.let(::normalizeRelayUrl)
+    val isBlocked = normalizedUrl != null && normalizedUrl in blocked
+
+    // Keyed on the block too, so unblocking fetches the info the block held back.
+    LaunchedEffect(relay?.url, isBlocked) {
+        if (!isBlocked) relay?.let { viewModel.loadRelayInfo(it.url) }
+    }
+
     val relayRequests = remember(state.relayRequests, normalizedUrl) {
         state.relayRequests
             .asSequence()
@@ -156,9 +174,15 @@ fun RelayDetailsScreen(
         issues = relayIssues,
         currentUserPubkey = state.currentUserPubkey,
         isFavorite = normalizedUrl != null && normalizedUrl in favorites,
-        canEditFavorite = favoritesViewModel.canEdit && relay?.url?.let(::isBrowsableRelayUrl) == true,
+        canEditFavorite = favoritesViewModel.canEdit && relay?.url?.let(::isBrowsableRelayUrl) == true && !isBlocked,
         onToggleFavorite = { relay?.let { favoritesViewModel.toggle(it.url) } },
-        onBrowse = relay?.url?.takeIf(::isBrowsableRelayUrl)?.let { url -> { navigator.openRelayFeed(url) } },
+        onBrowse = relay?.url?.takeIf { !isBlocked && isBrowsableRelayUrl(it) }?.let { url -> { navigator.openRelayFeed(url) } },
+        isBlocked = isBlocked,
+        onToggleBlock = if (blockedViewModel.canEdit && relay != null) {
+            { if (isBlocked) blockedViewModel.setBlocked(relay.url, block = false) else confirmBlock = true }
+        } else {
+            null
+        },
         onNavigateBack = { navigator.back() },
         onRefreshInfo = { relay?.let { viewModel.loadRelayInfo(it.url, forceRefresh = true) } },
         onManageRelay = { navigator.openRelayManagement(relayId) },
@@ -196,7 +220,10 @@ internal fun RelayDetailsContent(
     isFavorite: Boolean = false,
     canEditFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
-    onBrowse: (() -> Unit)? = null
+    onBrowse: (() -> Unit)? = null,
+    isBlocked: Boolean = false,
+    // Null when the session can't sign, so neither block nor unblock is offered.
+    onToggleBlock: (() -> Unit)? = null
 ) {
     Scaffold(
         topBar = {
@@ -211,7 +238,7 @@ internal fun RelayDetailsContent(
                         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                             LoadingSpinner(size = 18.dp, strokeWidth = 2.dp)
                         }
-                    } else {
+                    } else if (!isBlocked) {
                         IconButton(onClick = onRefreshInfo, enabled = relay != null) {
                             Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.relay_diag_refresh_nip11))
                         }
@@ -242,7 +269,13 @@ internal fun RelayDetailsContent(
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
             item(key = "hero", contentType = "hero") {
-                RelayHero(relay = relay, info = info, connectionState = connectionState)
+                RelayHero(relay = relay, info = info, connectionState = connectionState, isBlocked = isBlocked)
+            }
+
+            // A blocked relay leads with the way back; an open one keeps the block out of the way,
+            // after everything else the relay offers.
+            if (isBlocked && onToggleBlock != null) {
+                item(key = "block", contentType = "group") { RelayBlockGroup(isBlocked = true, onClick = onToggleBlock) }
             }
 
             if (onBrowse != null) {
@@ -380,7 +413,7 @@ internal fun RelayDetailsContent(
                         }
                     }
                 }
-                if (supportsNip86(info)) {
+                if (supportsNip86(info) && !isBlocked) {
                     item(key = "manage", contentType = "group") {
                         RelayLinkGroup(
                             title = stringResource(R.string.relay_manage_title),
@@ -390,6 +423,10 @@ internal fun RelayDetailsContent(
                         )
                     }
                 }
+            }
+
+            if (!isBlocked && onToggleBlock != null) {
+                item(key = "block", contentType = "group") { RelayBlockGroup(isBlocked = false, onClick = onToggleBlock) }
             }
 
             item(key = "subs-header", contentType = "header") {
@@ -506,6 +543,33 @@ private fun RelayLinkGroup(title: String, row: String, hint: String, onClick: ()
     }
 }
 
+/**
+ * Block or unblock the relay (NIP-51 kind 10006). Blocking reads in the error colour, since it
+ * cuts the relay off everywhere; the dialog it opens says so before anything changes.
+ */
+@Composable
+private fun RelayBlockGroup(isBlocked: Boolean, onClick: () -> Unit) {
+    SettingsGroup(title = stringResource(R.string.relay_block_title)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Text(
+                text = stringResource(if (isBlocked) R.string.relay_unblock_row else R.string.relay_block_row),
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (isBlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+            )
+            Text(
+                text = stringResource(if (isBlocked) R.string.relay_unblock_hint else R.string.relay_block_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 private fun SectionTitle(text: String) {
     Text(
@@ -518,7 +582,7 @@ private fun SectionTitle(text: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RelayHero(relay: Relay, info: RelayInfo?, connectionState: RelayConnectionIndicatorState?) {
+private fun RelayHero(relay: Relay, info: RelayInfo?, connectionState: RelayConnectionIndicatorState?, isBlocked: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -536,7 +600,8 @@ private fun RelayHero(relay: Relay, info: RelayInfo?, connectionState: RelayConn
                     )
                 )
         ) {
-            val banner = info?.banner
+            // A blocked relay's images may live on its own host; they aren't fetched.
+            val banner = info?.banner?.takeUnless { isBlocked }
             if (!banner.isNullOrBlank()) {
                 AsyncImage(
                     model = banner,
@@ -550,7 +615,10 @@ private fun RelayHero(relay: Relay, info: RelayInfo?, connectionState: RelayConn
                     .fillMaxSize()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.surfaceContainer)))
             )
-            ConnectionPill(connectionState, Modifier.align(Alignment.TopEnd).padding(10.dp))
+            ConnectionPill(
+                if (isBlocked) RelayConnectionIndicatorState.BLOCKED else connectionState,
+                Modifier.align(Alignment.TopEnd).padding(10.dp)
+            )
         }
         Column(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
@@ -558,7 +626,7 @@ private fun RelayHero(relay: Relay, info: RelayInfo?, connectionState: RelayConn
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(48.dp)) {
-                    RelayIcon(iconUrl = info?.icon, isOnion = relay.isOnion || relay.url.contains(".onion"))
+                    RelayIcon(iconUrl = info?.icon?.takeUnless { isBlocked }, isOnion = relay.isOnion || relay.url.contains(".onion"))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -601,6 +669,7 @@ private fun ConnectionPill(state: RelayConnectionIndicatorState?, modifier: Modi
         RelayConnectionIndicatorState.CONNECTED -> UmbraTheme.colors.secure to R.string.relay_state_connected
         RelayConnectionIndicatorState.FAILED -> MaterialTheme.colorScheme.error to R.string.relay_state_failed
         RelayConnectionIndicatorState.DISABLED -> MaterialTheme.colorScheme.outline to R.string.relay_state_disabled
+        RelayConnectionIndicatorState.BLOCKED -> MaterialTheme.colorScheme.error to R.string.relay_state_blocked
         RelayConnectionIndicatorState.CONNECTING, null -> UmbraTheme.colors.caution to R.string.relay_state_connecting
     }
     Row(

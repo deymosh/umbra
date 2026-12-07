@@ -95,4 +95,17 @@ class RelayConnectionIndicatorStateTest {
 
         assertEquals(RelayConnectionIndicatorState.DISABLED, state)
     }
+
+    @Test
+    fun `given a blocked relay that is enabled and still connected when resolving indicator then returns blocked`() {
+        val state = resolveRelayConnectionIndicatorState(
+            relayUrl = "wss://Relay.Example.com/",
+            isEnabled = true,
+            connectedRelayUrls = setOf("wss://relay.example.com"),
+            relayIssues = emptyList(),
+            blockedRelayUrls = setOf("wss://relay.example.com")
+        )
+
+        assertEquals(RelayConnectionIndicatorState.BLOCKED, state)
+    }
 }
