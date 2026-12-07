@@ -66,6 +66,7 @@ import com.umbra.app.ui.hashtag.FollowedHashtagsScreen
 import com.umbra.app.ui.hashtag.FollowedHashtagsViewModel
 import com.umbra.app.ui.lists.LocalPeopleLists
 import com.umbra.app.ui.moderation.LocalModeration
+import com.umbra.app.ui.moderation.LocalVeilNsfw
 import com.umbra.app.ui.moderation.ModerationActions
 import com.umbra.app.ui.moderation.ModerationViewModel
 import com.umbra.app.ui.moderation.ReportSheet
@@ -479,6 +480,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
     val moderationViewModel: ModerationViewModel = hiltViewModel()
     val followedPubkeys by moderationViewModel.followedPubkeys.collectAsStateWithLifecycle()
     val canModerate by moderationViewModel.canModerate.collectAsStateWithLifecycle()
+    val veilNsfw by moderationViewModel.veilNsfw.collectAsStateWithLifecycle()
     val moderationActions = remember(followedPubkeys, canModerate) {
         if (canModerate) {
             ModerationActions(
@@ -518,6 +520,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
         LocalHashtagNavigator provides navigator::openHashtag,
         LocalReadLater provides readLaterActions,
         LocalModeration provides moderationActions,
+        LocalVeilNsfw provides veilNsfw,
         LocalTabReselections provides shell.reselections
     ) {
     UmbraShell(

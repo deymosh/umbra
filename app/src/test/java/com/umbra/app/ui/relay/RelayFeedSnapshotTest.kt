@@ -29,12 +29,12 @@ class RelayFeedSnapshotTest {
                 isInRelayList = false,
                 connection = RelayFeedConnection.CONNECTED,
                 notes = listOf(
-                    RelayFeedNote(SnapshotFixtures.shortNote),
-                    RelayFeedNote(SnapshotFixtures.textNote, veiled = true)
+                    SnapshotFixtures.shortNote,
+                    SnapshotFixtures.nsfwNote
                 ),
                 profiles = mapOf(
                     SnapshotFixtures.shortNote.pubkey to SnapshotFixtures.bob,
-                    SnapshotFixtures.textNote.pubkey to SnapshotFixtures.alice
+                    SnapshotFixtures.nsfwNote.pubkey to SnapshotFixtures.alice
                 ),
                 isLoading = false
             ),
@@ -49,7 +49,7 @@ class RelayFeedSnapshotTest {
                 relayUrl = "wss://nos.lol",
                 name = "nos.lol",
                 connection = RelayFeedConnection.CONNECTED,
-                notes = listOf(RelayFeedNote(SnapshotFixtures.shortNote)),
+                notes = listOf(SnapshotFixtures.shortNote),
                 profiles = mapOf(SnapshotFixtures.shortNote.pubkey to SnapshotFixtures.bob),
                 // Not isLoadingMore: its spinner animates forever, so the snapshot never goes idle.
                 isLoading = false

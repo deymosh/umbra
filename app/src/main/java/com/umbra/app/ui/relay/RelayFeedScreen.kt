@@ -36,10 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.datasource.DataSource
 import com.umbra.app.R
-import com.umbra.app.domain.feed.NSFW_HASHTAG
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip30.CustomEmoji
-import com.umbra.app.domain.nip36.ContentWarning
 import com.umbra.app.domain.repository.UserRepository
 import com.umbra.app.ui.components.EmptyState
 import com.umbra.app.ui.components.LoadMoreEffect
@@ -50,9 +48,6 @@ import com.umbra.app.ui.components.shareEventUrl
 import com.umbra.app.ui.feed.EventCard
 import com.umbra.app.ui.theme.MonoStyle
 import com.umbra.app.ui.theme.UmbraTheme
-
-// The reveal card's reason for an #nsfw note while the feed hides NSFW.
-private val NsfwWarning = ContentWarning(reason = "#$NSFW_HASHTAG")
 
 @Composable
 fun RelayFeedScreen(
@@ -156,10 +151,10 @@ internal fun RelayFeedContent(
             )
             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                 item(key = "header", contentType = "header") { RelayFeedHeader(state) }
-                items(state.notes, key = { it.event.id }, contentType = { "note" }) { note ->
+                items(state.notes, key = { it.id }, contentType = { "note" }) { note ->
                     EventCard(
-                        event = note.event,
-                        userProfile = state.profiles[note.event.pubkey.lowercase()],
+                        event = note,
+                        userProfile = state.profiles[note.pubkey.lowercase()],
                         userRepository = userRepository,
                         torDataSourceFactory = dataSourceFactory,
                         currentUserPubkey = currentUserPubkey,
@@ -172,8 +167,7 @@ internal fun RelayFeedContent(
                         onReply = onReply,
                         onEventReferenceClick = onOpenThread,
                         getEventJson = getEventJson,
-                        animateAvatars = animateAvatars,
-                        fallbackContentWarning = if (note.veiled) NsfwWarning else null
+                        animateAvatars = animateAvatars
                     )
                 }
                 if (state.isLoadingMore) {

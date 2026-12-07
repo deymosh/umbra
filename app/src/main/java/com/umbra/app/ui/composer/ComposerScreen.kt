@@ -126,6 +126,7 @@ import com.umbra.app.ui.theme.MonoStyle
 import com.umbra.app.ui.theme.UmbraTheme
 import com.umbra.app.util.BlurHash
 import com.umbra.app.util.MediaMetadataStripper
+import com.umbra.app.ui.moderation.rememberSensitiveContentWarning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -526,8 +527,14 @@ private fun ReplyContext(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             NoteAuthorLine(userProfile = profile, pubkey = event.pubkey, createdAt = event.createdAt)
+            // A sensitive note's text stays veiled here too; the thread's reveal card shows it.
+            val warning = rememberSensitiveContentWarning(event)
             Text(
-                text = event.content.trim(),
+                text = when {
+                    warning == null -> event.content.trim()
+                    warning.reason != null -> stringResource(R.string.content_warning_reason, warning.reason)
+                    else -> stringResource(R.string.content_warning_title)
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 4,
