@@ -7,6 +7,8 @@ import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.usecase.ObserveRemoteCountUseCase
 import com.umbra.app.domain.nip01.EventFilter
 import com.umbra.app.domain.nip01.NostrValidation
+import com.umbra.app.domain.nip51.newestPins
+import com.umbra.app.domain.nip51.pinnedEventIdsOf
 import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.relay.normalizeRelayUrl
 import com.umbra.app.domain.relay.randomSubscriptionId
@@ -25,6 +27,9 @@ import com.umbra.app.util.logging.UmbraLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -35,6 +40,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,7 +66,7 @@ internal const val FOLLOWS_HYDRATION_CHANNEL_CLOSE_MS = 15_000L
  * given the same shared-mutable-state instance ([state]) the facade itself retains — so writes
  * from either side stay mutually visible with no new synchronization and no duplicated state.
  *
- * Owns the follows/mutes/pins/relay-lists/NIP-45 note+follower-count observers, the
+ * Owns the follows/mutes/pinned-notes/relay-lists/NIP-45 note+follower-count observers, the
  * follows-hydration debounce/batching helper, and the local-notes-count reconciliation state that
  * feeds `recomputeTotalNotesCount`. `profileFollowsMetaChannelId` is computed inside this class's
  * own constructor rather than threaded through, since [NostrChannels.profileFollowsMeta] is a pure
@@ -193,27 +199,50 @@ internal class ProfileObserversCoordinator(
         }
     }
 
-    internal fun observePinnedNotesForCurrentSession() {
-        // The Pinned tab reflects the NIP-51 published pin list (kind 10001), synced across
-        // the owner's clients — same shape as observeMutedAuthorsForCurrentSession(), but
-        // resolves event ids to full Event objects for rendering via notesFeedSection.
+    /**
+     * Pinned notes (NIP-51 kind 10001). [ProfileState.ownPinnedEventIds] is the signed-in user's
+     * own list, which the note menu's Pin/Unpin edits. [ProfileState.pinnedNotes] is this
+     * profile's newest pins: the own list (with its unsigned local edits) on the user's own profile,
+     * the latest cached kind 10001 for anyone else. Cached notes show at once; the rest are looked
+     * up by id, preferring [relayHints], and added as they arrive.
+     */
+    internal fun observePinnedNotes(isOwnProfile: Boolean, relayHints: () -> List<String>) {
+        val ownPinIds = userPreferences.getPublicKeyFlow()
+            .map { it?.takeIf { key -> key.length == 64 }?.lowercase() }
+            .distinctUntilChanged()
+            .flatMapLatest { ownerPubkey ->
+                if (ownerPubkey == null) flowOf(null) else pinListRepository.getPinList(ownerPubkey)
+            }
+            .map { it?.pinnedEventIds.orEmpty().toList() }
         scope.launch {
-            userPreferences.getPublicKeyFlow()
-                .map { it?.takeIf { key -> key.length == 64 }?.lowercase() }
+            ownPinIds.collect { ids -> state.update { it.copy(ownPinnedEventIds = ids) } }
+        }
+        val profilePinIds = if (isOwnProfile) {
+            ownPinIds
+        } else {
+            eventRepository.observeEventsByPubkeyAndKind(pubkey, Event.KIND_PINNED_EVENTS, 1)
+                .map { lists -> lists.firstOrNull()?.let(::pinnedEventIdsOf).orEmpty() }
+        }
+        scope.launch {
+            profilePinIds
+                .map { newestPins(it) }
                 .distinctUntilChanged()
-                .flatMapLatest { ownerPubkey ->
-                    if (ownerPubkey == null) flowOf(null) else pinListRepository.getPinList(ownerPubkey)
-                }
-                .collect { pinList ->
-                    val pinnedIds = pinList?.pinnedEventIds.orEmpty()
-                    val pinnedNotes = if (pinnedIds.isEmpty()) {
-                        emptyList()
-                    } else {
-                        eventRepository.getEventsByIds(pinnedIds.toList())
-                            .sortedByDescending { it.createdAt }
+                .transformLatest { ids ->
+                    if (ids.isEmpty()) {
+                        emit(emptyList())
+                        return@transformLatest
                     }
-                    state.update { it.copy(pinnedNotes = pinnedNotes) }
+                    val cached = eventRepository.getEventsByIds(ids).associateBy { it.id.lowercase() }
+                    emit(ids.mapNotNull { cached[it] })
+                    val missing = ids.filter { it !in cached }
+                    if (missing.isEmpty()) return@transformLatest
+                    val hints = relayHints()
+                    val fetched = coroutineScope {
+                        missing.map { id -> async { eventRepository.fetchEventById(id, relayHints = hints) } }.awaitAll()
+                    }.filterNotNull().associateBy { it.id.lowercase() }
+                    if (fetched.isNotEmpty()) emit(ids.mapNotNull { cached[it] ?: fetched[it] })
                 }
+                .collect { pinned -> state.update { it.copy(pinnedNotes = pinned) } }
         }
     }
 

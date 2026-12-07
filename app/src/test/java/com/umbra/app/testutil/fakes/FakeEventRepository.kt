@@ -12,6 +12,7 @@ import com.umbra.app.domain.repository.EventRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /**
  * Shared [EventRepository] fake — see FakeUserPreferences' doc comment for why this was
@@ -122,7 +123,7 @@ internal class FakeEventRepository(
     override suspend fun getEventById(id: String): Event? = eventsById[id]
     override suspend fun getEventRelays(eventId: String): Set<String> = emptySet()
     override suspend fun getLatestAddressableEvent(kind: Int, pubkey: String, identifier: String): Event? = null
-    override suspend fun getEventsByIds(ids: List<String>): List<Event> = emptyList()
+    override suspend fun getEventsByIds(ids: List<String>): List<Event> = ids.mapNotNull { eventsById[it] }
     override suspend fun getEventsReferencingIds(targetIds: List<String>): List<Event> = emptyList()
 
     override fun observeEventsByPubkeyAndKind(pubkey: String, kind: Int, limit: Int): Flow<List<Event>> =
@@ -132,6 +133,17 @@ internal class FakeEventRepository(
                 .sortedWith(compareByDescending<Event> { it.createdAt }.thenBy { it.id })
                 .take(limit)
         )
+
+    override fun observeEventsWithTag(tagName: String, value: String, kinds: Set<Int>, limit: Int): Flow<List<Event>> =
+        (recentEventsFlow ?: flowOf(recentEvents)).map { events ->
+            events
+                .filter { event ->
+                    event.kind in kinds &&
+                        event.tags.any { it.size >= 2 && it[0] == tagName && it[1].equals(value, ignoreCase = true) }
+                }
+                .sortedWith(compareByDescending<Event> { it.createdAt }.thenBy { it.id })
+                .take(limit)
+        }
 
     override fun observeCountEventsByPubkeyAndKind(pubkey: String, kind: Int): Flow<Int> = flowOf(0)
     override suspend fun clearCache() = Unit

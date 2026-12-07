@@ -12,7 +12,9 @@ data class ImetaTag(
     val alt: String? = null,
     val sha256: String? = null,
     val sizeBytes: Long? = null,
-    val fallbackUrls: List<String> = emptyList()
+    val fallbackUrls: List<String> = emptyList(),
+    /** A still to show before the media loads (NIP-71's `image`), the first http(s) one given. */
+    val previewImage: String? = null
 )
 
 data class MediaDimensions(val width: Int, val height: Int) {
@@ -63,6 +65,7 @@ private fun parseImetaFields(fields: List<String>): ImetaTag? {
     var sha256: String? = null
     var sizeBytes: Long? = null
     val fallbackUrls = mutableListOf<String>()
+    var previewImage: String? = null
 
     for (field in fields) {
         val (key, value) = splitKeyValue(field) ?: continue
@@ -75,11 +78,12 @@ private fun parseImetaFields(fields: List<String>): ImetaTag? {
             "x" -> sha256 = value
             "size" -> sizeBytes = value.toLongOrNull()
             "fallback" -> fallbackUrls.add(value)
+            "image" -> if (previewImage == null && value.isHttpUrl()) previewImage = value
         }
     }
 
     val safeUrl = url ?: return null
-    if (!safeUrl.startsWith("http://") && !safeUrl.startsWith("https://")) return null
+    if (!safeUrl.isHttpUrl()) return null
 
     return ImetaTag(
         url = safeUrl,
@@ -89,9 +93,12 @@ private fun parseImetaFields(fields: List<String>): ImetaTag? {
         alt = alt,
         sha256 = sha256,
         sizeBytes = sizeBytes,
-        fallbackUrls = fallbackUrls
+        fallbackUrls = fallbackUrls,
+        previewImage = previewImage
     )
 }
+
+private fun String.isHttpUrl(): Boolean = startsWith("http://") || startsWith("https://")
 
 private fun splitKeyValue(field: String): Pair<String, String>? {
     val spaceIndex = field.indexOf(' ')

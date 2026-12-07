@@ -25,7 +25,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -88,6 +90,7 @@ import com.umbra.app.domain.nip25.ReactionEmoji
 import com.umbra.app.domain.nip30.CustomEmoji
 import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.profile.UserProfile
+import com.umbra.app.ui.common.ImmutableMapSnapshot
 import com.umbra.app.domain.repository.UserRepository
 import com.umbra.app.ui.common.resolve
 import com.umbra.app.ui.components.CustomEmojiText
@@ -131,12 +134,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 internal enum class ProfileTab {
     NOTES,
-    PICTURES,
+    MEDIA,
     REPLIES,
     FOLLOWS,
+    FOLLOWERS,
     RELAYS,
-    MUTES,
-    PINNED
+    MUTES
 }
 
 /**
@@ -184,35 +187,23 @@ fun ProfileScreen(
         }
     }
 
-    // NIP-68 picture posts get their own tab, only once this author has any.
-    val hasPictures = state.pictures.isNotEmpty()
-    val tabs = remember(isOwnProfile, hasPictures) {
-        buildList {
-            add(ProfileTab.NOTES)
-            if (hasPictures) add(ProfileTab.PICTURES)
-            add(ProfileTab.REPLIES)
-            add(ProfileTab.FOLLOWS)
-            add(ProfileTab.RELAYS)
-            if (isOwnProfile) {
-                add(ProfileTab.MUTES)
-                add(ProfileTab.PINNED)
-            }
-        }
-    }
+    // The Media grid gets its own tab, only once this author has any.
+    val hasMedia = state.mediaItems.isNotEmpty()
+    val tabs = remember(isOwnProfile, hasMedia) { profileTabs(isOwnProfile, hasMedia) }
     val pagerState = rememberPagerState(initialPage = tabs.indexOf(selectedTab).coerceAtLeast(0)) { tabs.size }
-    // The tab on screen. selectedTab can name one that isn't there yet — Pictures restored after
-    // process death before the author's pictures load again — and is kept until it appears.
+    // The tab on screen. selectedTab can name one that isn't there yet — Media restored after
+    // process death before the author's media loads again — and is kept until it appears.
     val shownTab = selectedTab.takeIf { it in tabs } ?: tabs[pagerState.currentPage.coerceIn(0, tabs.lastIndex)]
     LaunchedEffect(pagerState, tabs) {
-        // Tabs come and go by index (Pictures is inserted second once pictures load): put the
+        // Tabs come and go by index (Media is inserted second once media loads): put the
         // pager back on the tab the user is on rather than whatever moved into its position.
         val wanted = tabs.indexOf(selectedTab)
         if (wanted >= 0 && wanted != pagerState.currentPage) pagerState.scrollToPage(wanted)
         // Only the user's own swipes change selectedTab, not the pager settling on a new list.
-        snapshotFlow { pagerState.currentPage }.drop(1).collect { page -> selectedTab = tabs[page] }
+        snapshotFlow { pagerState.currentPage }.drop(1).collect { page -> tabs.getOrNull(page)?.let { selectedTab = it } }
     }
     // One list per tab so each keeps its own scroll position while swiping between them.
-    // Keyed per tab: tabs can appear (Pictures), so positional remember would shift scroll states.
+    // Keyed per tab: tabs can appear (Media), so positional remember would shift scroll states.
     val listStates = tabs.associateWith { tab -> key(tab) { rememberLazyListState() } }
     val listState = listStates.getValue(shownTab)
     LaunchedEffect(listState, shownTab) {
@@ -224,10 +215,18 @@ fun ProfileScreen(
             .conflate()
             .distinctUntilChanged()
             .collectLatest { nearBottom ->
-                if (shownTab != ProfileTab.NOTES && shownTab != ProfileTab.REPLIES) return@collectLatest
                 if (!nearBottom) return@collectLatest
-                viewModel.loadMoreNotes()
+                when (shownTab) {
+                    // The grid also shows notes with media, so it pages through the notes too.
+                    ProfileTab.NOTES, ProfileTab.REPLIES, ProfileTab.MEDIA -> viewModel.loadMoreNotes()
+                    ProfileTab.FOLLOWERS -> viewModel.loadMoreFollowers()
+                    else -> Unit
+                }
             }
+    }
+    // Followers are only asked of the relays once their tab is looked at.
+    LaunchedEffect(shownTab) {
+        if (shownTab == ProfileTab.FOLLOWERS) viewModel.loadFollowers()
     }
 
     val stableOpenThread = remember {
@@ -327,12 +326,11 @@ fun ProfileScreen(
     fun notesFor(tab: ProfileTab) = when (tab) {
         ProfileTab.NOTES -> topLevelNotes
         ProfileTab.REPLIES -> replyNotes
-        ProfileTab.PINNED -> state.pinnedNotes
-        ProfileTab.PICTURES -> state.pictures
         else -> emptyList()
     }
     val visibleNotes = notesFor(shownTab)
-    val pinnedEventIds = remember(state.pinnedNotes) { state.pinnedNotes.mapTo(HashSet()) { it.id } }
+    // The note menu's Pin/Unpin edits the signed-in user's own pin list, whoever's profile this is.
+    val pinnedEventIds = remember(state.ownPinnedEventIds) { state.ownPinnedEventIds.toHashSet() }
     // pinnedEventIds is a plain remember(key) val, not a State-delegate read — rememberUpdatedState
     // gives the permanently-stable lambda below a way to always see the latest set without being
     // rebuilt itself (mirrors currentNavigator's rememberUpdatedState use elsewhere).
@@ -343,10 +341,8 @@ fun ProfileScreen(
     val notesSectionStartIndex = 0
     val noNotesTitle = stringResource(R.string.no_notes_yet)
     val noRepliesTitle = stringResource(R.string.profile_no_replies_yet)
-    val noPinsTitle = stringResource(R.string.profile_no_pins)
     fun emptyTitleFor(tab: ProfileTab) = when (tab) {
         ProfileTab.REPLIES -> noRepliesTitle
-        ProfileTab.PINNED -> noPinsTitle
         else -> noNotesTitle
     }
 
@@ -427,7 +423,8 @@ fun ProfileScreen(
     // instead of showing an empty band where the header used to be.
     LaunchedEffect(pagerState.settledPage) {
         val collapsedBy = (-headerOffsetPx).toInt()
-        val state = listStates.getValue(tabs[pagerState.settledPage])
+        // The pager can briefly hold a page past the end when a tab (Media) goes away.
+        val state = tabs.getOrNull(pagerState.settledPage)?.let(listStates::getValue) ?: return@LaunchedEffect
         if (collapsedBy > 0 && state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < collapsedBy) {
             state.scrollToItem(0, collapsedBy)
         }
@@ -457,12 +454,11 @@ fun ProfileScreen(
             ) {
             when (pageTab) {
                 ProfileTab.NOTES,
-                ProfileTab.PICTURES,
-                ProfileTab.REPLIES,
-                ProfileTab.PINNED -> {
+                ProfileTab.REPLIES -> {
                     notesFeedSection(
                         notes = pageNotes,
                         eventsById = eventsById,
+                        pinnedNotes = if (pageTab == ProfileTab.NOTES) state.pinnedNotes else emptyList(),
                         threadDepthByEventId = pageThreadDepth,
                         profileForPubkey = resolveProfileForPubkey,
                         userRepository = viewModel.userRepositoryPublic,
@@ -501,6 +497,32 @@ fun ProfileScreen(
                         onPin = onPinStable,
                         getUrlMetadata = getUrlMetadata,
                         getEventJson = getEventJson
+                    )
+                }
+
+                ProfileTab.MEDIA -> {
+                    // Index keys: a new post shifts every row's content, not the rows themselves.
+                    itemsIndexed(
+                        state.mediaItems.chunked(MEDIA_GRID_COLUMNS),
+                        key = { index, _ -> "media-row-$index" },
+                        contentType = { _, _ -> "media_row" }
+                    ) { _, row ->
+                        ProfileMediaRow(
+                            items = row,
+                            authorPubkey = viewModel.pubkey,
+                            userRepository = viewModel.userRepositoryPublic,
+                            onOpen = stableOpenThread
+                        )
+                    }
+                }
+
+                ProfileTab.FOLLOWERS -> {
+                    profileFollowersSection(
+                        followers = state.followers,
+                        profiles = state.followerProfiles,
+                        isLoading = state.followersLoading,
+                        userRepository = viewModel.userRepositoryPublic,
+                        onOpen = { follower -> navigator.openProfile(follower) }
                     )
                 }
 
@@ -705,6 +727,9 @@ fun ProfileScreen(
                     onFollowingClick = {
                         scope.launch { pagerState.animateScrollToPage(tabs.indexOf(ProfileTab.FOLLOWS)) }
                     },
+                    onFollowersClick = {
+                        scope.launch { pagerState.animateScrollToPage(tabs.indexOf(ProfileTab.FOLLOWERS)) }
+                    },
                     onToggleFollow = { viewModel.toggleFollow() },
                     onEditProfile = { navigator.openEditProfile() },
                     npub = npub,
@@ -738,7 +763,7 @@ fun ProfileScreen(
             }
             ProfileTabBar(
                 tabs = tabs,
-                selectedIndex = pagerState.currentPage,
+                selectedIndex = pagerState.currentPage.coerceIn(0, tabs.lastIndex),
                 countFor = { tab ->
                     when (tab) {
                         ProfileTab.NOTES -> state.totalNotesCount
@@ -746,8 +771,9 @@ fun ProfileScreen(
                         ProfileTab.FOLLOWS -> state.followedPubkeys.size
                         ProfileTab.RELAYS -> relaysCount
                         ProfileTab.MUTES -> state.mutedPubkeys.size
-                        ProfileTab.PINNED -> state.pinnedNotes.size
-                        ProfileTab.PICTURES -> state.pictures.size
+                        // The relays' NIP-45 count once one answered, else how many have loaded.
+                        ProfileTab.FOLLOWERS -> state.followersCount ?: state.followers.size
+                        ProfileTab.MEDIA -> state.mediaItems.size
                     }
                 },
                 onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
@@ -775,6 +801,7 @@ internal fun ProfileHero(
     followersCount: Int?,
     followingCount: Int,
     onFollowingClick: () -> Unit,
+    onFollowersClick: () -> Unit,
     onToggleFollow: () -> Unit,
     onEditProfile: () -> Unit,
     npub: String,
@@ -994,7 +1021,7 @@ internal fun ProfileHero(
                 )
             }
 
-            // Who they follow / who follows them — one line, tapping "following" opens that tab.
+            // Who they follow / who follows them — one line, each opening its tab.
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 ProfileStat(
                     count = followingCount,
@@ -1004,7 +1031,7 @@ internal fun ProfileHero(
                 // Best-effort NIP-45 COUNT across relays that advertise support; hidden until at
                 // least one has actually answered, so we never flash a false "0".
                 followersCount?.let { count ->
-                    ProfileStat(count = count, label = stringResource(R.string.profile_stat_followers))
+                    ProfileStat(count = count, label = stringResource(R.string.profile_stat_followers), onClick = onFollowersClick)
                 }
             }
 
@@ -1173,8 +1200,58 @@ private fun ProfileTab.labelRes(): Int = when (this) {
     ProfileTab.FOLLOWS -> R.string.profile_tab_follows
     ProfileTab.RELAYS -> R.string.profile_tab_relays
     ProfileTab.MUTES -> R.string.profile_tab_mutes
-    ProfileTab.PINNED -> R.string.profile_tab_pins
-    ProfileTab.PICTURES -> R.string.profile_tab_pictures
+    ProfileTab.MEDIA -> R.string.profile_tab_media
+    ProfileTab.FOLLOWERS -> R.string.profile_tab_followers
+}
+
+/** The profile's tabs in order: Media only once there is some, Muted only on the user's own. */
+internal fun profileTabs(isOwnProfile: Boolean, hasMedia: Boolean): List<ProfileTab> = buildList {
+    add(ProfileTab.NOTES)
+    if (hasMedia) add(ProfileTab.MEDIA)
+    add(ProfileTab.REPLIES)
+    add(ProfileTab.FOLLOWS)
+    add(ProfileTab.FOLLOWERS)
+    add(ProfileTab.RELAYS)
+    if (isOwnProfile) add(ProfileTab.MUTES)
+}
+
+/**
+ * The Followers tab: one [PersonRow] per follower, a spinner while the first page is on its way
+ * and at the end while another is, an empty state once the relays found nobody.
+ */
+internal fun LazyListScope.profileFollowersSection(
+    followers: List<String>,
+    profiles: ImmutableMapSnapshot<String, UserProfile>,
+    isLoading: Boolean,
+    userRepository: UserRepository,
+    onOpen: (String) -> Unit
+) {
+    if (followers.isEmpty()) {
+        item(key = "followers-empty", contentType = "followers_state") {
+            if (isLoading) {
+                LoadingSpinner(size = 32.dp, modifier = Modifier.fillMaxWidth().padding(32.dp))
+            } else {
+                EmptyState(
+                    title = stringResource(R.string.profile_no_followers),
+                    modifier = Modifier.fillMaxWidth().height(180.dp)
+                )
+            }
+        }
+        return
+    }
+    items(followers, key = { it }, contentType = { "follower_row" }) { follower ->
+        PersonRow(
+            pubkey = follower,
+            profile = profiles[follower],
+            userRepository = userRepository,
+            onClick = { onOpen(follower) }
+        )
+    }
+    if (isLoading) {
+        item(key = "followers-more", contentType = "followers_state") {
+            LoadingSpinner(size = 24.dp, strokeWidth = 2.5.dp, modifier = Modifier.fillMaxWidth().padding(20.dp))
+        }
+    }
 }
 
 /**

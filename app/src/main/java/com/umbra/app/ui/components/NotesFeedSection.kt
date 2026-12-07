@@ -37,7 +37,8 @@ import com.umbra.app.ui.common.UrlMetadata
 internal sealed interface FeedRow {
     val sortAt: Long
 
-    data class NoteRow(val event: Event, override val sortAt: Long) : FeedRow
+    /** [pinned]: shown above the timeline as one of the author's pinned notes. */
+    data class NoteRow(val event: Event, override val sortAt: Long, val pinned: Boolean = false) : FeedRow
     data class PendingRow(val pending: PendingRepost) : FeedRow {
         override val sortAt: Long get() = pending.feedSortAt
     }
@@ -62,13 +63,16 @@ internal fun mergeFeedRows(
 }
 
 private fun FeedRow.key(): String = when (this) {
-    is FeedRow.NoteRow -> event.id
+    // A pinned note can also sit in the timeline below; its pinned copy needs its own key.
+    is FeedRow.NoteRow -> if (pinned) "pinned:${event.id}" else event.id
     is FeedRow.PendingRow -> "pending:${pending.repostId}"
 }
 
 fun LazyListScope.notesFeedSection(
     notes: List<Event>,
     eventsById: Map<String, Event>,
+    // Shown first, each under a "Pinned" line, ahead of the timeline (a profile's NIP-51 pins).
+    pinnedNotes: List<Event> = emptyList(),
     threadDepthByEventId: Map<String, Int> = buildThreadDepthByEventId(notes, eventsById),
     profileForPubkey: (String) -> UserProfile?,
     userRepository: UserRepository,
@@ -148,13 +152,14 @@ fun LazyListScope.notesFeedSection(
     // Not remember()'d: notesFeedSection is a plain LazyListScope builder function, not itself
     // @Composable — same non-remembered treatment threadDepthByEventId's default param already
     // gets above, computed fresh whenever the caller (which IS @Composable) recomposes this block.
-    val feedRows = mergeFeedRows(notes, pendingReposts.toList()) { id -> repostedAtForEvent[id] }
+    val feedRows = pinnedNotes.map { FeedRow.NoteRow(it, it.createdAt, pinned = true) } +
+        mergeFeedRows(notes, pendingReposts.toList()) { id -> repostedAtForEvent[id] }
     items(
         items = feedRows,
         key = { row -> row.key() },
         contentType = { row ->
             when (row) {
-                is FeedRow.NoteRow -> row.event.kind
+                is FeedRow.NoteRow -> if (row.pinned) "pinned_${row.event.kind}" else row.event.kind
                 is FeedRow.PendingRow -> "pending_repost"
             }
         }
@@ -189,8 +194,9 @@ fun LazyListScope.notesFeedSection(
                 val profileForPubkeyState = rememberUpdatedState(profileForPubkey)
                 val getQuotedEventAuthorProfile = remember { { pubkey: String -> profileForPubkeyState.value(pubkey) } }
 
-                val repostedByPubkey = repostedByPubkeyForEvent[event.id]
-                val repostEvent = repostEventForEvent[event.id]
+                // A pinned copy is the note itself, never the repost that put it in the timeline.
+                val repostedByPubkey = if (row.pinned) null else repostedByPubkeyForEvent[event.id]
+                val repostEvent = if (row.pinned) null else repostEventForEvent[event.id]
 
                 EventCard(
                     event = event,
@@ -206,7 +212,8 @@ fun LazyListScope.notesFeedSection(
                     zapSats = zapSatsForEvent[event.id] ?: 0,
                     repostedByPubkey = repostedByPubkey,
                     repostedByProfile = repostedByPubkey?.let { profileForPubkey(it) },
-                    repostedAt = repostedAtForEvent[event.id],
+                    repostedAt = if (row.pinned) null else repostedAtForEvent[event.id],
+                    showPinnedBanner = row.pinned,
                     repostEvent = repostEvent,
                     isRepostPinned = repostEvent?.let { isPinnedForEvent(it.id) } ?: false,
                     isLiked = isLikedForEvent(event.id),
@@ -274,7 +281,7 @@ fun LazyListScope.notesFeedSection(
         }
     }
 
-    if (!isLoading && notes.isEmpty() && !emptyTitle.isNullOrBlank()) {
+    if (!isLoading && notes.isEmpty() && pinnedNotes.isEmpty() && !emptyTitle.isNullOrBlank()) {
         item {
             EmptyState(
                 title = emptyTitle,

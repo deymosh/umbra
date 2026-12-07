@@ -89,7 +89,7 @@
     <string name="profile_no_replies_yet">No replies yet</string>
     <string name="profile_no_follows">No follows found for this profile</string>
     <string name="profile_no_mutes">No muted authors in your active feed</string>
-    <string name="profile_no_pins">No pinned notes yet</string>
+    <string name="profile_no_followers">No followers found for this profile</string>
     <string name="profile_relays_stats_title">Relay stats</string>
     <string name="profile_relays_connected_stat">Connected %1$d/%2$d</string>
     <string name="profile_relays_dm_stat">DM %1$d</string>
@@ -764,7 +764,7 @@
     <string name="profile_tab_follows">Following</string>
     <string name="profile_tab_relays">Relays</string>
     <string name="profile_tab_mutes">Muted</string>
-    <string name="profile_tab_pins">Pinned</string>
+    <string name="profile_tab_followers">Followers</string>
     <string name="copy_to_clipboard_cd">Copy %1$s</string>
     <string name="composer_preview_label">Preview</string>
     <string name="composer_replying_to_prefix">Replying to</string>
@@ -944,6 +944,11 @@
     <string name="mutes_add_word_placeholder">word or phrase</string>
     <string name="mutes_threads">Threads</string>
     <string name="mutes_thread_label">Thread %1$s</string>
-    <string name="profile_tab_pictures">Pictures</string>
+    <string name="profile_tab_media">Media</string>
+    <string name="profile_media_picture_cd">Open picture</string>
+    <string name="profile_media_video_cd">Open video</string>
+    <string name="profile_media_sensitive_cd">Open post with a content warning</string>
+    <string name="note_pinned_banner">Pinned</string>
+    <string name="event_kind_video">Video</string>
     <string name="event_kind_picture">Picture</string>
 </resources>
