@@ -31,7 +31,8 @@ here just because it once appeared — check coverage status first.
 5. NIP-51 Lists — communities, blocked relays and search relays, plus editing interest sets
    (`30015`); interests (`10015`), follow sets and bookmark sets are done
 6. NIP-58 Badges — kind constants only, no badge UX
-7. NIP-71 Video events end-to-end
+7. NIP-71 Video events end-to-end — profiles' Media grid and the post view are done; home feed,
+   addressable videos and composing remain
 8. NIP-84 Highlights
 9. NIP-88 Polls
 10. NIP-89 Recommended app handlers

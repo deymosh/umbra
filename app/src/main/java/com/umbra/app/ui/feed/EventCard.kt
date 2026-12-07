@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.SpeakerNotesOff
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.umbra.app.domain.nip56.ReportTarget
@@ -90,6 +91,10 @@ import com.umbra.app.ui.components.media.ImageGalleryAttachment
 import com.umbra.app.ui.components.media.ImageAttachment
 import com.umbra.app.domain.nip68.extractPictureEvent
 import com.umbra.app.domain.nip68.PictureEvent
+import com.umbra.app.domain.nip71.VideoEvent
+import com.umbra.app.domain.nip71.extractVideoEvent
+import com.umbra.app.ui.components.media.FullscreenVideoDialogOptIn
+import com.umbra.app.ui.components.media.SafeInlineVideoAttachment
 import com.umbra.app.ui.readlater.LocalReadLater
 import com.umbra.app.ui.bookmarks.LocalBookmarks
 import androidx.compose.material.icons.filled.Bookmark
@@ -328,6 +333,8 @@ fun EventCard(
     // is a real, ownable Nostr event too, no practical difference from any other.
     repostEvent: Event? = null,
     isRepostPinned: Boolean = false,
+    // A "Pinned" line above the note: the author pinned it to their profile (NIP-51 kind 10001).
+    showPinnedBanner: Boolean = false,
     isLiked: Boolean = false,
     isReposted: Boolean = false,
     torDataSourceFactory: DataSource.Factory,
@@ -484,6 +491,7 @@ fun EventCard(
         extractContentWarning(event) ?: fallbackContentWarning
     }
     val picture = remember(event.id) { extractPictureEvent(event)?.takeIf { it.images.isNotEmpty() } }
+    val video = remember(event.id) { extractVideoEvent(event)?.takeIf { it.variants.isNotEmpty() } }
     val isCurrentUserEvent = remember(event.pubkey, currentUserPubkey) {
         !currentUserPubkey.isNullOrBlank() && event.pubkey.equals(currentUserPubkey, ignoreCase = true)
     }
@@ -676,6 +684,9 @@ fun EventCard(
     ) {
         // Context lines (reposted by / replying to) sit above the note, aligned with its text
         // column, so the author's avatar stays the anchor of the row.
+        if (showPinnedBanner) {
+            PinnedBanner(modifier = Modifier.padding(start = NoteGutter + depthIndent, end = 8.dp, top = 10.dp))
+        }
         if (repostedByPubkey != null) {
             RepostBanner(
                 pubkey = repostedByPubkey,
@@ -695,7 +706,7 @@ fun EventCard(
                 .padding(
                     start = 16.dp + depthIndent,
                     end = 8.dp,
-                    top = if (repostedByPubkey != null) 2.dp else 14.dp,
+                    top = if (repostedByPubkey != null || showPinnedBanner) 2.dp else 14.dp,
                     bottom = 6.dp
                 ),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -803,6 +814,15 @@ fun EventCard(
                         picture = picture,
                         authorPubkey = event.pubkey,
                         userRepository = userRepository,
+                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 6.dp)
+                    )
+                }
+
+                // NIP-71 video post: title and the first video variant above the description.
+                if (video != null && (contentWarning == null || isContentRevealed)) {
+                    VideoPostBody(
+                        video = video,
+                        torDataSourceFactory = torDataSourceFactory,
                         modifier = Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 6.dp)
                     )
                 }
@@ -1030,6 +1050,7 @@ internal fun getEventKindLabelModel(event: Event, hasQuoteRefs: Boolean, hasProf
         Event.KIND_REACTION -> EventKindLabel(R.string.event_kind_reaction)
         Event.KIND_COMMENT -> EventKindLabel(R.string.event_kind_comment)
         Event.KIND_PICTURE -> EventKindLabel(R.string.event_kind_picture)
+        Event.KIND_VIDEO_EVENT, Event.KIND_SHORT_FORM_PORTRAIT_VIDEO_EVENT -> EventKindLabel(R.string.event_kind_video)
         Event.KIND_BADGE_AWARD -> EventKindLabel(R.string.event_kind_badge)
         Event.KIND_LONG_FORM -> EventKindLabel(R.string.event_kind_article)
         Event.KIND_MUTED_USERS -> EventKindLabel(R.string.event_kind_mutes)
@@ -1042,6 +1063,63 @@ private fun hasProfileMentions(event: Event): Boolean = PROFILE_MENTION_REGEX.co
 
 
 
+
+/** "Pinned", above a note its author pinned to their profile. */
+@Composable
+private fun PinnedBanner(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.PushPin,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = stringResource(R.string.note_pinned_banner),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * A NIP-71 video post's title and its first video variant; the description renders as the note
+ * text. The player opens full screen the same way an inline video link does.
+ */
+@Composable
+private fun VideoPostBody(
+    video: VideoEvent,
+    torDataSourceFactory: DataSource.Factory,
+    modifier: Modifier = Modifier
+) {
+    val url = video.variants.first().url
+    var fullscreen by remember(url) { mutableStateOf<Triple<Long, Boolean, Boolean>?>(null) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        video.title?.takeIf { it.isNotBlank() }?.let { title ->
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        }
+        SafeInlineVideoAttachment(
+            url = url,
+            torDataSourceFactory = torDataSourceFactory,
+            onOpenFullscreen = { positionMs, playing, muted -> fullscreen = Triple(positionMs, playing, muted) }
+        )
+    }
+    fullscreen?.let { (positionMs, playing, muted) ->
+        FullscreenVideoDialogOptIn(
+            videoUrl = url,
+            torDataSourceFactory = torDataSourceFactory,
+            initialPositionMs = positionMs,
+            initialPlayWhenReady = playing,
+            initialMuted = muted,
+            onDismiss = { fullscreen = null },
+            onStateCaptured = { _, _ -> }
+        )
+    }
+}
 
 /** A NIP-68 picture post's title and image gallery; the description renders as the note text. */
 @Composable

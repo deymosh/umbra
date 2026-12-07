@@ -318,26 +318,26 @@ class ProfileObserversCoordinatorTest {
         coroutineContext.cancelChildren()
     }
 
-    // --- Test 2: observePinnedNotesForCurrentSession ---
+    // --- Test 2: observePinnedNotes ---
 
     @Test
-    fun `given pinned event ids when observePinnedNotesForCurrentSession collects then resolved events are sorted by createdAt descending`() = runTest {
-        val older = event(id = "older", createdAt = 100L)
-        val newer = event(id = "newer", createdAt = 200L)
+    fun `given the own pin list when observePinnedNotes collects then pinned notes come newest pin first`() = runTest {
+        val pinnedFirst = event(id = "1".repeat(64), createdAt = 200L)
+        val pinnedLast = event(id = "2".repeat(64), createdAt = 100L)
         val pinListRepository = FakePinListRepository(
-            pinListFlow = flowOf(PinList(ownerPubkey = pubkey, pinnedEventIds = setOf(older.id, newer.id), updatedAt = 1L))
+            pinListFlow = flowOf(PinList(ownerPubkey = pubkey, pinnedEventIds = linkedSetOf(pinnedFirst.id, pinnedLast.id), updatedAt = 1L))
         )
-        val eventRepository = FakeEventRepository(eventsById = mapOf(older.id to older, newer.id to newer))
+        val eventRepository = FakeEventRepository(eventsById = mapOf(pinnedFirst.id to pinnedFirst, pinnedLast.id to pinnedLast))
         val state = MutableStateFlow(ProfileState())
         val coordinator = subject(this, eventRepository = eventRepository, pinListRepository = pinListRepository, state = state)
 
-        coordinator.observePinnedNotesForCurrentSession()
+        coordinator.observePinnedNotes(isOwnProfile = true) { emptyList() }
         advanceUntilIdle()
 
-        assertEquals(listOf(newer, older), state.value.pinnedNotes)
+        assertEquals(listOf(pinnedLast, pinnedFirst), state.value.pinnedNotes)
+        assertEquals(listOf(pinnedFirst.id, pinnedLast.id), state.value.ownPinnedEventIds)
 
-        // Same rationale as Test 1 — observePinnedNotesForCurrentSession's collector never
-        // completes on its own.
+        // Same rationale as Test 1 — the pin-list collectors never complete on their own.
         coroutineContext.cancelChildren()
     }
 

@@ -103,10 +103,22 @@ data class ProfileState(
     val isFollowActionInFlight: Boolean = false,
     val followedPubkeys: List<String> = emptyList(),
     val followedProfiles: ImmutableMapSnapshot<String, UserProfile> = ImmutableMapSnapshot(),
+    /** People whose current contact list follows this profile, newest list first, muted left out. */
+    val followers: List<String> = emptyList(),
+    val followerProfiles: ImmutableMapSnapshot<String, UserProfile> = ImmutableMapSnapshot(),
+    /** A followers page is on its way (the first one also before anything is known). */
+    val followersLoading: Boolean = false,
+    /** The last followers page brought no older contact list: nothing more to ask for. */
+    val followersExhausted: Boolean = false,
     val mutedPubkeys: List<String> = emptyList(),
+    /** This profile's NIP-51 pinned notes that have loaded, newest pin first (at most three). */
     val pinnedNotes: List<Event> = emptyList(),
-    /** NIP-68 picture posts by this author, newest first. */
-    val pictures: List<Event> = emptyList(),
+    /** The signed-in user's own pin list, which the note menu's Pin/Unpin reflects. */
+    val ownPinnedEventIds: List<String> = emptyList(),
+    /** NIP-68 picture and NIP-71 video posts by this author, newest first. */
+    val mediaPosts: List<Event> = emptyList(),
+    /** The Media grid: [mediaPosts] plus this author's notes that link an image or video. */
+    val mediaItems: List<ProfileMediaItem> = emptyList(),
     val relays: List<Relay> = emptyList(),
     val relayStats: ProfileRelayStats = ProfileRelayStats(),
     // Target user's published relay lists (NIP-65 kind 10002 + NIP-17 kind 10050)
@@ -171,7 +183,7 @@ class ProfileViewModel @Inject constructor(
     )
 
     companion object {
-        private const val PICTURES_LIMIT = 60
+        private const val MEDIA_POSTS_LIMIT = 60
         private const val TAG = "UmbraProfileVM"
         private const val INITIAL_DISPLAY_LIMIT = 50
         private const val PAGE_SIZE = 50
@@ -222,7 +234,7 @@ class ProfileViewModel @Inject constructor(
     }
     val state: StateFlow<ProfileState> = _state.asStateFlow()
     private val profileBackfillNotesChannelId = NostrChannels.profileBackfillNotes(pubkey)
-    private val profilePicturesChannelId = NostrChannels.profilePictures(pubkey)
+    private val profileMediaChannelId = NostrChannels.profileMedia(pubkey)
     private val profileBackfillMetadataChannelId = NostrChannels.profileBackfillMetadata(pubkey)
     private var lastProfileEngagementKey: String? = null
     private var lastProfileEngagementAtMs: Long = 0L
@@ -259,8 +271,17 @@ class ProfileViewModel @Inject constructor(
     // need a commit-after-sign repository mutation of their own.
     private val interactionActionsCoordinator = coordinatorFactory.create(viewModelScope)
 
+    private val followersCoordinator = ProfileFollowersCoordinator(
+        pubkey = pubkey,
+        eventRepository = eventRepository,
+        userRepository = userRepository,
+        trackReferencedAuthor = trackReferencedAuthorUseCase,
+        state = _state,
+        scope = viewModelScope
+    )
+
     init {
-        observePictures()
+        observeMediaAndPins()
         // Show cached profile immediately
         viewModelScope.launch {
             userRepository.getProfile(pubkey)?.let { cached ->
@@ -356,7 +377,9 @@ class ProfileViewModel @Inject constructor(
         observeFollowState()
         profileObserversCoordinator.observeFollowsForViewedProfile()
         profileObserversCoordinator.observeMutedAuthorsForCurrentSession()
-        profileObserversCoordinator.observePinnedNotesForCurrentSession()
+        profileObserversCoordinator.observePinnedNotes(isOwnProfile) {
+            if (isOwnProfile) emptyList() else resolveProfileRelayHintsUseCase(pubkey)
+        }
         if (isOwnProfile) profileObserversCoordinator.observeRelayStats()
         if (!isOwnProfile) {
             profileObserversCoordinator.observeTargetUserRelayLists()
@@ -774,20 +797,43 @@ class ProfileViewModel @Inject constructor(
      */
     fun getUrlMetadata(url: String) = urlPrefetcher?.getMetadata(url)
 
-    private fun observePictures() {
-        eventRepository.subscribeChannel(
-            profilePicturesChannelId,
-            listOf(EventFilter(authors = setOf(pubkey), kinds = setOf(Event.KIND_PICTURE), limit = PICTURES_LIMIT))
-        )
-        viewModelScope.launch {
-            eventRepository.observeEventsByPubkeyAndKind(pubkey, Event.KIND_PICTURE, PICTURES_LIMIT).collect { pictures ->
-                _state.update { it.copy(pictures = pictures.filterNot { p -> p.isFromFuture() }) }
+    /**
+     * This author's NIP-68 pictures and NIP-71 videos for the Media tab, plus (for someone else)
+     * their NIP-51 pin list, in one subscription held while the profile is open. The user's own
+     * pin list is already kept in sync by the session.
+     */
+    private fun observeMediaAndPins() {
+        val filters = buildList {
+            add(EventFilter(authors = setOf(pubkey), kinds = MEDIA_POST_KINDS, limit = MEDIA_POSTS_LIMIT))
+            if (!isCurrentUserProfile()) {
+                add(EventFilter(authors = setOf(pubkey), kinds = setOf(Event.KIND_PINNED_EVENTS), limit = 1))
             }
+        }
+        eventRepository.subscribeChannel(profileMediaChannelId, filters)
+        viewModelScope.launch {
+            combine(MEDIA_POST_KINDS.map { kind -> eventRepository.observeEventsByPubkeyAndKind(pubkey, kind, MEDIA_POSTS_LIMIT) }) { lists ->
+                lists.flatMap { it }
+                    .filterNot { it.isFromFuture() }
+                    .sortedWith(compareByDescending<Event> { it.createdAt }.thenBy { it.id })
+                    .take(MEDIA_POSTS_LIMIT)
+            }.collect { posts -> _state.update { it.copy(mediaPosts = posts) } }
+        }
+        viewModelScope.launch {
+            _state.map { it.notes to it.mediaPosts }
+                .distinctUntilChanged { old, new -> old.first === new.first && old.second === new.second }
+                .mapLatest { (notes, posts) -> withContext(Dispatchers.Default) { profileMediaItems(pubkey, posts, notes) } }
+                .collect { items -> _state.update { it.copy(mediaItems = items) } }
         }
     }
 
+    /** The Followers tab came into view: ask for the first page, once. */
+    fun loadFollowers() = followersCoordinator.load()
+
+    fun loadMoreFollowers() = followersCoordinator.loadMore()
+
     override fun onCleared() {
-        eventRepository.clearChannel(profilePicturesChannelId)
+        eventRepository.clearChannel(profileMediaChannelId)
+        followersCoordinator.cancel()
         profileObserversCoordinator.cancelScheduledWork()
         viewportPrefetchJob?.cancel()
         // profileBackfillMetadataChannelId also covers kinds 3/10000/10002/10050 (see BackfillProfileUseCase)

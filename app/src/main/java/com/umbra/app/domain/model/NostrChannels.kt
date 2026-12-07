@@ -148,6 +148,12 @@ object NostrChannels {
     // negentropyFetch).
     fun relayFeed(relayUrl: String): String = "$RELAY_FEED_PREFIX-${normalizeRelayUrl(relayUrl)}"
 
-    /** Shares the profile-backfill prefix so it is classified with that screen's other fetches. */
-    fun profilePictures(pubkey: String): String = "$PROFILE_BACKFILL_NOTES_PREFIX-pictures-${pubkey.take(16)}"
+    /**
+     * A profile's media posts (NIP-68 pictures, NIP-71 videos) and pin list. Shares the
+     * profile-backfill prefix so it is classified with that screen's other fetches.
+     */
+    fun profileMedia(pubkey: String): String = "$PROFILE_BACKFILL_NOTES_PREFIX-media-${pubkey.take(16)}"
+
+    /** One page of the contact lists that follow a profile, closed once the relays answer. */
+    fun profileFollowers(pubkey: String): String = "$PROFILE_BACKFILL_NOTES_PREFIX-followers-${pubkey.take(16)}"
 }

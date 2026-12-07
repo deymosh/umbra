@@ -33,8 +33,9 @@ Kind ranges (NIP-01) decide storage:
 NIP-51 `1000x` *lists* (one per user) are not `3000x` *sets* (many, keyed by `d`). Check which one a spec kind is before designing the repository.
 
 Already implemented:
-- kinds 0, 1, 3, 5 (`DeleteNoteUseCase`), 6, 7, 1111 (NIP-22), 1984 (NIP-56 reports, `domain/nip56`; `EventRepositoryImpl.publishEvent` skips inbox routing for them so a report never reaches the reported person's inbox)
-- 10000 mute, 10001 pin, 10002 NIP-65, 10003 bookmarks, 10012 favourite relays (`domain/nip51/FavoriteRelays.kt`), 10015 interests, 10050 DM relays
+- kinds 0, 1, 3 (also read for others: a profile's Followers tab, `domain/nip02/Followers.kt`), 5 (`DeleteNoteUseCase`), 6, 7, 1111 (NIP-22), 1984 (NIP-56 reports, `domain/nip56`; `EventRepositoryImpl.publishEvent` skips inbox routing for them so a report never reaches the reported person's inbox)
+- 20 pictures (NIP-68), 21/22 videos (NIP-71, `domain/nip71`; displayed, not composed)
+- 10000 mute, 10001 pin (anyone's: a profile's newest pins top its Notes tab), 10002 NIP-65, 10003 bookmarks, 10012 favourite relays (`domain/nip51/FavoriteRelays.kt`), 10015 interests, 10050 DM relays
 - 22242 AUTH
 
 `docs/nip-social-coverage.md` is the source of truth. Candidate NIP-51 kinds and their tags:

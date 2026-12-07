@@ -37,6 +37,22 @@ class ImetaTagTest {
     }
 
     @Test
+    fun `given preview images when extracting then the first http one is the preview`() {
+        val tags = listOf(
+            listOf(
+                "imeta",
+                "url https://v.example/clip.mp4",
+                "image javascript:alert(1)",
+                "image https://v.example/clip.jpg",
+                "image https://mirror.example/clip.jpg"
+            )
+        )
+
+        assertEquals("https://v.example/clip.jpg", extractImetaTags(tags).getValue("https://v.example/clip.mp4").previewImage)
+        assertNull(extractImetaTags(listOf(listOf("imeta", "url https://v.example/a.mp4"))).values.single().previewImage)
+    }
+
+    @Test
     fun `given tag missing url when extracting then dropped`() {
         val tags = listOf(listOf("imeta", "m image/jpeg", "dim 100x100"))
 

@@ -33,10 +33,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A profile menu (⋯ in the profile's top bar): share the profile's link, mute or unmute, report, and block. Block asks first, then mutes the person and unfollows them; it says plainly that Nostr can't stop them from reading your public notes
 - Who reacted, reposted or zapped: tap a note's reaction, repost or zap count to open a sheet with Reactions (each person's emoji), Reposts and Zaps tabs. The sheet asks your relays for every reaction, repost and zap receipt on that note while it is open, and leaves out people you muted. Zaps show the payer, amount and comment when the receipt is signed by the recipient's wallet; other receipts are listed as unverified, without an amount
 - Zap amounts in Settings: up to six quick-pick amounts for the zap sheet, kept on-device, encrypted. Tapping one in the zap sheet zaps it right away
+- A Followers tab on profiles: the people whose current follow list (NIP-02 kind 3) includes the profile, newest list first, people you muted left out. The relays are asked only when the tab is first opened, one page of 100 at a time as you scroll, and each page's request is closed as soon as the relays answer. Tapping the followers count opens the tab
+- Pinned notes on every profile: the newest three of the profile's NIP-51 pins (kind 10001) open the Notes tab under a "Pinned" line, fetched with the profile and looked up by id when they aren't cached yet
+- NIP-71 video posts (kinds 21 and 22) open with their title and a playable video when reached from a profile's Media grid or a link
 
 ### Changed
 
 - One tap on Like now sends a like (❤); long-press it for the emoji picker
+- A profile's Pictures tab is now a Media grid: picture posts (NIP-68), video posts (NIP-71) and notes linking an image or video, three to a row, newest first; videos carry a play badge, multi-image posts a gallery badge, and posts with a content warning stay veiled. Tapping a cell opens the post
+- Your own profile no longer has a Pinned tab: your newest pins open the Notes tab instead, as on everyone else's profile
 - Like, repost and zap chips stay filled across sessions: they read your own stored reactions and reposts, and zap receipts for zaps you sent
 - The profile header's mute button moved into the profile menu
 

@@ -44,7 +44,10 @@ snapshot its rows through `ActionsList`), `UmbraBottomSheet` (the sheet shell `A
 uses; any list sheet goes in it), `PersonRow` (people lists; `subtitle` and `trailing` for per-list
 detail), `ConfirmDialog`, `ExternalUrlWarningDialog`, `ChipBadge`,
 `UmbraTabRow` (fixed text tabs with a corona underline: Home, Search, the engagers sheet; pass
-`containerColor` inside a sheet).
+`containerColor` inside a sheet). The profile's pager keeps its own `ProfileTabBar`: the same
+corona underline, but scrollable with a count per tab, since up to seven tabs don't fit a fixed
+row at 360dp. A note shown for a reason other than the timeline gets a one-line banner above it
+in the repost banner's place (`EventCard`'s `showPinnedBanner`), not a card or chip.
 `ReactionBar` chips: the icon does the action and a count is its own target that opens who did it
 (`LocalEngagersLauncher`, `ui/engagement/`); filled states come from `LocalOwnEngagement`, never
 from per-screen flags alone.
