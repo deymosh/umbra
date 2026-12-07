@@ -56,7 +56,7 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 - **Hashtag feeds, bookmarks and read later** — open any tag (even one your filters hide from Home), follow or mute it, manage followed hashtags from the drawer, save notes to your NIP-51 bookmark list, or keep a private on-device reading queue
 - **Notifications** — replies, mentions, reactions, reposts and zaps grouped per note, a Mentions filter, an unread count on the tab and mark all read
 - **Bottom-bar navigation** — Home, Search, Notifications, Bookmarks and Profile tabs that each keep their own back stack, a compose button, and a drawer for relays, filters, lists and settings
-- **Profiles** — notes, replies, pictures, pinned notes, counters (NIP-45 COUNT where relays support it) and NIP-05 verification state
+- **Profiles** — notes with the profile's pinned notes on top (NIP-51), replies, a media grid (pictures, videos and notes with media), following and followers lists, counters (NIP-45 COUNT where relays support it) and NIP-05 verification state
 - **Search** — a Search tab for people, notes and hashtags (local cache plus NIP-50 search relays over Tor), opening pasted npub/nprofile/note/nevent identifiers directly, with encrypted on-device recent searches
 
 **Posting, profile & media**
@@ -195,7 +195,7 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP | Name | Status | Notes |
 |-----|------|--------|-------|
 | NIP-01 | Basic Event Schema | ✅ Implemented | Core event model, signing, and verification |
-| NIP-02 | Follow List | ✅ Implemented | Follow list event handling and repository path |
+| NIP-02 | Follow List | ✅ Implemented | Follow list event handling and repository path; profiles list who follows them from kind-3 `#p` lookups |
 | NIP-05 | DNS-based Identifiers | ✅ Implemented | Verification with badge display, auto-trigger on profile access |
 | NIP-09 | Event Deletion Request | ✅ Implemented | Deletion requests are requested from every feed/profile relay subscription and applied on receipt |
 | NIP-10 | Text Notes and Threads | ✅ Implemented | Reply/root markers and thread rendering |
@@ -214,7 +214,7 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP-45 | Counting results | ✅ Implemented | COUNT asked only of relays advertising NIP-45; profile note/follower counts (merged by maximum, never summed) and per-relay "stored for you" counts on Relay details. Threads count from the events they already download. HyperLogLog (`hll`) merging not supported |
 | NIP-46 | Nostr Connect | ❌ Not applicable | Umbra signs via **NIP-55** (local Android-intent signing, e.g. Amber), not NIP-46 relay-based remote signing; no NIP-46 code path exists |
 | NIP-50 | Search | ✅ Implemented | Full-text event search via relays — a relay-side filter capability negotiated per-relay, not a `domain/nip50` package, since there's no event/tag shape to model |
-| NIP-51 | Lists | ⏳ Partial | Mute (`10000`), pin (`10001`), bookmark (`10003`), interests (`10015`) and favorite relays (`10012`) lists have UI, edited as deltas so other clients' entries survive; remaining list kinds are builder/parser-only and the addressable sets (`30000`/`30003`/`30015`) are missing |
+| NIP-51 | Lists | ⏳ Partial | Mute (`10000`), pin (`10001`, shown on top of every profile's notes), bookmark (`10003`), interests (`10015`) and favorite relays (`10012`) lists have UI, edited as deltas so other clients' entries survive; remaining list kinds are builder/parser-only and the addressable sets (`30000`/`30003`/`30015`) are missing |
 | NIP-55 | Android Signer Application | ✅ Implemented | Any installed NIP-55 signer (Amber suggested): Android asks which one when several are installed, and every later request goes to the one chosen; `nsec` never touches the device |
 | NIP-56 | Reporting | ✅ Implemented | Report a note or a profile from its menu (all seven report types, optional reason); reports go to your own write relays only. Others' reports aren't read |
 | NIP-57 | Lightning Zaps | ✅ Implemented | Zap requests signed by the NIP-55 signer, LNURL-pay over Tor, invoice handed to the user's wallet; receipts counted on notes, listed per note (who zapped) and grouped in Notifications |
@@ -222,7 +222,8 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP-67 | EOSE Completeness Hint | ✅ Implemented | Parses EOSE's optional completeness hint; a `more` hint withholds the feed's per-relay resume watermark instead of assuming full coverage |
 | NIP-86 | Relay Management | ✅ Implemented | Manage relay screen for relays advertising NIP-86: people/events/kinds/IP moderation lists and relay metadata, authenticated per call with NIP-98 |
 | NIP-98 | HTTP Auth | ✅ Implemented | Kind-27235 event builder and `Authorization: Nostr` header, signing each HTTP request through the NIP-55 signer |
-| NIP-68 | Picture-first feeds | ✅ Implemented | Kind-20 posts in the home feed and a Pictures tab on profiles, rendered with `imeta` aspect ratio/blurhash/alt; composing kind-20 posts is not offered |
+| NIP-68 | Picture-first feeds | ✅ Implemented | Kind-20 posts in the home feed and in profiles' Media grid, rendered with `imeta` aspect ratio/blurhash/alt; composing kind-20 posts is not offered |
+| NIP-71 | Video Events | ⏳ Partial | Kind-21/22 posts in profiles' Media grid (with their `imeta` preview image) and rendered with a player when opened; not in the home feed, addressable videos (`34235`/`34236`) and composing are not supported |
 | NIP-77 | Negentropy Syncing | ✅ Implemented | Set-reconciliation sync of the signed-in user's own event history against their write relays, gated on relay NIP-77 support — not a general backfill feature |
 | NIP-92 | Media Attachments Metadata | ✅ Implemented | `imeta` parsed and generated; drives alt text, aspect ratio, blurhash, and detection of extensionless image/video URLs |
 | NIP-A3 | Payment Targets | ⏳ Partial | Recipients' kind-`10133` targets are fetched and offered in the zap sheet as `payto:` wallet links; editing your own list is pending |

@@ -9,7 +9,7 @@ Legend:
 | NIP | Title | Social relevance | Umbra status | Notes |
 | --- | --- | --- | --- | --- |
 | 01 | Basic protocol flow description | YES | YES | Core events/REQ/EOSE flow implemented. |
-| 02 | Follow List | YES | YES | Follow list event handling and repository path. |
+| 02 | Follow List | YES | YES | Follow list event handling and repository path. A profile's Followers tab (`ProfileFollowersCoordinator`, `domain/nip02/Followers.kt`) asks for kind-3 lists tagging it (`#p`) one page at a time when the tab is first opened, closing each REQ on EOSE and paging back by `until`; it reads them back from the event cache and keeps an author only while their newest cached list still tags the profile. The follower count stays NIP-45 COUNT. |
 | 05 | Mapping keys to DNS identifiers | YES | YES | Verification repository + explicit domain module `nip05` in place. |
 | 09 | Event Deletion Request | YES | YES | Builder covers single/batch `e`+`a`(addressable)+`k` tags; kind-5 is now requested in every feed/profile relay subscription (previously never fetched at all — a real bug); incoming deletions from other authors now persist to the public Room cache too (previously only removed from the in-memory L1 cache, reappearing after restart). |
 | 10 | Text Notes and Threads | YES | YES | Reply/root markers and thread behavior implemented. |
@@ -48,10 +48,10 @@ Legend:
 | 65 | Relay List Metadata | YES | YES | Domain model now split to `nip65`. |
 | 66 | Relay Discovery and Liveness Monitoring | YES | NO | No relay monitoring event flow yet. |
 | 67 | EOSE Completeness Hint | YES | YES | `domain/nip67` parses EOSE's optional third element (`finish`/`more`/absent). Wired into the FEED_NOTES per-relay `since` watermark (`FeedRelaySincePolicy.shouldAdvanceWatermark`): a `more` hint withholds the watermark advance instead of silently assuming the relay sent everything. The overwhelming majority of relays don't send this hint at all (`UNSPECIFIED`), which keeps today's pre-NIP-67 behavior unchanged. |
-| 68 | Picture-first feeds | YES | YES | Kind 20 is feed-eligible and persisted like kind 1; `PicturePostBody` renders single images with `imeta` aspect ratio/blurhash/alt and multi-image galleries; profiles have a Pictures tab (`NostrChannels.profilePictures`). Composing kind-20 posts is not offered — media notes are published as kind 1 with `imeta`. |
+| 68 | Picture-first feeds | YES | YES | Kind 20 is feed-eligible and persisted like kind 1; `PicturePostBody` renders single images with `imeta` aspect ratio/blurhash/alt and multi-image galleries; profiles show them in the Media grid (`NostrChannels.profileMedia`, `ui/profile/ProfileMedia.kt`). Composing kind-20 posts is not offered — media notes are published as kind 1 with `imeta`. |
 | 69 | Peer-to-peer Order events | NO | NO | Marketplace/trading scope excluded. |
 | 70 | Protected Events | YES | NO | No protected-event pipeline yet. |
-| 71 | Video Events | YES | PARTIAL | Video kind constants and media UI exist; full metadata flow partial. |
+| 71 | Video Events | YES | PARTIAL | Kinds 21/22 are parsed (`domain/nip71/VideoEvent.kt`: title, video `imeta` variants without audio tracks, the `image` preview), fetched per author for profiles' Media grid, and rendered by `EventCard`'s video body (first variant, full screen like inline videos). Not in the home feed; addressable videos (`34235`/`34236`), variant selection, separate audio tracks and composing are not supported. |
 | 73 | External Content IDs | NO | NO | Out of immediate social scope. |
 | 75 | Zap Goals | NO | NO | Not core social-feed requirement now. |
 | 77 | Negentropy Syncing | YES | YES | `domain/nip77` implements the Negentropy Protocol V1 wire format and reconciliation algorithm (verified byte-for-byte against the reference JS implementation), driven by `NegentropySyncOrchestrator`. Scoped to the signed-in user's own Room-persisted events against their own NIP-65 write relays — not a general-purpose backfill, since Umbra only persists the signed-in user's own events (everyone else's content is in-memory-only, see `EventLruCache`). Gated behind `relaySupportsNip(relay, 77)`, same pattern as NIP-45/NIP-50. |

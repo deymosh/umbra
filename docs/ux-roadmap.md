@@ -104,7 +104,12 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
   long-press opens the emoji picker. The zap sheet's preset amounts are editable in Settings and
   zap on tap. Like, repost and zap chips fill from the user's own stored events and counted
   receipts, so they stay filled across sessions.
-- Profile: followers list, pinned notes at the top for every user, a media grid.
+- ✅ Profile: a Followers tab (kind-3 `#p` lookups, one page of 100 when the tab first opens and
+  more as it scrolls, each REQ closed on EOSE, muted people left out; the count stays NIP-45), the
+  newest three NIP-51 pins on top of every profile's Notes tab under a "Pinned" line (the own-only
+  Pinned tab is gone), and a Media grid replacing Pictures: NIP-68 pictures, NIP-71 videos and
+  notes linking an image or video, three to a row, content warnings veiled. NIP-71 posts got a
+  video body so a grid cell opens to something playable.
 
 ## Phase 5: larger features
 
