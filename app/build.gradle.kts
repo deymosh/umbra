@@ -73,7 +73,24 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Tor and the pluggable transports are native code per CPU type; besides the universal APK,
+    // one APK per ABI keeps a download to roughly a third of the size. Both libraries ship
+    // exactly these three ABIs.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
     packaging {
+        // Compressed native libraries, extracted at install (as Orbot ships them): libtor and the
+        // Go-built pluggable transports shrink to well under half, and AGP's default of storing
+        // them uncompressed would nearly triple the download.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         }
@@ -148,18 +165,18 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
     }
 }
 
-// Replaces the deprecated applicationVariants.all API (removed in AGP 9) for renaming
-// output APKs to umbra-v$versionName.apk (release) / umbra-$variantName-v$versionName.apk (other variants).
+// Replaces the deprecated applicationVariants.all API (removed in AGP 9) for renaming output APKs
+// to umbra-v$versionName-<abi|universal>.apk (release) / umbra-$variantName-v$versionName-<…>.apk
+// (other variants). The ABI split makes four outputs per variant, so each name carries its ABI.
 androidComponents {
     onVariants { variant ->
         val ver = android.defaultConfig.versionName
-        val outputFileName = if (variant.name == "release") {
-            "umbra-v$ver.apk"
-        } else {
-            "umbra-${variant.name}-v$ver.apk"
-        }
+        val prefix = if (variant.name == "release") "umbra-v$ver" else "umbra-${variant.name}-v$ver"
         variant.outputs.forEach { output ->
-            output.outputFileName.set(outputFileName)
+            val abi = output.filters
+                .firstOrNull { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }
+                ?.identifier
+            output.outputFileName.set("$prefix-${abi ?: "universal"}.apk")
         }
     }
 }
@@ -191,6 +208,7 @@ dependencies {
     implementation(libs.bouncycastle.bcprov)
     implementation(libs.zetetic.sqlcipher)
     implementation(libs.tor.android)
+    implementation(libs.iptproxy)
     implementation(libs.androidx.exifinterface)
 
     testImplementation(libs.junit)

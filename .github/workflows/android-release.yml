@@ -63,7 +63,7 @@ jobs:
         env:
           BUILD_TOOLS_VERSION: "36.0.0"
 
-      - name: Collect and rename signed APK
+      - name: Collect and rename signed APKs
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
@@ -77,9 +77,21 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
           fi
 
-          # Rename the signed APK into dist/ folder
-          cp app/build/outputs/apk/release/*-signed.apk dist/umbra-${TAG}.apk
-          
+          # The build splits by ABI: a universal APK plus one per CPU type, which keeps the
+          # native Tor and pluggable-transport libraries of the other CPUs out of the download.
+          for apk in app/build/outputs/apk/release/*-signed.apk; do
+            name="$(basename "$apk")"
+            case "$name" in
+              *universal*) out="umbra-${TAG}.apk" ;;
+              *arm64-v8a*) out="umbra-${TAG}-arm64-v8a.apk" ;;
+              *armeabi-v7a*) out="umbra-${TAG}-armeabi-v7a.apk" ;;
+              *x86_64*) out="umbra-${TAG}-x86_64.apk" ;;
+              *) echo "Unexpected APK: $name" >&2; exit 1 ;;
+            esac
+            cp "$apk" "dist/$out"
+          done
+          test -f "dist/umbra-${TAG}.apk"
+
           ls -la dist
 
       - name: Upload release build artifacts

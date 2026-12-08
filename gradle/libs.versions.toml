@@ -19,6 +19,7 @@ media3 = "1.11.0"
 bouncycastle = "1.85.2"
 sqlcipher = "4.17.0"
 torAndroid = "0.4.9.18.1"
+iptproxy = "5.10.0"
 junit = "4.13.2"
 robolectric = "4.17"
 roborazzi = "1.75.0"
@@ -65,6 +66,7 @@ androidx-media3-datasource-okhttp = { group = "androidx.media3", name = "media3-
 bouncycastle-bcprov = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }
 zetetic-sqlcipher = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipher" }
 tor-android = { group = "info.guardianproject", name = "tor-android", version.ref = "torAndroid" }
+iptproxy = { group = "com.netzarchitekten", name = "IPtProxy", version.ref = "iptproxy" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }

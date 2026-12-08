@@ -88,12 +88,12 @@ jobs:
       - name: Upload Benchmark APK
         # archive: false uploads the raw .apk itself instead of wrapping it in a zip — needs
         # v7 (GitHub Actions non-zipped-artifact support, Feb 2026) and only accepts a single
-        # file, which assembleBenchmark's one-APK, no-flavor/no-split output already satisfies.
-        # The artifact's name becomes the file's own name (app-benchmark.apk) since archive:
+        # file. The build splits by ABI, so only the universal APK is uploaded: it installs on
+        # any phone or emulator. The artifact's name becomes the file's own name since archive:
         # false ignores the `name` input entirely — there's no separate name to set here.
         if: startsWith(matrix.task, 'assembleBenchmark')
         uses: actions/upload-artifact@v7
         with:
-          path: app/build/outputs/apk/benchmark/*.apk
+          path: app/build/outputs/apk/benchmark/*-universal.apk
           archive: false
           if-no-files-found: error
