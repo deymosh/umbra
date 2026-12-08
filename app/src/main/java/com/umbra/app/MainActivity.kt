@@ -2,6 +2,7 @@ package com.umbra.app
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -31,6 +32,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The recent-apps card would otherwise be a screenshot of the feed that the system keeps
+        // on disk after Umbra closes, and even after a panic wipe. Screenshots stay allowed.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
         // Umbra is dark-only, so the bar icons must always be light. The no-argument default
         // follows the *system* theme, which on a light-mode phone drew dark status-bar icons on
         // Umbra's black background.
