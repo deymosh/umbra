@@ -1,5 +1,6 @@
 package com.umbra.app.ui.composer
 
+import com.umbra.app.ui.components.privateKeyboardOptions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -116,6 +117,7 @@ internal fun ComposerEmojiContent(
         }
 
         OutlinedTextField(
+            keyboardOptions = privateKeyboardOptions(),
             value = query,
             onValueChange = { query = it },
             singleLine = true,

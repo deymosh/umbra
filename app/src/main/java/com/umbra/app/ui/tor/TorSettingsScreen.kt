@@ -1,5 +1,6 @@
 package com.umbra.app.ui.tor
 
+import com.umbra.app.ui.components.privateKeyboardOptions
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -363,6 +364,7 @@ private fun CustomBridgesField(
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
     ) {
         OutlinedTextField(
+            keyboardOptions = privateKeyboardOptions(),
             state = field,
             modifier = Modifier.fillMaxWidth(),
             textStyle = MonoStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize),

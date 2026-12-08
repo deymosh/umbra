@@ -158,6 +158,7 @@ fun MediaUploadDialog(
 
             if (altText != null && onAltTextChange != null) {
                 OutlinedTextField(
+                    keyboardOptions = privateKeyboardOptions(),
                     value = altText,
                     onValueChange = onAltTextChange,
                     label = { Text(stringResource(R.string.media_upload_dialog_alt_text_label)) },

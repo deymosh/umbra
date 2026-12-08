@@ -1,5 +1,6 @@
 package com.umbra.app.ui.moderation
 
+import com.umbra.app.ui.components.privateKeyboardOptions
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -101,6 +102,7 @@ internal fun ReportContent(
             }
         }
         OutlinedTextField(
+            keyboardOptions = privateKeyboardOptions(),
             value = details,
             onValueChange = { details = it.take(MAX_DETAILS) },
             label = { Text(stringResource(R.string.report_details_label)) },

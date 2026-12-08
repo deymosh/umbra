@@ -118,6 +118,7 @@ internal fun ReactionPickerContent(
             }
         }
         OutlinedTextField(
+            keyboardOptions = privateKeyboardOptions(),
             value = query,
             onValueChange = { query = it },
             singleLine = true,
@@ -351,6 +352,7 @@ private fun AddReactionEmojiRow(onAdd: (ReactionEmoji) -> Unit) {
             Spacer(modifier = Modifier.size(32.dp))
         }
         OutlinedTextField(
+            keyboardOptions = privateKeyboardOptions(),
             value = emojiOrShortcode,
             onValueChange = { emojiOrShortcode = it },
             label = { Text(stringResource(R.string.reaction_picker_shortcode_hint)) },
@@ -358,6 +360,7 @@ private fun AddReactionEmojiRow(onAdd: (ReactionEmoji) -> Unit) {
             modifier = Modifier.weight(1f)
         )
         OutlinedTextField(
+            keyboardOptions = privateKeyboardOptions(),
             value = url,
             onValueChange = { url = it },
             label = { Text(stringResource(R.string.reaction_picker_image_url_hint)) },

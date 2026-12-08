@@ -1,5 +1,6 @@
 package com.umbra.app.ui.emoji
 
+import com.umbra.app.ui.components.privateKeyboardOptions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -148,6 +149,7 @@ internal fun EmojiPacksContent(
             }
             item(key = "search") {
                 OutlinedTextField(
+                    keyboardOptions = privateKeyboardOptions(),
                     value = state.query,
                     onValueChange = onQueryChange,
                     singleLine = true,

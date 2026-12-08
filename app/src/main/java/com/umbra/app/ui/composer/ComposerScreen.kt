@@ -1,5 +1,6 @@
 package com.umbra.app.ui.composer
 
+import com.umbra.app.ui.components.privateKeyboardOptions
 import com.umbra.app.domain.nip30.CustomEmoji
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
@@ -628,6 +629,7 @@ private fun ComposerEditor(
     }
 
     BasicTextField(
+        keyboardOptions = privateKeyboardOptions(),
         state = textState,
         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3),
         modifier = modifier

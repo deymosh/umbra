@@ -1,5 +1,6 @@
 package com.umbra.app.ui.tor
 
+import com.umbra.app.ui.components.privateKeyboardOptions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,6 +88,7 @@ internal fun CountryPickerBody(
         .sortedByDescending { it.first in chosen }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
+            keyboardOptions = privateKeyboardOptions(),
             state = query,
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text(stringResource(R.string.tor_country_search)) },
