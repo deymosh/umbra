@@ -24,4 +24,7 @@ interface ReactionEmojiDao {
 
     @Query("DELETE FROM reaction_emojis WHERE key = :key")
     suspend fun deleteByKey(key: String)
+
+    @Query("DELETE FROM reaction_emojis")
+    suspend fun deleteAll()
 }

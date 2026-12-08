@@ -72,6 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Logout and panic wipe remove everything an account left on the device: read-later items, cached NIP-05 checks, every account's sync watermarks and picked reaction emoji are now wiped too (drafts and local emoji packs live in the wiped database). The wipe can no longer be cut short by leaving the screen. Display and developer settings and the chosen signer app are kept, and the wipe message says so
 - A reply can't be posted before the note it answers has loaded; it used to go out as a top-level note
 - Your DM, search or index relay list arriving from a relay no longer takes those relays off your Outbox and Inbox lists
 - A relay's info document (NIP-11) arriving while you edit that relay no longer undoes the edit

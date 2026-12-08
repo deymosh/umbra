@@ -6,6 +6,7 @@ import com.umbra.app.data.db.mapper.toEntity
 import com.umbra.app.domain.nip25.DEFAULT_REACTION_EMOJIS
 import com.umbra.app.domain.nip25.ReactionEmoji
 import com.umbra.app.domain.repository.ReactionEmojiRepository
+import com.umbra.app.domain.repository.WipeableStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,11 +22,17 @@ import javax.inject.Singleton
 @Singleton
 class ReactionEmojiRepositoryImpl @Inject constructor(
     @Named("encrypted") private val reactionEmojiDao: ReactionEmojiDao
-) : ReactionEmojiRepository {
+) : ReactionEmojiRepository, WipeableStore {
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
         repoScope.launch { ensureDefaultsSeeded() }
+    }
+
+    /** The picked emoji go; the defaults come back, as on a fresh install. */
+    override suspend fun wipe() = withContext(Dispatchers.IO) {
+        reactionEmojiDao.deleteAll()
+        ensureDefaultsSeeded()
     }
 
     private suspend fun ensureDefaultsSeeded() {

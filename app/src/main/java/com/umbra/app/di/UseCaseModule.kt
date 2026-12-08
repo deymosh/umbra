@@ -1,5 +1,6 @@
 package com.umbra.app.di
 
+import com.umbra.app.domain.repository.WipeableStore
 import com.umbra.app.domain.nip55.AmberSignerGateway
 import com.umbra.app.domain.nostr.NostrSessionController
 import com.umbra.app.domain.preferences.UserPreferences
@@ -264,7 +265,8 @@ object UseCaseModule {
         muteListRepository: MuteListRepository,
         pinListRepository: PinListRepository,
         nostrSessionController: NostrSessionController,
-        decryptOwnListItems: DecryptOwnListItemsUseCase
+        decryptOwnListItems: DecryptOwnListItemsUseCase,
+        wipeableStores: Set<@JvmSuppressWildcards WipeableStore>
     ): LogoutUseCase = LogoutUseCase(
         eventRepository,
         userRepository,
@@ -274,7 +276,8 @@ object UseCaseModule {
         pinListRepository,
         nostrSessionController,
         UmbraLog.tag("UmbraLogout"),
-        decryptOwnListItems
+        decryptOwnListItems,
+        wipeableStores
     )
 
     @Provides

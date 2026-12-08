@@ -7,10 +7,13 @@ import com.umbra.app.data.security.SecurePreferences
 import com.umbra.app.domain.nip05.Nip05VerificationState
 import com.umbra.app.domain.nip05.parseNip05Identifier
 import com.umbra.app.domain.repository.Nip05Repository
+import com.umbra.app.domain.repository.WipeableStore
 import com.umbra.app.domain.util.JsonUtils
 import com.umbra.app.util.logging.UmbraLog
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,7 +27,7 @@ import javax.inject.Singleton
 class Nip05RepositoryImpl @Inject constructor(
     @ApplicationContext context: Context,
     @Named("tor") private val torClient: OkHttpClient
-) : Nip05Repository {
+) : Nip05Repository, WipeableStore {
 
     private companion object {
         private const val TAG = "UmbraNip05Repo"
@@ -41,6 +44,9 @@ class Nip05RepositoryImpl @Inject constructor(
     private val requestClient: OkHttpClient by lazy {
         torClient.boundedForOneShotCall(callTimeoutSeconds = 60, connectTimeoutSeconds = 45)
     }
+
+    /** Which identities were checked is itself a trace of whose profiles were viewed. */
+    override suspend fun wipe() = withContext(Dispatchers.IO) { securePreferences.clear() }
 
     override suspend fun verifyNip05(nip05: String, pubkey: String): Result<Nip05VerificationState> =
         torGuardedCall(logger, "NIP-05 verify") {

@@ -2,9 +2,12 @@ package com.umbra.app.data.nostr
 
 import android.content.Context
 import com.umbra.app.data.security.SecurePreferences
+import com.umbra.app.domain.repository.WipeableStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The narrow slice of [BackfillAnchorStore] [EventRepositoryImpl] needs — mirrors this codebase's
@@ -36,7 +39,7 @@ interface BackfillAnchorClearer {
 @Singleton
 class BackfillAnchorStore @Inject constructor(
     @ApplicationContext context: Context
-) : BackfillAnchorClearer {
+) : BackfillAnchorClearer, WipeableStore {
     companion object {
         const val CATEGORY_OUTBOX = "outbox"
         // Inbox notes and reactions/reposts share one merged subscription/backfill lane (see
@@ -58,6 +61,9 @@ class BackfillAnchorStore @Inject constructor(
     override fun clear(pubkey: String) {
         CATEGORIES.forEach { prefs.remove(key(pubkey, it)) }
     }
+
+    /** Every account's watermarks: which accounts used this device is not kept past a wipe. */
+    override suspend fun wipe() = withContext(Dispatchers.IO) { prefs.clear() }
 
     private fun key(pubkey: String, category: String) = "$pubkey:$category"
 }
