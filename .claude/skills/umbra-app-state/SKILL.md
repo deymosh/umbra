@@ -11,7 +11,7 @@ AUDIT.md's rule in one line: **"Only the signed-in user's own events persist [to
 
 **L1 — `EventLruCache`** (`data/repository/EventLruCache.kt`): a plain `LinkedHashMap<String, Event>(16, 0.75f, accessOrder = true)` with `removeEldestEntry` calling `onEvicted(eldest.value)`. API: `get(id)`, `put(event)`, `remove(id)`, `snapshot(): List<Event>`, `clear()`, `size`. Deliberately not `android.util.LruCache` — needs to be testable in plain JVM unit tests without Robolectric. In `EventRepositoryImpl`, `cachedEvents = EventLruCache(maxSize = 50_000, onEvicted = { cachedEngagementIndex.remove(it.id) })`.
 
-**L2 — Room, SQLCipher-encrypted**: `EncryptedUmbraDatabase` (`data/db/EncryptedUmbraDatabase.kt`), `@Database(entities = [EventEntity, UserProfileEntity, EventTagEntity, RelayEntity, FeedFilterEntity], version = 2)`, accessed via `eventDao()`/`userProfileDao()`/`eventTagDao()`/`relayDao()`/`feedFilterDao()`. `EventRepositoryImpl.cachedEventsMutex: Mutex` guards writes into it.
+**L2 — Room, SQLCipher-encrypted**: `EncryptedUmbraDatabase` (`data/db/EncryptedUmbraDatabase.kt`), `@Database(entities = [EventEntity, UserProfileEntity, EventTagEntity, RelayEntity, FeedFilterEntity, ReactionEmojiEntity, LocalEmojiPackEntity, DraftEntity], version = 1)` (beta: schema changes stay on version 1 and need a reinstall, no migrations), one `…Dao()` accessor per entity. Every table is emptied by `EventRepositoryImpl.clearAllData()` (logout, panic wipe) — a new table must be added there. Per-account state the user owns (local emoji packs, drafts) keys its rows by `accountPubkey`. `EventRepositoryImpl.cachedEventsMutex: Mutex` guards writes into it.
 
 ## The persistence decision — two separate checks, don't conflate them
 

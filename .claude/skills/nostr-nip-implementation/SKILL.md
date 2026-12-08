@@ -35,7 +35,8 @@ NIP-51 `1000x` *lists* (one per user) are not `3000x` *sets* (many, keyed by `d`
 Already implemented:
 - kinds 0, 1, 3 (also read for others: a profile's Followers tab, `domain/nip02/Followers.kt`), 5 (`DeleteNoteUseCase`), 6, 7, 1111 (NIP-22), 1984 (NIP-56 reports, `domain/nip56`; `EventRepositoryImpl.publishEvent` skips inbox routing for them so a report never reaches the reported person's inbox)
 - 20 pictures (NIP-68), 21/22 videos (NIP-71, `domain/nip71`; displayed, not composed)
-- 10000 mute, 10001 pin (anyone's: a profile's newest pins top its Notes tab), 10002 NIP-65, 10003 bookmarks, 10012 favourite relays (`domain/nip51/FavoriteRelays.kt`), 10015 interests, 10050 DM relays
+- 10000 mute, 10001 pin (anyone's: a profile's newest pins top its Notes tab), 10002 NIP-65, 10003 bookmarks, 10006 blocked relays, 10007/10086 search/index relays, 10012 favourite relays (`domain/nip51/FavoriteRelays.kt`), 10013 private relays, 10015 interests, 10050 DM relays
+- 31234 draft wraps (NIP-37, `domain/nip37`): synced by `DraftSyncService` with the 10013 relays only
 - 22242 AUTH
 
 `docs/nip-social-coverage.md` is the source of truth. Candidate NIP-51 kinds and their tags:

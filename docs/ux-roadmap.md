@@ -101,7 +101,7 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
   floating "N changes · Discard · Publish" bar signs one event per touched list. A list arriving
   from another client becomes the published state, with pending edits kept on top. Own relays
   have no on/off switch and are never auto-disabled; discovered relays keep both. Private relays
-  aren't dialed until drafts use them.
+  are dialed for drafts only (see Drafts in Phase 5).
 
 ## Phase 4: interactions and moderation
 
@@ -136,8 +136,14 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
 
 - Direct messages (NIP-17 only) with a Messages tab.
 - Several signer accounts with an account switcher.
-- Share-to-Umbra and web note links opening in the app; polls (NIP-88); hashtag autocomplete;
-  multiple drafts.
+- Share-to-Umbra and web note links opening in the app; polls (NIP-88); hashtag autocomplete.
+- ✅ Drafts (NIP-37): any number per account in the encrypted database; every compose is its own
+  draft and Reply resumes the note's unfinished reply. The composer's Drafts button opens a sheet
+  to switch, start new or delete; the drawer has a Drafts screen. Drafts sync as kind-31234 wraps
+  encrypted to self, on the private relays only (dialed for drafts alone), when the composer is
+  left and only through the signer's silent path; "Sync now" may ask. A conflict between devices
+  keeps both texts. With no private relay, drafts stay on the device and the screen says so.
+  Known gap: attachment metadata (alt text, dimensions) isn't kept in a draft, only the URL.
 
 ## Network transport
 

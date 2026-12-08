@@ -34,7 +34,11 @@ A `Relay` row's `is…Enabled` flags are what the user's **published** lists dec
 - Write rows only through `RelayRepository.editRelayByUrl`/`editRelay`/`applyPublishedLists`/`discardPendingEdits`: each is a read-modify-write under the repository's one lock, and every stored row goes through `Relay.normalized()` (drops edits matching the published flag, keeps own relays enabled, clears `isDiscovered` once published, deletes a row on no list that isn't discovered). Never write a whole row from a copy read earlier — a NIP-11 fetch uses the column-only `RelayDao.updateRelayInfo` for that reason.
 - An own list arriving from a relay, and a list Umbra just published, both go through `applyPublishedLists(role → urls)`: it touches only those roles and leaves pending edits on top. Applying one list never clears another list's roles.
 - Search, index and private lists are `RelayTagList`s, published NIP-44 encrypted to the user and decrypted on arrival by `RelayListDecryptionCoordinator`.
-- Only discovered relays have an on/off switch and get auto-disabled (`NostrSessionManager.disableDeadRelay`); private-only relays aren't dialed (`hasAnyActiveRole` leaves `PRIVATE` out).
+- Only discovered relays have an on/off switch and get auto-disabled (`NostrSessionManager.disableDeadRelay`); private-only relays aren't part of the session's relay set (`hasAnyActiveRole` leaves `PRIVATE` out).
+
+## Private relays carry drafts only (NIP-37)
+
+`DraftSyncService` (session-scoped, started by `NostrSessionManager`) pins one channel per private relay (`NostrChannels.drafts(url)`, blocked relays left out) reading the user's own kind-31234 wraps, and publishes changed drafts with `NostrClient.publishEvent(relayUrl, …)` to the private relays that are open — never through `EventRepository.publishEvent`, which targets the write relays. `EventChannelRouting.canApplyChannel` refuses an unpinned `drafts-` channel, like a relay page's, so a draft REQ never reaches another relay. Don't send anything else to a private relay, and don't publish a draft anywhere else.
 
 ## Where connect/reconnect/cooldown lives: `UmbraNostrClient`
 

@@ -61,7 +61,7 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 
 **Posting, profile & media**
 
-- **Composer** — replies, quotes, mentions, media attachments, a "mark as sensitive" toggle, and drafts that survive leaving the screen
+- **Composer** — replies, quotes, mentions, media attachments, a "mark as sensitive" toggle, and any number of drafts, synced to your private relays (NIP-37) encrypted to yourself
 - **Profile editing** — update your own name, about, website, NIP-05, and LUD-16, published via your signer
 - **Zaps** — NIP-57 zaps signed by your NIP-55 signer and paid in your own wallet, with quick-pick amounts you set in Settings; NIP-A3 payment targets offered when the recipient publishes them
 - **Who reacted** — tap a note's reaction, repost or zap count to see who reacted (with their emoji), reposted or zapped (with verified amounts); one tap likes, long-press picks an emoji
@@ -211,7 +211,7 @@ Requires JDK 21 and Android SDK 37. Use the included Gradle wrapper; do not rely
 | NIP-27 | Text Note References | ✅ Implemented | Mention/reference parsing and rendering, plus outgoing `p`/`q` tagging on compose |
 | NIP-30 | Custom Emoji | ✅ Implemented | `:shortcode:` emoji render in notes and reactions; the composer suggests your own emoji (kind-`10030` list plus referenced `30030` sets) as you type `:` and tags the ones a note uses |
 | NIP-36 | Sensitive Content | ✅ Implemented | Reads/builds the `content-warning` tag; wired into the feed's NSFW filter, a reveal card on every note surface (also for `#nsfw` notes while NSFW is hidden), veiled notification snippets and the composer's "mark as sensitive" toggle |
-| NIP-37 | Draft Wraps | ⏳ Partial | Private relay list (`10013`, NIP-44 encrypted to yourself) is edited, published and synced; Umbra doesn't connect to those relays yet, and drafts (`31234`) are still planned |
+| NIP-37 | Draft Wraps | ✅ Done | Drafts (`31234`, NIP-44 encrypted to yourself) synced with the private relays of your `10013` list, which Umbra dials for drafts only; checkpoints (`1234`) not implemented |
 | NIP-42 | Client Authentication | ✅ Implemented | AUTH challenge/response, with active subscriptions replayed to the relay after a successful login |
 | NIP-44 | Encrypted payloads | ⏳ Partial | Envelope model and domain scaffold exist; cryptographic payload pipeline remains incomplete |
 | NIP-45 | Counting results | ✅ Implemented | COUNT asked only of relays advertising NIP-45; profile note/follower counts (merged by maximum, never summed) and per-relay "stored for you" counts on Relay details. Threads count from the events they already download. HyperLogLog (`hll`) merging not supported |
