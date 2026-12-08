@@ -8,7 +8,9 @@ import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.repository.MuteListRepository
 import com.umbra.app.domain.repository.PinListRepository
 import com.umbra.app.domain.repository.UserRepository
+import com.umbra.app.domain.repository.WipeableStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 class LogoutUseCase(
@@ -20,10 +22,15 @@ class LogoutUseCase(
     private val pinListRepository: PinListRepository,
     private val nostrSessionController: NostrSessionController,
     private val logger: UmbraLogger,
-    private val decryptOwnListItems: DecryptOwnListItemsUseCase? = null
+    private val decryptOwnListItems: DecryptOwnListItemsUseCase? = null,
+    private val wipeableStores: Set<WipeableStore> = emptySet()
 ) {
+    /**
+     * Not cancellable: whoever started the wipe (a screen's scope, a long-press) may go away
+     * before it ends, and a half-wiped device is worse than a slow logout.
+     */
     suspend operator fun invoke() {
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO + NonCancellable) {
             // Captured before userPreferences.clearAll() below wipes it — needed to scope the
             // backfill-anchor wipe to the account that's actually logging out.
             val pubkey = userPreferences.getPublicKey()
@@ -86,6 +93,14 @@ class LogoutUseCase(
                         eventRepository.clearBackfillAnchors(pubkey)
                     } catch (e: Exception) {
                         logger.e(e) { "eventRepository.clearBackfillAnchors() failed during logout" }
+                    }
+                }
+
+                wipeableStores.forEach { store ->
+                    try {
+                        store.wipe()
+                    } catch (e: Exception) {
+                        logger.e(e) { "${'$'}{store::class.simpleName}.wipe() failed during logout" }
                     }
                 }
 

@@ -35,6 +35,10 @@ class ReactionEmojiRepositoryImplTest {
         override suspend fun deleteByKey(key: String) {
             entities.value = entities.value.filterNot { it.key == key }
         }
+
+        override suspend fun deleteAll() {
+            entities.value = emptyList()
+        }
     }
 
     @Test

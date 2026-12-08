@@ -501,7 +501,7 @@
     <string name="settings_logout">Log out</string>
     <string name="settings_logout_subtitle">Wipes local data and returns to sign-in</string>
     <string name="logout_privacy_wipe_title">Protecting your privacy</string>
-    <string name="logout_privacy_wipe_message">Umbra is securely deleting your local user data (keys, cache, profiles and relay state). Please wait until cleanup finishes.</string>
+    <string name="logout_privacy_wipe_message">Umbra is deleting everything your account left on this device: notes, profiles, drafts, lists, caches and relay settings. Display and developer settings stay. Please wait until it finishes.</string>
 
     <string name="reply_note_hint">Write your reply…</string>
     <string name="event_thread_fallback">thread</string>
@@ -926,7 +926,7 @@
     <string name="followed_hashtags_from_set">In an interest set</string>
     <string name="external_url_tracking_removed">Tracking parameters removed from this link.</string>
     <string name="settings_panic_wipe_title">Panic wipe</string>
-    <string name="settings_panic_wipe_subtitle">Long-press the feed name at the top of Home to wipe everything instantly, no confirmation</string>
+    <string name="settings_panic_wipe_subtitle">Long-press the feed name at the top of Home to wipe your account\'s data at once, no confirmation</string>
     <string name="read_later_title">Read later</string>
     <string name="read_later_add">Read later (this device only)</string>
     <string name="read_later_remove">Remove from read later</string>

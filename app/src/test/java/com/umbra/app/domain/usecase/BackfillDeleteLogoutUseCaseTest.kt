@@ -529,6 +529,33 @@ class BackfillDeleteLogoutUseCaseTest {
 
     private fun parseObject(raw: String): JsonObject =
         kotlinx.serialization.json.Json.parseToJsonElement(raw).jsonObject
+
+    @Test
+    fun `given stores outside the database when logging out then every one is wiped even if one fails`() = runBlocking {
+        val wiped = mutableListOf<String>()
+        val failing = object : com.umbra.app.domain.repository.WipeableStore {
+            override suspend fun wipe() = throw IllegalStateException("disk full")
+        }
+        val readLater = object : com.umbra.app.domain.repository.WipeableStore {
+            override suspend fun wipe() { wiped += "readLater" }
+        }
+        val useCase = LogoutUseCase(
+            FakeEventRepository(oldestAuthorTimestamp = null),
+            FakeUserRepository(),
+            FakeUserPreferences(),
+            FakeContactListRepository(),
+            FakeMuteListRepository(),
+            FakePinListRepository(),
+            FakeNostrSessionController(),
+            FakeUmbraLogger(),
+            wipeableStores = linkedSetOf(failing, readLater)
+        )
+
+        useCase()
+
+        assertEquals(listOf("readLater"), wiped)
+    }
+
 }
 
 /**
@@ -603,4 +630,5 @@ private class ThrowingClearBackfillAnchorsEventRepository(
     override fun clearBackfillAnchors(pubkey: String) {
         throw thrown
     }
+
 }

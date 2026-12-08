@@ -4,20 +4,23 @@ import android.content.Context
 import com.umbra.app.data.security.SecurePreferences
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.repository.ReadLaterRepository
+import com.umbra.app.domain.repository.WipeableStore
 import com.umbra.app.domain.util.JsonUtils
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 
 @Singleton
 class ReadLaterRepositoryImpl @Inject constructor(
     @ApplicationContext context: Context
-) : ReadLaterRepository {
+) : ReadLaterRepository, WipeableStore {
 
     private val prefs by lazy { SecurePreferences(context, "read_later") }
     private val serializer = ListSerializer(Event.serializer())
@@ -31,6 +34,11 @@ class ReadLaterRepositoryImpl @Inject constructor(
     }
 
     override fun remove(eventId: String) = mutate { current -> current.filterNot { it.id == eventId } }
+
+    override suspend fun wipe() = withContext(Dispatchers.IO) {
+        _items.value = emptyList()
+        prefs.clear()
+    }
 
     private fun mutate(transform: (List<Event>) -> List<Event>) {
         _items.update(transform)
