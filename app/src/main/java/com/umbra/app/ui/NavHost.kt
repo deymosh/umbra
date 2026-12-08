@@ -129,6 +129,10 @@ import com.umbra.app.ui.tor.TorGateScreen
 import com.umbra.app.ui.tor.TorState
 import com.umbra.app.ui.auth.LoginViewModel
 import com.umbra.app.ui.tor.TorGateViewModel
+import com.umbra.app.ui.tor.TorCircuitsScreen
+import com.umbra.app.ui.tor.TorCircuitsViewModel
+import com.umbra.app.ui.tor.TorSettingsScreen
+import com.umbra.app.ui.tor.TorSettingsViewModel
 import com.umbra.app.ui.feed.FeedViewModel
 import com.umbra.app.ui.feed.ThreadViewModel
 import com.umbra.app.ui.relay.RelayConfigViewModel
@@ -142,6 +146,10 @@ import kotlinx.coroutines.launch
 sealed class Screen(val route: String) {
     object Login         : Screen("login")
     object TorGate       : Screen("tor_gate")
+    // Tor's own settings and circuits sit outside the signed-in shell: on a network that blocks
+    // Tor they are reached from the gate, before anything else can load.
+    object TorSettings   : Screen("tor_settings")
+    object TorCircuits   : Screen("tor_circuits")
     // The signed-in shell under the bottom bar: one nested graph per tab (UmbraTab) plus every
     // detail screen, declared once and pushed onto whichever tab is selected. Signing out pops it.
     object Main          : Screen("main")
@@ -367,6 +375,8 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
         if (startDestination != Screen.TorGate.route) return@LaunchedEffect
         if (currentRoute == Screen.Login.route) return@LaunchedEffect
         if (hasReachedFeedOnce) return@LaunchedEffect
+        // Configuring bridges from the gate: restarting Tor or bouncing back would undo the visit.
+        if (currentRoute == Screen.TorSettings.route || currentRoute == Screen.TorCircuits.route) return@LaunchedEffect
 
         if (torReady) return@LaunchedEffect
 
@@ -571,8 +581,21 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                         launchSingleTop = true
                     }
                 },
+                onOpenSettings = { navController.navigate(Screen.TorSettings.route) },
                 viewModel = torGateViewModel
             )
+        }
+        composable(Screen.TorSettings.route) {
+            val torSettingsViewModel: TorSettingsViewModel = hiltViewModel()
+            TorSettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenCircuits = { navController.navigate(Screen.TorCircuits.route) },
+                viewModel = torSettingsViewModel
+            )
+        }
+        composable(Screen.TorCircuits.route) {
+            val torCircuitsViewModel: TorCircuitsViewModel = hiltViewModel()
+            TorCircuitsScreen(onBack = { navController.popBackStack() }, viewModel = torCircuitsViewModel)
         }
         navigation(startDestination = Screen.HomeTab.route, route = Screen.Main.route) {
         navigation(startDestination = Screen.Feed.route, route = Screen.HomeTab.route) {

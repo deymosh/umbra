@@ -49,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.umbra.app.R
+import com.umbra.app.domain.tor.BridgeMode
 import com.umbra.app.domain.tor.TorSource
 import com.umbra.app.ui.components.EclipseMark
 import com.umbra.app.ui.components.ExternalUrlWarningDialog
@@ -65,6 +66,7 @@ private const val CONNECTED_HOLD_MS = 1200L
 @Composable
 fun TorGateScreen(
     onTorReady: () -> Unit,
+    onOpenSettings: () -> Unit,
     viewModel: TorGateViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -106,7 +108,8 @@ fun TorGateScreen(
         state = state,
         onOpenOrbot = viewModel::openOrbot,
         onRetry = viewModel::retry,
-        onUseSource = viewModel::useSource
+        onUseSource = viewModel::useSource,
+        onOpenSettings = onOpenSettings
     )
 }
 
@@ -123,6 +126,7 @@ fun TorGateContent(
     onRetry: () -> Unit,
     onUseSource: (TorSource) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSettings: () -> Unit = {},
     // Snapshot tests pass false: an infinite animation never lets the test clock go idle.
     animate: Boolean = true
 ) {
@@ -178,7 +182,13 @@ fun TorGateContent(
                 contentKey = { it::class },
                 label = "torState"
             ) { current ->
-                TorGateStatus(current, onOpenOrbot = onOpenOrbot, onRetry = onRetry, onUseSource = onUseSource)
+                TorGateStatus(
+                    current,
+                    onOpenOrbot = onOpenOrbot,
+                    onRetry = onRetry,
+                    onUseSource = onUseSource,
+                    onOpenSettings = onOpenSettings
+                )
             }
         }
 
@@ -210,7 +220,8 @@ private fun TorGateStatus(
     state: TorState,
     onOpenOrbot: () -> Unit,
     onRetry: () -> Unit,
-    onUseSource: (TorSource) -> Unit
+    onUseSource: (TorSource) -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -223,6 +234,9 @@ private fun TorGateStatus(
             ) to MaterialTheme.colorScheme.onSurfaceVariant
             is TorState.Starting -> when {
                 state.source == TorSource.ORBOT -> stringResource(R.string.tor_starting_orbot)
+                state.bridgeMode != BridgeMode.OFF && state.percent != null ->
+                    stringResource(R.string.tor_starting_bridge_percent, state.percent)
+                state.bridgeMode != BridgeMode.OFF -> stringResource(R.string.tor_starting_bridge)
                 state.percent != null -> stringResource(R.string.tor_starting_embedded_percent, state.percent)
                 else -> stringResource(R.string.tor_starting_embedded)
             } to MaterialTheme.colorScheme.onSurfaceVariant
@@ -265,7 +279,16 @@ private fun TorGateStatus(
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = UmbraTheme.colors.corona)
                 ) { Text(stringResource(R.string.retry), style = MaterialTheme.typography.titleSmall) }
+                OutlinedButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+                ) { Text(stringResource(R.string.tor_use_bridges), style = MaterialTheme.typography.titleSmall) }
                 SwitchSourceButton(R.string.tor_use_orbot) { onUseSource(TorSource.ORBOT) }
+            }
+            // The built-in client still connecting: a quiet way to bridges before the 60 s stall.
+            is TorState.Checking, is TorState.Starting -> if (state.sourceOrNull() == TorSource.EMBEDDED) {
+                SwitchSourceButton(R.string.tor_open_settings, onClick = onOpenSettings)
             }
             TorState.WaitingForNetwork -> {
                 OutlinedButton(
@@ -287,4 +310,10 @@ private fun SwitchSourceButton(label: Int, onClick: () -> Unit) {
         modifier = Modifier.heightIn(min = 48.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
     ) { Text(stringResource(label), style = MaterialTheme.typography.titleSmall) }
+}
+
+private fun TorState.sourceOrNull(): TorSource? = when (this) {
+    is TorState.Checking -> source
+    is TorState.Starting -> source
+    else -> null
 }

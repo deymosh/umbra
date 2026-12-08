@@ -23,5 +23,7 @@ data class TorRuntimeState(
     val ready: Boolean,
     val source: TorSource = TorSource.DEFAULT,
     /** Bootstrap percentage reported by the built-in client while it starts; null for Orbot. */
-    val bootstrapPercent: Int? = null
+    val bootstrapPercent: Int? = null,
+    /** How the built-in client reaches the Tor network; [BridgeMode.OFF] for Orbot. */
+    val bridgeMode: BridgeMode = BridgeMode.OFF
 )

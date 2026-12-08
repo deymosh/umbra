@@ -52,3 +52,9 @@
 # binds its native methods by name; R8 would otherwise strip the "unused" fields and rename the
 # rest, crashing the embedded Tor at its first native call in a minified build.
 -keep class org.torproject.jni.** { *; }
+
+# IPtProxy (the pluggable transports) is a gomobile binding: its native side calls back into the
+# Java proxies (go.Seq, IPtProxy.OnTransportEvents) by name. The AAR ships these same rules as
+# consumer rules; repeated here so a change in how the AAR is packaged can't silently drop them.
+-keep class go.** { *; }
+-keep class IPtProxy.** { *; }

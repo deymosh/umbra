@@ -8,6 +8,7 @@ import com.umbra.app.ui.Screen
 
 /** Pages reachable from the Settings list. */
 enum class SettingsPage {
+    Tor,
     Relays,
     BlossomServers,
     NetworkUsage,
@@ -122,6 +123,7 @@ private class NavControllerAppNavigator(
 
     override fun openSettingsPage(page: SettingsPage) = nav.navigate(
         when (page) {
+            SettingsPage.Tor -> Screen.TorSettings.route
             SettingsPage.Relays -> Screen.RelayConfig.route
             SettingsPage.BlossomServers -> Screen.BlossomServers.route
             SettingsPage.NetworkUsage -> Screen.NetworkUsage.route

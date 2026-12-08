@@ -1,6 +1,8 @@
 package com.umbra.app.data.tor
 
+import com.umbra.app.domain.tor.BridgeMode
 import com.umbra.app.domain.tor.TorRuntimeState
+import com.umbra.app.domain.tor.TorSettings
 import com.umbra.app.domain.tor.TorRuntimeStatus
 import com.umbra.app.domain.tor.TorSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,11 +28,13 @@ class TorRuntimeManagerTest {
     private val embedded = FakeBackend(TorSource.EMBEDDED)
     private val orbot = FakeBackend(TorSource.ORBOT)
     private val source = MutableStateFlow(TorSource.EMBEDDED)
+    private val settings = MutableStateFlow(TorSettings())
 
     private fun kotlinx.coroutines.test.TestScope.manager() = TorRuntimeManager(
         backendFor = { if (it == TorSource.ORBOT) orbot else embedded },
         source = source as StateFlow<TorSource>,
-        scope = backgroundScope
+        scope = backgroundScope,
+        settings = settings
     )
 
     @Test
@@ -82,5 +86,42 @@ class TorRuntimeManagerTest {
         runCurrent()
 
         assertEquals(true, manager.state.value.ready)
+    }
+
+    @Test
+    fun `given the embedded client running when its settings change then it restarts once`() = runTest {
+        val manager = manager()
+        manager.start()
+        runCurrent()
+
+        settings.value = TorSettings(bridgeMode = BridgeMode.SNOWFLAKE)
+        runCurrent()
+
+        assertEquals(listOf("start", "stop", "start"), embedded.events)
+    }
+
+    @Test
+    fun `given Orbot running when the built-in settings change then nothing restarts`() = runTest {
+        source.value = TorSource.ORBOT
+        val manager = manager()
+        manager.start()
+        runCurrent()
+
+        settings.value = TorSettings(useIpv6 = true)
+        runCurrent()
+
+        assertEquals(listOf("start"), orbot.events)
+        assertEquals(emptyList<String>(), embedded.events)
+    }
+
+    @Test
+    fun `given a stopped runtime when settings change then nothing starts`() = runTest {
+        manager()
+        runCurrent()
+
+        settings.value = TorSettings(reducedPadding = true)
+        runCurrent()
+
+        assertEquals(emptyList<String>(), embedded.events)
     }
 }
