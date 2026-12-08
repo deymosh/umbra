@@ -1,5 +1,6 @@
 package com.umbra.app.data.repository
 
+import com.umbra.app.domain.repository.WipeableStore
 import android.content.Context
 import com.umbra.app.data.network.TrafficMeter
 import com.umbra.app.data.security.SecurePreferences
@@ -22,7 +23,7 @@ import kotlinx.coroutines.flow.flowOn
 class NetworkUsageRepositoryImpl @Inject constructor(
     @ApplicationContext context: Context,
     private val meter: TrafficMeter
-) : NetworkUsageRepository {
+) : NetworkUsageRepository, WipeableStore {
 
     private val prefs by lazy { SecurePreferences(context, "network_usage") }
 
@@ -58,6 +59,12 @@ class NetworkUsageRepositoryImpl @Inject constructor(
         meter.reset()
         carriedBytes = 0
         prefs.putString(KEY_LIFETIME, "0")
+    }
+
+    override suspend fun wipe() {
+        meter.reset()
+        carriedBytes = 0
+        prefs.clear()
     }
 
     private companion object {

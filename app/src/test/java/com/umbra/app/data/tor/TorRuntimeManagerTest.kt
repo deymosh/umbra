@@ -34,7 +34,12 @@ class TorRuntimeManagerTest {
         backendFor = { if (it == TorSource.ORBOT) orbot else embedded },
         source = source as StateFlow<TorSource>,
         scope = backgroundScope,
-        settings = settings
+        settings = settings,
+        eraseLocalData = {
+            embedded.events += "erase"
+            source.value = TorSource.EMBEDDED
+            settings.value = TorSettings()
+        }
     )
 
     @Test
@@ -123,5 +128,45 @@ class TorRuntimeManagerTest {
         runCurrent()
 
         assertEquals(emptyList<String>(), embedded.events)
+    }
+
+    @Test
+    fun `given Tor running with bridges when wiped then it stops, erases, and starts again once`() = runTest {
+        settings.value = TorSettings(bridgeMode = BridgeMode.SNOWFLAKE)
+        val manager = manager()
+        manager.start()
+        runCurrent()
+
+        manager.wipe()
+        runCurrent()
+
+        // The reset settings arriving afterwards must not restart it a second time.
+        assertEquals(listOf("start", "stop", "erase", "start"), embedded.events)
+    }
+
+    @Test
+    fun `given Orbot running when wiped then the built-in client takes over`() = runTest {
+        source.value = TorSource.ORBOT
+        val manager = manager()
+        manager.start()
+        runCurrent()
+
+        manager.wipe()
+        runCurrent()
+
+        assertEquals(listOf("start", "stop"), orbot.events)
+        assertEquals(listOf("erase", "start"), embedded.events)
+        assertEquals(TorSource.EMBEDDED, manager.state.value.source)
+    }
+
+    @Test
+    fun `given a stopped runtime when wiped then data is erased and nothing starts`() = runTest {
+        val manager = manager()
+        runCurrent()
+
+        manager.wipe()
+        runCurrent()
+
+        assertEquals(listOf("stop", "erase"), embedded.events)
     }
 }

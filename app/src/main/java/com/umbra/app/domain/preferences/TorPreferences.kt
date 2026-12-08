@@ -6,9 +6,9 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Which Tor client this install uses and how the built-in one connects. Distinct from
- * [UserPreferences] because it describes the device, not who is signed in: logout and panic wipe
- * keep it, so the next sign-in still reaches Tor the same way — on a network that blocks Tor,
- * losing the bridges would lock the user out.
+ * [UserPreferences] because it outlives an account switch within a session, but logout and panic
+ * wipe still reset it ([reset]): bridges and country rules say where the user is and what they
+ * avoid.
  */
 interface TorPreferences {
 
@@ -19,4 +19,7 @@ interface TorPreferences {
     fun observeTorSettings(): StateFlow<TorSettings>
 
     fun setTorSettings(settings: TorSettings)
+
+    /** Back to a fresh install: built-in Tor, no bridges, no relay rules. */
+    fun reset()
 }

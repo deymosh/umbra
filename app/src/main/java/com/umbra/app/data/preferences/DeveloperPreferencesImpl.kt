@@ -1,5 +1,6 @@
 package com.umbra.app.data.preferences
 
+import com.umbra.app.domain.repository.WipeableStore
 import android.content.Context
 import com.umbra.app.data.security.SecurePreferences
 import com.umbra.app.domain.preferences.DeveloperFlag
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 @Singleton
 class DeveloperPreferencesImpl @Inject constructor(
     @ApplicationContext context: Context
-) : DeveloperPreferences {
+) : DeveloperPreferences, WipeableStore {
 
     private val encryptedPreferences = SecurePreferences(context, "developer_prefs")
     private val enabledFlagsFlow = MutableStateFlow(loadEnabledFlags())
@@ -28,6 +29,11 @@ class DeveloperPreferencesImpl @Inject constructor(
     }
 
     override fun observeEnabledFlags(): StateFlow<Set<DeveloperFlag>> = enabledFlagsFlow.asStateFlow()
+
+    override suspend fun wipe() {
+        encryptedPreferences.clear()
+        enabledFlagsFlow.value = loadEnabledFlags()
+    }
 
     private fun loadEnabledFlags(): Set<DeveloperFlag> =
         DeveloperFlag.entries.filterTo(mutableSetOf()) { isEnabled(it) }

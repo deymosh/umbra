@@ -1,5 +1,6 @@
 package com.umbra.app.data.amber
 
+import com.umbra.app.domain.repository.WipeableStore
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -17,7 +18,7 @@ import javax.inject.Singleton
 class AmberSignerGatewayImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val requestCoordinator: AmberRequestCoordinator
-) : AmberSignerGateway, Nip44Gateway {
+) : AmberSignerGateway, Nip44Gateway, WipeableStore {
     // The NIP-55 signer chosen at login. Not secret, but kept with the app's other private state.
     private val prefs by lazy { SecurePreferences(context, "nip55_signer") }
 
@@ -38,6 +39,9 @@ class AmberSignerGatewayImpl @Inject constructor(
             ?: return
         prefs.putString(KEY_PACKAGE, chosen)
     }
+
+    /** Which signer app this install used says something about the user too. */
+    override suspend fun wipe() = prefs.clear()
 
     override fun isAmberInstalled(): Boolean = AmberConnector.isSignerInstalled(context)
 

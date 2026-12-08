@@ -1,5 +1,6 @@
 package com.umbra.app.data.preferences
 
+import com.umbra.app.domain.repository.WipeableStore
 import android.content.Context
 import com.umbra.app.data.security.SecurePreferences
 import com.umbra.app.domain.preferences.AppearancePreferences
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 @Singleton
 class AppearancePreferencesImpl @Inject constructor(
     @ApplicationContext context: Context
-) : AppearancePreferences {
+) : AppearancePreferences, WipeableStore {
 
     private companion object {
         const val KEY_SELECTED_THEME = "selected_theme"
@@ -31,6 +32,11 @@ class AppearancePreferencesImpl @Inject constructor(
     }
 
     override fun observeSelectedTheme(): StateFlow<ThemePreference> = selectedThemeFlow.asStateFlow()
+
+    override suspend fun wipe() {
+        encryptedPreferences.clear()
+        selectedThemeFlow.value = loadSelectedTheme()
+    }
 
     private fun loadSelectedTheme(): ThemePreference =
         ThemePreference.entries.find { it.prefValue == encryptedPreferences.getString(KEY_SELECTED_THEME) }

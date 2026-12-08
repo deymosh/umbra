@@ -47,6 +47,20 @@ object VideoCacheProvider {
             ).also { cache = it }
         }
     }
+
+    private const val INDEX_DATABASE = "exoplayer_internal.db"
+
+    /**
+     * Removes every cached video and the cache's index, whose keys are the videos' URLs: the
+     * cache is released, its directory and index rows removed, and the index database file
+     * itself deleted so no freed page keeps a URL. The next playback builds a fresh cache.
+     */
+    fun clear(context: Context): Unit = synchronized(this) {
+        cache?.let { runCatching { it.release() } }
+        cache = null
+        runCatching { SimpleCache.delete(File(context.cacheDir, CACHE_DIR), StandaloneDatabaseProvider(context)) }
+        context.deleteDatabase(INDEX_DATABASE)
+    }
 }
 
 @Singleton
