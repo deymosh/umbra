@@ -38,7 +38,10 @@ below only as a worked example of a step already run once — it is not what thi
    The third command is the meaningful gate: it is the only one of the three that exercises R8
    minification and resource shrinking, which a debug build never touches. It succeeds locally
    unsigned — the `release` build type carries no signing configuration, and none is needed to
-   build it.
+   build it. The build splits by ABI (`splits.abi` in `app/build.gradle.kts`): it writes a
+   universal APK plus one each for arm64-v8a, armeabi-v7a and x86_64, and the release workflow
+   signs all four and publishes them as `umbra-vX.Y.Z.apk` (universal) and
+   `umbra-vX.Y.Z-<abi>.apk`. Record the universal and arm64-v8a sizes in the checklist.
 
 4. **Record the results** in `docs/RELEASE_CHECKLIST.md`, one dated row per check.
 

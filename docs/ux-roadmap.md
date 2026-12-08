@@ -156,9 +156,13 @@ a plaintext path: if the chosen anonymity network is down, Umbra stays offline.
   makes no progress for a minute offers Retry or Orbot. Chosen over kmp-tor (older Tor, legacy
   native packaging) and Arti (no production Android build; Amethyst builds its own). One universal
   APK.
-- **Bridges for the built-in client.** Pluggable transports (obfs4/webtunnel via lyrebird,
-  Snowflake) and a bridge-lines setting, so the built-in client works where Tor is blocked without
-  Orbot. Needs the transport binaries shipped beside libtor and a settings screen for bridge lines.
+- ✅ **Bridges for the built-in client.** IPtProxy (Lyrebird + Snowflake, as in Orbot) runs the
+  pluggable transports: Snowflake, Tor's built-in obfs4 and meek bridges, or pasted obfs4 /
+  WebTunnel / Snowflake / meek lines. The Tor settings screen (reachable from the Tor gate) also
+  carries country rules (avoid, exit, strict), ports 80/443 only, IPv6, reduced padding and
+  per-server circuit isolation, plus a live circuit view and New identity. Releases add per-ABI
+  APKs next to the universal one. Not done: requesting bridges in-app (Moat), which would contact
+  the Tor Project outside Tor.
 - **I2P relays.** I2P is a separate anonymity network with its own hidden services (`.i2p`
   addresses). Clearnet relays reached through I2P depend on a few volunteer outproxies, so the
   realistic first step is reaching relays hosted *on* I2P through a local I2P router's proxy (for

@@ -44,6 +44,8 @@ SQLCipher's native (JNI) layer binds to Java fields/methods by fixed name (`mCon
 
 `proguard-rules.pro` also carries a documented keep block for `kotlin.coroutines.jvm.internal.BaseContinuationImpl` fields, added after a real crash (NPE in `DispatchedTask`/`EventLoopImplPlatform`) that was only reproducible under R8/`benchmark`, traced via `mapping.txt`. Same pattern as the SQLCipher gap: caught in practice under a minified build, not by code inspection.
 
+Native libraries (tor-android's `libtor.so`, IPtProxy's `libgojni.so` for the pluggable transports) ship for arm64-v8a, armeabi-v7a and x86_64 only; `splits.abi` builds one APK per ABI plus a universal one. They are packaged compressed (`jniLibs.useLegacyPackaging = true`): AGP's uncompressed default more than doubles every APK. A new native dependency must cover the same three ABIs (or the split list changes with it), and its keep rules go in `proguard-rules.pro` even when the AAR ships consumer rules — IPtProxy's gomobile bridge (`go.**`, `IPtProxy.**`) is kept there explicitly.
+
 **If you add a new dependency with native bindings, reflection, or coroutine-internals-sensitive code, build `assembleBenchmark` and actually exercise the feature on-device before assuming R8 didn't break it** — `compileDebugKotlin`/`lintDebug`/`testDebugUnitTest` (Umbra's default verification loop per CLAUDE.md) will all pass regardless, because none of them run R8.
 
 ## Other keep rules already in place

@@ -76,6 +76,7 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 - **Relay lists** — edit your Outbox, Inbox, DM, Search, Index and Private relay lists in place; edits apply at once and stay pending ("N changes · Publish / Discard") until you publish them, with search, index and private lists encrypted to yourself
 - **Relay pages and favorite relays** — browse one relay's notes (even a relay you don't use, opened read-only over Tor just for the page), star the ones you like (NIP-51 favorite relays) and reach them from Home's feed switcher
 - **Blocked relays** — block a relay from its page or Relay details (NIP-51 kind 10006, kept private) and Umbra never contacts it again, whatever link, relay hint or relay list points to it
+- **Tor, your way** — bridges for networks that block Tor (Snowflake, Tor's built-in obfs4 and meek, or your own obfs4/WebTunnel lines), reachable from the connecting screen before sign-in; relay country rules, firewall-friendly ports, IPv6, per-server circuits; a live view of every circuit's guard, middle and exit (nickname, country, address, fingerprint) and New identity
 - **Transparency** — per-relay network usage, app resource usage, and an on-device database inspector
 - **Privacy extras** — tracking parameters stripped from opened links, and an optional panic wipe
 - **Note and profile menus** — long-press a note (or tap ⋯) to follow or unfollow its author, copy its link, id or the author's npub, mute the author or the whole thread, or report it (NIP-56); a profile's menu shares, mutes, reports or blocks (mute + unfollow)
@@ -140,12 +141,13 @@ For building from source:
 
 ## Quick start
 
-**Install the app:** grab the APK from the
+**Install the app:** grab an APK from the
 [latest release](https://github.com/deymosh/umbra/releases/latest) and install
-it on your device (Android 8.0+). Tor is built in and starts with the app; if you'd
-rather use [Orbot](https://guardianproject.info/apps/orbot/) (for example for its
-bridges), pick it on the Tor screen or in Settings → Tor. Without Tor, Umbra stays
-offline by design.
+it on your device (Android 8.0+): `umbra-<version>-arm64-v8a.apk` fits nearly every
+current phone, `umbra-<version>.apk` (universal, larger) fits any. Tor is built in and
+starts with the app; if your network blocks Tor, tap "Use a bridge" on the connecting
+screen. [Orbot](https://guardianproject.info/apps/orbot/) works too: pick it on the Tor
+screen or in Settings → Tor. Without Tor, Umbra stays offline by design.
 
 **Build from source:**
 

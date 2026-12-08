@@ -40,6 +40,8 @@ Every network request without exception — HTTP, WebSocket, image loading (Coil
 - `TorProxyConfig` accepts Orbot endpoints only on loopback ports 9050/9150 (its STATUS broadcast can be spoofed by any app); the built-in client's port is taken only from Tor's own in-process control connection (`useEmbedded`)
 - While no Tor client is ready, the proxy selector routes to a closed privileged loopback port (`TorProxyConfig.socksAddress()`), never to a default endpoint another app could listen on; relay dials also wait for `TorProxyConfig.isReady`
 - The built-in client never opens extra listeners Umbra doesn't use (`HTTPTunnelPort 0`); a Tor that is down means no traffic — there is no fallback from one client to the other or to a direct connection
+- Bridges (`TorSettings.bridgeMode`) run through pluggable transports (`data/tor/PluggableTransports`, IPtProxy's Lyrebird and Snowflake). They are Tor's own transport: they carry only Tor's encrypted link to its bridge (plus Snowflake's broker/STUN and meek's CDN rendezvous), never an app request. With bridges chosen but no transport running, the built-in client reports failure instead of writing a torrc without them — a bridge choice never degrades into a direct connection to public relays
+- Tor's settings, bridges included, are applied only through the torrc `buildTorrc` writes from `TorPreferences` at each start; custom bridge lines are secrets and stay in the encrypted `tor_prefs` store, never in logs (IPtProxy's own log file is off)
 
 **What to flag:**
 - Any `new OkHttpClient()` or `OkHttpClient.Builder()` outside `NetworkModule`
@@ -50,6 +52,8 @@ Every network request without exception — HTTP, WebSocket, image loading (Coil
 - Any `DownloadManager` usage
 - Any `ImageLoader.Builder()` outside `NetworkModule`
 - Any code that switches Tor clients on its own (e.g. Orbot when the built-in client fails) — only the user's choice does
+- Any code that turns bridges on or off, or swaps one bridge type for another, on its own — only the user's choice does
+- A pluggable transport given an upstream proxy, or reused for anything other than Tor's bridge connection
 
 ### 1.2 Key management
 

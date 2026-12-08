@@ -39,7 +39,8 @@ subject, make deliberate choices, **spend boldness in one place**.
 `EclipseMark` (brand, animatable `ignition`), `PubkeyEclipseAvatar` (via `UserAvatar`),
 `UmbraIcons.Onion` (the Tor onion — Tor state only), `NetworkStatusPill`, `NoteAuthorLine`,
 `ReactionBar`, `SettingsGroup` + `MenuItemRow`, `ErrorBanner`,
-`EmptyState`, `ActionsBottomSheet` (scrolls; destructive rows set apart below a hairline;
+`EmptyState`, `PendingChangesBar` (floating "N changes · Discard · Publish/Apply" for edits that
+commit together: relay lists, Tor settings), `ActionsBottomSheet` (scrolls; destructive rows set apart below a hairline;
 snapshot its rows through `ActionsList`), `UmbraBottomSheet` (the sheet shell `ActionsBottomSheet`
 uses; any list sheet goes in it), `PersonRow` (people lists; `subtitle` and `trailing` for per-list
 detail), `ConfirmDialog`, `ExternalUrlWarningDialog`, `ChipBadge`,
