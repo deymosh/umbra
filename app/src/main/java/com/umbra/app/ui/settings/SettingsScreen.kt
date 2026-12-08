@@ -10,7 +10,9 @@ import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.VpnKey
 import com.umbra.app.domain.relay.RelayAuthMode
+import com.umbra.app.domain.tor.BridgeMode
 import com.umbra.app.domain.tor.TorSource
+import com.umbra.app.ui.tor.labelRes
 import com.umbra.app.ui.components.UmbraIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Switch
@@ -72,13 +74,13 @@ fun SettingsScreen(
     navigator: AppNavigator,
     loginViewModel: LoginViewModel,
     zapAmountsViewModel: ZapAmountsViewModel = hiltViewModel(),
-    torSettingsViewModel: TorSettingsViewModel = hiltViewModel()
+    torSummaryViewModel: TorSummaryViewModel = hiltViewModel()
 ) {
     val logout = rememberPrivacyLogout(navigator, loginViewModel)
     val zapPresets by zapAmountsViewModel.presets.collectAsStateWithLifecycle()
     val panicWipeEnabled by loginViewModel.panicWipeEnabled.collectAsStateWithLifecycle()
     val relayAuthMode by loginViewModel.relayAuthMode.collectAsStateWithLifecycle()
-    val torSource by torSettingsViewModel.source.collectAsStateWithLifecycle()
+    val torSummary by torSummaryViewModel.summary.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var unrestricted by remember {
         mutableStateOf(BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context))
@@ -96,8 +98,8 @@ fun SettingsScreen(
         onPanicWipeChange = loginViewModel::setPanicWipeEnabled,
         relayAuthMode = relayAuthMode,
         onRelayAuthModeChange = loginViewModel::setRelayAuthMode,
-        torSource = torSource,
-        onTorSourceChange = torSettingsViewModel::select,
+        torSource = torSummary.source,
+        torBridgeMode = torSummary.bridgeMode,
         backgroundUnrestricted = unrestricted,
         zapPresets = zapPresets,
         onZapPresetsChange = zapAmountsViewModel::save,
@@ -128,7 +130,7 @@ fun SettingsContent(
     relayAuthMode: RelayAuthMode = RelayAuthMode.THROWAWAY_KEY,
     onRelayAuthModeChange: (RelayAuthMode) -> Unit = {},
     torSource: TorSource = TorSource.DEFAULT,
-    onTorSourceChange: (TorSource) -> Unit = {},
+    torBridgeMode: BridgeMode = BridgeMode.OFF,
     backgroundUnrestricted: Boolean = true,
     onBackgroundActivityClick: () -> Unit = {},
     zapPresets: List<Long> = DEFAULT_ZAP_AMOUNTS_SATS,
@@ -136,7 +138,6 @@ fun SettingsContent(
 ) {
     var showRelayAuthModeDialog by remember { mutableStateOf(false) }
     var showZapAmountsDialog by remember { mutableStateOf(false) }
-    var showTorSourceDialog by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -159,8 +160,16 @@ fun SettingsContent(
                     MenuItemRow(
                         icon = UmbraIcons.Onion,
                         title = stringResource(R.string.settings_tor_title),
-                        subtitle = stringResource(torSource.labelRes()),
-                        onClick = { showTorSourceDialog = true }
+                        subtitle = if (torBridgeMode == BridgeMode.OFF) {
+                            stringResource(torSource.labelRes())
+                        } else {
+                            stringResource(
+                                R.string.settings_tor_summary,
+                                stringResource(torSource.labelRes()),
+                                stringResource(torBridgeMode.labelRes())
+                            )
+                        },
+                        onClick = { onOpen(SettingsPage.Tor) }
                     )
                     MenuItemRow(
                         icon = Icons.Outlined.Hub,
@@ -328,17 +337,6 @@ fun SettingsContent(
         )
     }
 
-    if (showTorSourceDialog) {
-        TorSourcePickerDialog(
-            current = torSource,
-            onSelect = { source ->
-                showTorSourceDialog = false
-                onTorSourceChange(source)
-            },
-            onDismiss = { showTorSourceDialog = false }
-        )
-    }
-
     if (showRelayAuthModeDialog) {
         RelayAuthModePickerDialog(
             current = relayAuthMode,
@@ -364,22 +362,6 @@ internal fun RelayAuthModePickerDialog(
     title = stringResource(R.string.settings_relay_auth_title),
     explainer = stringResource(R.string.settings_relay_auth_explainer),
     options = RelayAuthMode.entries,
-    label = { stringResource(it.labelRes()) },
-    current = current,
-    onSelect = onSelect,
-    onDismiss = onDismiss
-)
-
-/** Picks the Tor client: built-in (in Umbra's process) or the Orbot app. */
-@Composable
-internal fun TorSourcePickerDialog(
-    current: TorSource,
-    onSelect: (TorSource) -> Unit,
-    onDismiss: () -> Unit
-) = OptionPickerDialog(
-    title = stringResource(R.string.settings_tor_title),
-    explainer = stringResource(R.string.settings_tor_explainer),
-    options = TorSource.entries,
     label = { stringResource(it.labelRes()) },
     current = current,
     onSelect = onSelect,
@@ -543,7 +525,3 @@ private fun RelayAuthMode.labelRes(): Int = when (this) {
     RelayAuthMode.NEVER -> R.string.settings_relay_auth_option_never
 }
 
-private fun TorSource.labelRes(): Int = when (this) {
-    TorSource.EMBEDDED -> R.string.settings_tor_option_embedded
-    TorSource.ORBOT -> R.string.settings_tor_option_orbot
-}

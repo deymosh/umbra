@@ -1,6 +1,7 @@
 package com.umbra.app.ui.relay
 
 import android.app.Application
+import com.umbra.app.ui.components.PendingChangesBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding

@@ -1,6 +1,7 @@
 package com.umbra.app.ui.tor
 
 import androidx.compose.runtime.Immutable
+import com.umbra.app.domain.tor.BridgeMode
 import com.umbra.app.domain.tor.TorRuntimeState
 import com.umbra.app.domain.tor.TorRuntimeStatus
 import com.umbra.app.domain.tor.TorSource
@@ -9,8 +10,15 @@ import com.umbra.app.domain.tor.TorSource
 sealed interface TorState {
     data class Checking(val source: TorSource) : TorState
 
-    /** [percent] is the built-in client's bootstrap progress; Orbot reports none. */
-    data class Starting(val source: TorSource, val percent: Int? = null) : TorState
+    /**
+     * [percent] is the built-in client's bootstrap progress; Orbot reports none. [bridgeMode]
+     * says whether the built-in client is going through bridges.
+     */
+    data class Starting(
+        val source: TorSource,
+        val percent: Int? = null,
+        val bridgeMode: BridgeMode = BridgeMode.OFF
+    ) : TorState
 
     data object WaitingForNetwork : TorState
 
@@ -25,7 +33,7 @@ sealed interface TorState {
 
 internal fun TorRuntimeState.toTorState(): TorState = when {
     ready -> TorState.Connected
-    status == TorRuntimeStatus.STARTING_TOR -> TorState.Starting(source, bootstrapPercent)
+    status == TorRuntimeStatus.STARTING_TOR -> TorState.Starting(source, bootstrapPercent, bridgeMode)
     status == TorRuntimeStatus.WAITING_FOR_NETWORK -> TorState.WaitingForNetwork
     status == TorRuntimeStatus.CHECKING -> TorState.Checking(source)
     source == TorSource.ORBOT -> TorState.WaitingForOrbot

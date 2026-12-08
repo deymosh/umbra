@@ -76,6 +76,7 @@ import com.umbra.app.domain.relay.Relay
 import com.umbra.app.domain.relay.RelayRole
 import com.umbra.app.domain.relay.normalizeRelayUrl
 import com.umbra.app.ui.common.resolve
+import com.umbra.app.ui.components.PendingChangesBar
 import com.umbra.app.ui.components.ChipBadge
 import com.umbra.app.ui.components.ErrorBanner
 import com.umbra.app.ui.components.InfoIcon
@@ -441,50 +442,6 @@ private fun RelayAddError.message(): Int = when (this) {
     RelayAddError.DM_NEEDS_ENCRYPTED_TRANSPORT -> R.string.relay_dm_wss_required
     RelayAddError.ALREADY_LISTED -> R.string.relay_already_listed
     RelayAddError.NOT_ALLOWED_ANONYMOUS -> R.string.relay_anonymous_inbox_dm_disabled
-}
-
-/** "N changes · Discard · Publish", floating above the list while edits wait to be published. */
-@Composable
-internal fun PendingChangesBar(
-    count: Int,
-    isPublishing: Boolean,
-    onDiscard: () -> Unit,
-    onPublish: () -> Unit
-) {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shadowElevation = 8.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = pluralStringResource(R.plurals.relay_pending_changes, count, count),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onDiscard, enabled = !isPublishing) {
-                Text(stringResource(R.string.relay_discard_action))
-            }
-            Button(
-                onClick = onPublish,
-                enabled = !isPublishing,
-                colors = ButtonDefaults.buttonColors(containerColor = UmbraTheme.colors.corona)
-            ) {
-                if (isPublishing) {
-                    LoadingSpinner(size = 16.dp, strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(stringResource(R.string.relay_publish_action))
-            }
-        }
-    }
 }
 
 /**

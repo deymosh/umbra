@@ -3,6 +3,7 @@ package com.umbra.app.data.tor
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.umbra.app.domain.tor.TorNetworkSnapshot
 import com.umbra.app.domain.tor.TorRuntimeState
 import kotlinx.coroutines.flow.StateFlow
 
@@ -17,6 +18,12 @@ interface TorBackend {
     fun start()
 
     fun stop()
+
+    /** See [com.umbra.app.domain.tor.TorRuntimeController.inspect]; null where unsupported. */
+    suspend fun inspect(): TorNetworkSnapshot? = null
+
+    /** See [com.umbra.app.domain.tor.TorRuntimeController.newIdentity]; false where unsupported. */
+    suspend fun newIdentity(): Boolean = false
 }
 
 internal fun Context.hasInternetNetwork(): Boolean {
