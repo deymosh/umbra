@@ -8,7 +8,7 @@
 
 ## Project identity
 
-Umbra is a Nostr client for Android. Its defining constraints are that **all network traffic routes through TOR via Orbot SOCKS5 proxy at 127.0.0.1:9050 — no exceptions, ever**, and that **all content moderation is performed by the user, never enforced by the app** — Umbra is privacy-first and censorship-resistant, matching what Nostr as a protocol is designed to guarantee. It signs events exclusively through Amber (external signer). No private keys are stored on-device in any form.
+Umbra is a Nostr client for Android. Its defining constraints are that **all network traffic routes through TOR — the built-in Tor client (tor-android, in Umbra's own process, the default) or the Orbot app, each a loopback SOCKS5 proxy — no exceptions, ever**, and that **all content moderation is performed by the user, never enforced by the app** — Umbra is privacy-first and censorship-resistant, matching what Nostr as a protocol is designed to guarantee. It signs events exclusively through Amber (external signer). No private keys are stored on-device in any form.
 
 The moderation constraint: muting, NSFW hiding, and feed content filters exist as ordinary user-owned `FeedFilter` state (`domain/feed/FeedFilter.kt`/`FilterDefaults.kt`), editable and fully removable from `FeedConfigScreen`. Defaults exist for a clean out-of-box experience (a starter set of excluded noise hashtags/tags, NSFW hidden by default) but every one of them is a normal editable entry, not a hardcoded app-side rule — a reviewer should flag any new content-hiding logic that isn't built the same way.
 
@@ -36,6 +36,10 @@ Every network request without exception — HTTP, WebSocket, image loading (Coil
 - Coil `ImageLoader` must use the `@Named("tor")` client
 - Media3 `OkHttpDataSource.Factory` must use the `@Named("tor")` client
 - All WebSocket connections to Nostr relays must use the `@Named("tor")` client
+- Exactly one Tor client runs at a time (`data/tor/TorRuntimeManager` over `TorBackend`: `EmbeddedTorRuntime`, `OrbotTorRuntime`), chosen in `TorPreferences` (install-wide, survives logout/wipe); switching stops the old client, which resets `TorProxyConfig`, before the new one starts
+- `TorProxyConfig` accepts Orbot endpoints only on loopback ports 9050/9150 (its STATUS broadcast can be spoofed by any app); the built-in client's port is taken only from Tor's own in-process control connection (`useEmbedded`)
+- While no Tor client is ready, the proxy selector routes to a closed privileged loopback port (`TorProxyConfig.socksAddress()`), never to a default endpoint another app could listen on; relay dials also wait for `TorProxyConfig.isReady`
+- The built-in client never opens extra listeners Umbra doesn't use (`HTTPTunnelPort 0`); a Tor that is down means no traffic — there is no fallback from one client to the other or to a direct connection
 
 **What to flag:**
 - Any `new OkHttpClient()` or `OkHttpClient.Builder()` outside `NetworkModule`
@@ -45,6 +49,7 @@ Every network request without exception — HTTP, WebSocket, image loading (Coil
 - Any `sslSocketFactory` override or `hostnameVerifier { true }` block
 - Any `DownloadManager` usage
 - Any `ImageLoader.Builder()` outside `NetworkModule`
+- Any code that switches Tor clients on its own (e.g. Orbot when the built-in client fails) — only the user's choice does
 
 ### 1.2 Key management
 
@@ -112,7 +117,7 @@ Every URL opened in an external browser must show `ExternalUrlWarningDialog` fir
 - `ExternalUrlWarningDialog` component exists in `ui/components/` — use it everywhere
 - Pattern: `var pendingExternalUrl by remember { mutableStateOf<String?>(null) }` + dialog on non-null
 - Exception: Amber signer intents only — not browser navigation
-- Orbot install fallback must also show the dialog before opening the store
+- Orbot install fallback (Tor gate, when Orbot is the chosen client) must also show the dialog before opening the store
 - `UrlPreviewCard` is the reference implementation — do not modify it
 
 **What to flag:**

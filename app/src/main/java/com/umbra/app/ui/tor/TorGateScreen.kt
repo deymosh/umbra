@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.umbra.app.R
+import com.umbra.app.domain.tor.TorSource
 import com.umbra.app.ui.components.EclipseMark
 import com.umbra.app.ui.components.ExternalUrlWarningDialog
 import com.umbra.app.ui.components.UmbraIcons
@@ -102,25 +105,28 @@ fun TorGateScreen(
     TorGateContent(
         state = state,
         onOpenOrbot = viewModel::openOrbot,
-        onRetry = viewModel::retry
+        onRetry = viewModel::retry,
+        onUseSource = viewModel::useSource
     )
 }
 
 /**
  * The app's front door. One eclipse carries the whole state: its corona breathes dimly while Tor
- * is being reached and ignites to full when the circuit is up — the single orchestrated motion
- * moment in the app. Everything else on the screen stays still.
+ * is being reached, brightens with the built-in client's bootstrap progress and ignites to full
+ * when the circuit is up — the single orchestrated motion moment in the app. Everything else on
+ * the screen stays still.
  */
 @Composable
 fun TorGateContent(
     state: TorState,
     onOpenOrbot: () -> Unit,
     onRetry: () -> Unit,
+    onUseSource: (TorSource) -> Unit,
     modifier: Modifier = Modifier,
     // Snapshot tests pass false: an infinite animation never lets the test clock go idle.
     animate: Boolean = true
 ) {
-    val working = state is TorState.Checking || state is TorState.StartingOrbot
+    val working = state is TorState.Checking || state is TorState.Starting
     val pulse = if (animate && working) {
         val breathing = rememberInfiniteTransition(label = "corona")
         breathing.animateFloat(
@@ -135,8 +141,8 @@ fun TorGateContent(
     val baseIgnition by animateFloatAsState(
         targetValue = when (state) {
             TorState.Connected -> 1f
-            TorState.StartingOrbot -> 0.55f
-            TorState.Checking -> 0.3f
+            is TorState.Starting -> state.percent?.let { 0.3f + 0.6f * it / 100f } ?: 0.55f
+            is TorState.Checking -> 0.3f
             else -> 0.08f
         },
         animationSpec = tween(900, easing = FastOutSlowInEasing),
@@ -172,7 +178,7 @@ fun TorGateContent(
                 contentKey = { it::class },
                 label = "torState"
             ) { current ->
-                TorGateStatus(current, onOpenOrbot = onOpenOrbot, onRetry = onRetry)
+                TorGateStatus(current, onOpenOrbot = onOpenOrbot, onRetry = onRetry, onUseSource = onUseSource)
             }
         }
 
@@ -203,7 +209,8 @@ fun TorGateContent(
 private fun TorGateStatus(
     state: TorState,
     onOpenOrbot: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onUseSource: (TorSource) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -211,12 +218,18 @@ private fun TorGateStatus(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         val (message, tone) = when (state) {
-            TorState.Checking -> stringResource(R.string.tor_checking_orbot) to MaterialTheme.colorScheme.onSurfaceVariant
-            TorState.StartingOrbot -> stringResource(R.string.tor_starting_orbot) to MaterialTheme.colorScheme.onSurfaceVariant
+            is TorState.Checking -> stringResource(
+                if (state.source == TorSource.ORBOT) R.string.tor_checking_orbot else R.string.tor_checking_embedded
+            ) to MaterialTheme.colorScheme.onSurfaceVariant
+            is TorState.Starting -> when {
+                state.source == TorSource.ORBOT -> stringResource(R.string.tor_starting_orbot)
+                state.percent != null -> stringResource(R.string.tor_starting_embedded_percent, state.percent)
+                else -> stringResource(R.string.tor_starting_embedded)
+            } to MaterialTheme.colorScheme.onSurfaceVariant
             TorState.WaitingForNetwork -> stringResource(R.string.tor_waiting_network) to MaterialTheme.colorScheme.onSurface
             TorState.WaitingForOrbot -> stringResource(R.string.tor_waiting_orbot) to MaterialTheme.colorScheme.onSurface
+            TorState.EmbeddedFailed -> stringResource(R.string.tor_gate_error_title) to MaterialTheme.colorScheme.onSurface
             TorState.Connected -> stringResource(R.string.tor_connected) to UmbraTheme.colors.secure
-            is TorState.Error -> stringResource(R.string.tor_gate_error_title) to MaterialTheme.colorScheme.error
         }
         Text(
             text = message,
@@ -224,9 +237,9 @@ private fun TorGateStatus(
             color = tone,
             textAlign = TextAlign.Center
         )
-        if (state is TorState.Error && state.message.isNotBlank()) {
+        if (state is TorState.EmbeddedFailed) {
             Text(
-                text = state.message,
+                text = stringResource(R.string.tor_embedded_failed_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -244,8 +257,17 @@ private fun TorGateStatus(
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
                 ) { Text(stringResource(R.string.retry), style = MaterialTheme.typography.titleSmall) }
+                SwitchSourceButton(R.string.tor_use_embedded) { onUseSource(TorSource.EMBEDDED) }
             }
-            TorState.WaitingForNetwork, is TorState.Error -> {
+            TorState.EmbeddedFailed -> {
+                Button(
+                    onClick = onRetry,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = UmbraTheme.colors.corona)
+                ) { Text(stringResource(R.string.retry), style = MaterialTheme.typography.titleSmall) }
+                SwitchSourceButton(R.string.tor_use_orbot) { onUseSource(TorSource.ORBOT) }
+            }
+            TorState.WaitingForNetwork -> {
                 OutlinedButton(
                     onClick = onRetry,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -255,4 +277,14 @@ private fun TorGateStatus(
             else -> Unit
         }
     }
+}
+
+/** The quiet way out to the other Tor client; the primary action above it stays the retry. */
+@Composable
+private fun SwitchSourceButton(label: Int, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+    ) { Text(stringResource(label), style = MaterialTheme.typography.titleSmall) }
 }

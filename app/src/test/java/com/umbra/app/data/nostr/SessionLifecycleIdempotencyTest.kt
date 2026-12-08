@@ -1,7 +1,7 @@
 package com.umbra.app.data.nostr
 
 import android.content.Context
-import com.umbra.app.data.tor.TorRuntimeManager
+import com.umbra.app.data.tor.OrbotTorRuntime
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -12,7 +12,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * Start/stop idempotency for [TorRuntimeManager]: two starts must not each register a receiver
+ * Start/stop idempotency for [OrbotTorRuntime]: two starts must not each register a receiver
  * and each launch a maintenance loop, and stop must fully undo one start. Robolectric supplies
  * the Application context its receiver/callback registration paths need (plain JVM stubs return
  * null, which the constructor's null check rejects).
@@ -23,13 +23,13 @@ class SessionLifecycleIdempotencyTest {
 
     // The real check (not a fake): with no Orbot running, its local socket probe fails fast
     // (connection refused on 127.0.0.1:9050), never blocking these scenarios' assertions.
-    private fun manager(): TorRuntimeManager = TorRuntimeManager(
+    private fun manager(): OrbotTorRuntime = OrbotTorRuntime(
         context = RuntimeEnvironment.getApplication() as Context,
-        orBotCheck = OrBotConnectivityCheck()
+        torSocksProbe = TorSocksProbe()
     )
 
-    private fun field(manager: TorRuntimeManager, name: String): Any? =
-        TorRuntimeManager::class.java.getDeclaredField(name).apply { isAccessible = true }.get(manager)
+    private fun field(manager: OrbotTorRuntime, name: String): Any? =
+        OrbotTorRuntime::class.java.getDeclaredField(name).apply { isAccessible = true }.get(manager)
 
     @Test
     fun `given two sequential starts when the maintenance loop runs then exactly one loop is launched`() {

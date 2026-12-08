@@ -30,7 +30,10 @@ val prepareRobolectricRuntime by tasks.registering(Sync::class) {
 android {
     namespace = "com.umbra.app"
     compileSdk {
-        version = release(37)
+        // Minor API level 2: tor-android's AAR metadata requires compiling against 37.2.
+        version = release(37) {
+            minorApiLevel = 2
+        }
     }
 
     defaultConfig {
@@ -187,6 +190,7 @@ dependencies {
     implementation(libs.bundles.media3)
     implementation(libs.bouncycastle.bcprov)
     implementation(libs.zetetic.sqlcipher)
+    implementation(libs.tor.android)
     implementation(libs.androidx.exifinterface)
 
     testImplementation(libs.junit)

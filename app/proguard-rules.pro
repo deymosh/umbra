@@ -47,3 +47,8 @@
 # whichever package the native layer actually binds against.
 -keep class net.zetetic.database.sqlcipher.** { *; }
 -keepclassmembers class net.zetetic.database.sqlcipher.** { *; }
+
+# tor-android's JNI layer reads TorService's private fields (torConfiguration, torControlFd) and
+# binds its native methods by name; R8 would otherwise strip the "unused" fields and rename the
+# rest, crashing the embedded Tor at its first native call in a minified build.
+-keep class org.torproject.jni.** { *; }

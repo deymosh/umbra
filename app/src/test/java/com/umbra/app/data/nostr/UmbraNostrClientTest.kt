@@ -21,7 +21,7 @@ import org.junit.Test
  * superseded-socket identity check in `onWebSocketOpen` (RelayMessageHandling.kt) and the
  * per-relay in-flight dial guard in [UmbraNostrClient.connect] -- with no transport call and no
  * relay dial. The client is constructed the same way [RelayWebSocketListenerTest] already does (a
- * real [OkHttpClient] and [OrBotConnectivityCheck], neither ever asked to perform I/O here), and
+ * real [OkHttpClient] and [TorSocksProbe], neither ever asked to perform I/O here), and
  * the only host literal anywhere in this file is the reserved, non-resolvable `relay.invalid`.
  */
 class UmbraNostrClientTest {
@@ -30,7 +30,7 @@ class UmbraNostrClientTest {
 
     private fun subject() = UmbraNostrClient(
         OkHttpClient(),
-        OrBotConnectivityCheck(),
+        TorSocksProbe(),
         com.umbra.app.data.crypto.ThrowawayAuthSignerImpl()
     )
 
@@ -156,7 +156,7 @@ class UmbraNostrClientTest {
             // url, and it is blocked inside closeRelaySocket's webSocket.close() call). A second
             // concurrent connect() for the same url must no-op instead of continuing past the
             // guard -- this is the assertion that fails if dialingRelays' guard is removed, since
-            // an unguarded second dial would otherwise reach closeRelaySocket/orBotCheck and emit
+            // an unguarded second dial would otherwise reach closeRelaySocket/torSocksProbe and emit
             // its own CONNECTING/NETWORK issue for this url.
             client.connect(testRelayUrl)
 
@@ -184,7 +184,7 @@ class UmbraNostrClientTest {
         }
         val client = UmbraNostrClient(
             OkHttpClient(),
-            OrBotConnectivityCheck(),
+            TorSocksProbe(),
             com.umbra.app.data.crypto.ThrowawayAuthSignerImpl(),
             blockedRelays = blocked
         )
@@ -210,7 +210,7 @@ class UmbraNostrClientTest {
         }
         val client = UmbraNostrClient(
             OkHttpClient(),
-            OrBotConnectivityCheck(),
+            TorSocksProbe(),
             com.umbra.app.data.crypto.ThrowawayAuthSignerImpl(),
             blockedRelays = blocked
         )

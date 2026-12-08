@@ -5,8 +5,9 @@ import android.content.Intent
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.umbra.app.domain.preferences.TorPreferences
 import com.umbra.app.domain.tor.TorRuntimeController
-import com.umbra.app.domain.tor.TorRuntimeStatus
+import com.umbra.app.domain.tor.TorSource
 import com.umbra.app.util.logging.UmbraLog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -24,7 +25,8 @@ import javax.inject.Inject
 class TorGateViewModel @Inject constructor(
     // Application context is needed to resolve package launch/store intents safely from ViewModel side effects.
     @ApplicationContext private val context: Context,
-    private val torRuntimeManager: TorRuntimeController
+    private val torRuntimeManager: TorRuntimeController,
+    private val torPreferences: TorPreferences
 ) : ViewModel() {
 
     companion object {
@@ -38,16 +40,8 @@ class TorGateViewModel @Inject constructor(
     val sideEffects: SharedFlow<TorSideEffect> = _sideEffects.asSharedFlow()
 
     val state: StateFlow<TorState> = torRuntimeManager.state
-        .map { runtimeState ->
-            when {
-                runtimeState.ready -> TorState.Connected
-                runtimeState.status == TorRuntimeStatus.STARTING_TOR -> TorState.StartingOrbot
-                runtimeState.status == TorRuntimeStatus.WAITING_FOR_NETWORK -> TorState.WaitingForNetwork
-                runtimeState.status == TorRuntimeStatus.CHECKING -> TorState.Checking
-                else -> TorState.WaitingForOrbot
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TorState.Checking)
+        .map { it.toTorState() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), torRuntimeManager.state.value.toTorState())
 
     init {
         torRuntimeManager.start()
@@ -56,6 +50,11 @@ class TorGateViewModel @Inject constructor(
     fun retry() {
         torRuntimeManager.stop()
         torRuntimeManager.start()
+    }
+
+    /** Switches the Tor client; the runtime stops the current one and starts the chosen one. */
+    fun useSource(source: TorSource) {
+        torPreferences.setTorSource(source)
     }
 
     fun openOrbot() {

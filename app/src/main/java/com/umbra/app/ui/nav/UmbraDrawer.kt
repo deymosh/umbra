@@ -155,7 +155,7 @@ fun UmbraDrawerContent(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = stringResource(R.string.drawer_title_orbot_powered),
+                        text = stringResource(R.string.drawer_title_tor_powered),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

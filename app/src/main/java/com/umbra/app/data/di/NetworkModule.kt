@@ -17,7 +17,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.IOException
-import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ProxySelector
 import java.net.SocketAddress
@@ -83,7 +82,9 @@ object NetworkModule {
             )
             .proxySelector(object : ProxySelector() {
                 override fun select(uri: URI?): MutableList<Proxy> {
-                    val address = InetSocketAddress(TorProxyConfig.host, TorProxyConfig.port)
+                    // Fails closed while no Tor client is ready: the endpoint then points at a
+                    // port no app can listen on, never at a default another app could own.
+                    val address = TorProxyConfig.socksAddress()
                     return mutableListOf(Proxy(Proxy.Type.SOCKS, address))
                 }
 

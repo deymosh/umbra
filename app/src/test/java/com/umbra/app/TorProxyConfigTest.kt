@@ -47,4 +47,38 @@ class TorProxyConfigTest {
         assertEquals("localhost", TorProxyConfig.host)
         assertEquals(9150, TorProxyConfig.port)
     }
+
+    @Test
+    fun `given_embeddedPort_when_using_then_loopbackOnThatPortIsReady`() {
+        val updated = TorProxyConfig.useEmbedded(43117)
+
+        assertTrue(updated)
+        assertTrue(TorProxyConfig.isReady)
+        assertEquals(TorProxyConfig.DEFAULT_HOST, TorProxyConfig.host)
+        assertEquals(43117, TorProxyConfig.port)
+    }
+
+    @Test
+    fun `given_privilegedOrOutOfRangePort_when_usingEmbedded_then_failsClosed`() {
+        assertFalse(TorProxyConfig.useEmbedded(0))
+        assertFalse(TorProxyConfig.useEmbedded(-1))
+        assertFalse(TorProxyConfig.useEmbedded(80))
+        assertFalse(TorProxyConfig.useEmbedded(70000))
+        assertFalse(TorProxyConfig.isReady)
+    }
+
+    @Test
+    fun `given_noReadyClient_when_routing_then_proxyIsAClosedLoopbackPort`() {
+        val address = TorProxyConfig.socksAddress()
+
+        assertEquals(TorProxyConfig.DEFAULT_HOST, address.hostString)
+        assertEquals(TorProxyConfig.CLOSED_PORT, address.port)
+    }
+
+    @Test
+    fun `given_readyClient_when_routing_then_proxyIsItsEndpoint`() {
+        TorProxyConfig.useEmbedded(43117)
+
+        assertEquals(43117, TorProxyConfig.socksAddress().port)
+    }
 }

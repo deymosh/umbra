@@ -28,13 +28,13 @@ initiative just because a change touches UI code.
   commands (`avd-start`, `install`, `launch`, `screenshot`, ...) won't work at
   all — but **Direct invocation** below still does, since it's plain Gradle with
   no emulator dependency.
-- **Orbot must be installed on the device/emulator.** Umbra hard-gates all
-  network traffic on Tor (`AUDIT.md`/`CLAUDE.md`: "no exceptions, no plaintext
-  fallback") — without Orbot the app sits forever on its "Orbot is starting.
-  Connecting to TOR…" splash. The dev AVD used while authoring this skill
-  (`Medium_Phone_API_36`) already has `org.torproject.android` installed —
-  confirmed via `adb shell pm list packages | grep orbot`. If you're on a fresh
-  AVD, install Orbot's APK before expecting the feed to render.
+- **Tor is built in; Orbot is optional.** Umbra hard-gates all network traffic
+  on Tor (`AUDIT.md`/`CLAUDE.md`: "no exceptions, no plaintext fallback"). By
+  default it starts its own Tor client (tor-android, x86_64 included, so
+  emulators work) and the gate shows "Connecting to Tor · N%" until a circuit
+  is up — a first bootstrap can take 10–60 s. Orbot is only needed when
+  Settings → Tor (or the gate's "Use Orbot instead") selects it; the dev AVD
+  (`Medium_Phone_API_36`) has `org.torproject.android` installed for that.
 
 ## Direct invocation (primary path — no emulator needed)
 
@@ -169,13 +169,13 @@ processes, and neither shuts itself down promptly on its own:
   `driver.sh` sets this at the top of the file — every subcommand in it is
   safe by construction, but if you're running raw `adb` commands yourself
   outside the driver, you'll hit this.
-- **The app is a hard Tor gate, not a soft one.** On a device without Orbot,
-  Umbra doesn't degrade to some offline/demo state — it sits on the "Orbot is
-  starting. Connecting to TOR…" splash indefinitely. If a screenshot shows
-  only that splash after 15+ seconds, the fix is installing Orbot, not
-  waiting longer.
-- **Cold start takes longer than you'd guess.** Even with Orbot already
-  running, the first screenshot after `launch` may still show the splash;
+- **The app is a hard Tor gate, not a soft one.** Without Tor, Umbra doesn't
+  degrade to some offline/demo state — it stays on the gate. With the built-in
+  client, a percentage that keeps rising means wait; "Couldn't reach Tor" means
+  the emulator's network blocks or lacks Tor (check `adb shell ping`), and
+  "Orbot isn't running" means Orbot is the chosen client and isn't started.
+- **Cold start takes longer than you'd guess.** Even with Tor already
+  bootstrapped, the first screenshot after `launch` may still show the splash;
   it took roughly 8s from `am start` to a rendered feed with images during
   this session's run. `driver.sh launch` doesn't block on this — sleep
   before your first `screenshot`.
@@ -234,9 +234,10 @@ processes, and neither shuts itself down promptly on its own:
   override installation location`**: emulator `/data` partition is nearly
   full (a replace-install needs room for old+new APK at once). Run
   `driver.sh reinstall` instead of `install`.
-- **Screenshot shows only the "umbra" wordmark + "Orbot is starting..."**:
-  Orbot isn't installed/running on this device. `adb shell pm list packages
-  | grep orbot` to check; install Orbot's APK if missing.
+- **Screenshot shows only the "umbra" wordmark + "Orbot is building a Tor
+  circuit…"**: Orbot is the chosen client but isn't installed/running.
+  `adb shell pm list packages | grep orbot` to check; install Orbot's APK or
+  switch to built-in Tor on the gate.
 
 ## Signing in / approving with Amber
 

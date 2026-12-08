@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Umbra</string>
-    <string name="drawer_title_orbot_powered">Private by default, through Orbot</string>
+    <string name="drawer_title_tor_powered">Private by default, through Tor</string>
     <string name="profile_image_cd">Profile image</string>
     <string name="copy_hex_toast">Hex copied</string>
     <string name="copy_npub_toast">npub copied</string>
@@ -103,6 +103,13 @@
     <string name="tor_waiting_network">You\'re offline. Umbra will connect through Tor as soon as there\'s a network.</string>
     <string name="tor_waiting_orbot">Orbot isn\'t running. Open it and tap Start, then come back.</string>
     <string name="tor_open_orbot">Open Orbot</string>
+    <string name="tor_checking_embedded">Starting Tor…</string>
+    <string name="tor_starting_embedded">Connecting to Tor…</string>
+    <string name="tor_starting_embedded_percent">Connecting to Tor · %1$d%%</string>
+    <string name="tor_embedded_failed_body">Tor isn\'t making progress. If your network blocks Tor, Orbot with bridges can get through.</string>
+    <string name="tor_use_orbot">Use Orbot instead</string>
+    <string name="tor_use_embedded">Use built-in Tor instead</string>
+    <string name="tor_not_ready">Tor isn\'t connected yet.</string>
     <string name="retry">Try again</string>
     <string name="tor_connected">Connected through Tor</string>
     <string name="dismiss">Dismiss</string>
@@ -403,6 +410,10 @@
     <string name="settings_appearance_title">Theme</string>
     <string name="settings_appearance_subtitle">Choose a color palette</string>
 
+    <string name="settings_tor_title">Tor</string>
+    <string name="settings_tor_option_embedded">Built-in (recommended)</string>
+    <string name="settings_tor_option_orbot">Orbot app</string>
+    <string name="settings_tor_explainer">Built-in Tor runs inside Umbra. Orbot is a separate app that can use bridges where Tor is blocked. Either way, nothing leaves your phone outside Tor.</string>
     <string name="settings_relay_auth_title">Sign in to other relays</string>
     <string name="settings_relay_auth_option_throwaway">With a throwaway key (recommended)</string>
     <string name="settings_relay_auth_option_own_key">With your key</string>
@@ -691,7 +702,7 @@
     <string name="error_relay_subscription_limit">%1$s has too many open subscriptions — reducing to essential channels: %2$s</string>
     <string name="error_relay_duplicate_subscription">%1$s rejected a reused subscription id — switching to fresh ids for it: %2$s</string>
     <string name="error_relay_negentropy_unsupported">%1$s has NIP-77 sync disabled — no longer attempting it: %2$s</string>
-    <string name="error_tor_circuits_likely_dead">Tor reports ready, but connections keep failing across multiple relays. Try restarting Orbot.</string>
+    <string name="error_tor_circuits_likely_dead">Tor reports ready, but connections keep failing across multiple relays. Switching between built-in Tor and Orbot in Settings restarts it.</string>
     <string name="info_tor_circuits_recovered">Tor circuits recovered — reconnecting relays.</string>
     <string name="error_relay_unknown">%1$s: unexpected status.</string>
     <string name="error_relay_unknown_with_detail">%1$s: %2$s</string>
