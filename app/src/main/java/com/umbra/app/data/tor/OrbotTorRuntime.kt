@@ -10,10 +10,10 @@ import android.net.NetworkCapabilities
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.umbra.app.TorProxyConfig
-import com.umbra.app.data.nostr.OrBotConnectivityCheck
-import com.umbra.app.domain.tor.TorRuntimeController
+import com.umbra.app.data.nostr.TorSocksProbe
 import com.umbra.app.domain.tor.TorRuntimeState
 import com.umbra.app.domain.tor.TorRuntimeStatus
+import com.umbra.app.domain.tor.TorSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,20 +32,21 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Manages the Tor runtime lifecycle and state, integrating with Orbot and system connectivity.
- * Handles Tor startup, status monitoring, and exposes state via StateFlow.
+ * Reaches Tor through the Orbot app: asks Orbot to start, follows its STATUS broadcasts and probes
+ * its SOCKS port. Only listens while it is the chosen [TorSource] (see [TorRuntimeManager]).
  */
 @Singleton
-class TorRuntimeManager @Inject constructor(
+class OrbotTorRuntime @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val orBotCheck: OrBotConnectivityCheck
-) : TorRuntimeController {
+    private val torSocksProbe: TorSocksProbe
+) : TorBackend {
     companion object {
         private const val TAG = "UmbraTorRuntime"
         private const val ORBOT_PACKAGE = "org.torproject.android"
         private const val ACTION_START = "org.torproject.android.intent.action.START"
         private const val ACTION_STATUS = "org.torproject.android.intent.action.STATUS"
         private const val EXTRA_PACKAGE_NAME = "org.torproject.android.intent.extra.PACKAGE_NAME"
+        private const val EXTRA_SERVICE_PACKAGE_NAME = "org.torproject.android.intent.extra.SERVICE_PACKAGE_NAME"
         private const val EXTRA_STATUS = "org.torproject.android.intent.extra.STATUS"
         private const val EXTRA_SOCKS_HOST = "org.torproject.android.intent.extra.SOCKS_PROXY_HOST"
         private const val EXTRA_SOCKS_PORT = "org.torproject.android.intent.extra.SOCKS_PROXY_PORT"
@@ -59,7 +60,7 @@ class TorRuntimeManager @Inject constructor(
         // STOPPING/OFF broadcast in every Orbot version/flow. Without a fallback, a manual
         // Orbot-side disconnect while ready=true would never be noticed: nothing re-verifies
         // readiness once it's set, so the dot would stay green indefinitely against a dead
-        // proxy. isOrBotAvailable() is a local 127.0.0.1:9050 socket connect (OrBotConnectivityCheck) —
+        // proxy. isProxyReachable() is a local 127.0.0.1:9050 socket connect (TorSocksProbe) —
         // microseconds when Orbot is healthy, so this isn't a UI-lag concern at any reasonable
         // interval. Matched to REQUEST_START_EVERY_MS (this check only actually runs on
         // maintenanceJob's own tick, so anything below that wouldn't fire any faster anyway) —
@@ -78,15 +79,7 @@ class TorRuntimeManager @Inject constructor(
      */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val logger = UmbraLog.tag(TAG)
-    private val _state = MutableStateFlow(
-        TorRuntimeState(
-            status = TorRuntimeStatus.CHECKING,
-            networkAvailable = false,
-            host = TorProxyConfig.DEFAULT_HOST,
-            port = TorProxyConfig.DEFAULT_PORT,
-            ready = false
-        )
-    )
+    private val _state = MutableStateFlow(initialState())
     /**
      * Exposes the current Tor runtime state as a StateFlow.
      */
@@ -139,7 +132,7 @@ class TorRuntimeManager @Inject constructor(
                         // right now. A direct socket probe of the SOCKS endpoint (the same check
                         // used to detect Orbot going away below) catches that immediately instead
                         // of waiting on a broadcast that may never come.
-                        if (orBotCheck.isOrBotAvailable()) {
+                        if (torSocksProbe.isProxyReachable()) ifStillRunning {
                             TorProxyConfig.update(TorProxyConfig.host, TorProxyConfig.port)
                             startingSinceMs = null
                             updateState(
@@ -160,7 +153,7 @@ class TorRuntimeManager @Inject constructor(
                         lastLivenessCheckMs = now
                         // Blocking call, but this scope runs on Dispatchers.IO already — no
                         // separate withContext needed.
-                        if (!orBotCheck.isOrBotAvailable()) {
+                        if (!torSocksProbe.isProxyReachable()) ifStillRunning {
                             logger.d { "Liveness probe failed while ready — Orbot went away without a STATUS broadcast" }
                             TorProxyConfig.reset()
                             startingSinceMs = null
@@ -198,18 +191,52 @@ class TorRuntimeManager @Inject constructor(
         }
     }
 
+    /**
+     * Runs [block] under [lifecycleLock] only if this maintenance loop is still the running one. The
+     * SOCKS probe blocks for up to seconds, so its result can arrive after [stop] reset the proxy
+     * (and another Tor client took over); acting on it then would point traffic back at Orbot.
+     */
+    private inline fun CoroutineScope.ifStillRunning(block: () -> Unit) = synchronized(lifecycleLock) {
+        if (started && maintenanceJob === coroutineContext[Job]) block()
+    }
+
     override fun stop() = synchronized(lifecycleLock) {
         started = false
         maintenanceJob?.cancel()
         maintenanceJob = null
         unregisterStatusReceiver()
         unregisterNetworkCallback()
+        // The next start() re-detects Orbot from scratch; meanwhile nothing may keep using a
+        // proxy this runtime no longer watches (the other source may be taking over).
+        startingSinceMs = null
+        lastLivenessCheckMs = 0L
+        TorProxyConfig.reset()
+        _state.value = initialState()
     }
+
+    private fun initialState() = TorRuntimeState(
+        status = TorRuntimeStatus.CHECKING,
+        networkAvailable = false,
+        host = TorProxyConfig.DEFAULT_HOST,
+        port = TorProxyConfig.DEFAULT_PORT,
+        ready = false,
+        source = TorSource.ORBOT
+    )
 
     private fun registerStatusReceiver() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
+                synchronized(lifecycleLock) { handleStatus(intent) }
+            }
+
+            private fun handleStatus(intent: Intent) {
+                // A broadcast already queued when stop() unregistered this receiver must not
+                // touch the proxy another Tor client may now own.
+                if (statusReceiver !== this) return
                 if (intent.action != ACTION_STATUS) return
+                // The built-in client's TorService sends the same action to this package; its
+                // status says nothing about Orbot.
+                if (intent.getStringExtra(EXTRA_SERVICE_PACKAGE_NAME) == context.packageName) return
 
                 val status = intent.getStringExtra(EXTRA_STATUS) ?: return
                 when (status) {
@@ -355,12 +382,7 @@ class TorRuntimeManager @Inject constructor(
         }
     }
 
-    private fun isNetworkAvailable(): Boolean {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val active = cm.activeNetwork ?: return false
-        val capabilities = cm.getNetworkCapabilities(active) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
+    private fun isNetworkAvailable(): Boolean = context.hasInternetNetwork()
 
     private fun requestOrbotStart() {
         runCatching {
@@ -409,7 +431,8 @@ class TorRuntimeManager @Inject constructor(
                 networkAvailable = networkAvailable,
                 host = host,
                 port = port,
-                ready = ready
+                ready = ready,
+                source = TorSource.ORBOT
             )
         }
     }

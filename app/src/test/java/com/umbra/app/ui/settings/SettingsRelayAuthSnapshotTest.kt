@@ -3,6 +3,7 @@ package com.umbra.app.ui.settings
 import android.app.Application
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.umbra.app.domain.relay.RelayAuthMode
+import com.umbra.app.domain.tor.TorSource
 import com.umbra.app.ui.snapshot.PHONE
 import com.umbra.app.ui.snapshot.SNAPSHOT_SDK
 import com.umbra.app.ui.snapshot.snapshot
@@ -16,7 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Snapshots for the relay-AUTH settings row (inside SettingsContent, with the mode's chosen
- * option reflected in the subtitle) and the selection dialog itself. See docs/UI_SNAPSHOTS.md.
+ * option reflected in the subtitle) and the selection dialogs (relay AUTH, Tor client). See docs/UI_SNAPSHOTS.md.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -41,6 +42,15 @@ class SettingsRelayAuthSnapshotTest {
     fun relayAuthModeDialog() = composeRule.snapshotScreen("Settings_relay_auth_dialog") {
         RelayAuthModePickerDialog(
             current = RelayAuthMode.THROWAWAY_KEY,
+            onSelect = {},
+            onDismiss = {}
+        )
+    }
+
+    @Test
+    fun torSourceDialog() = composeRule.snapshotScreen("Settings_tor_source_dialog") {
+        TorSourcePickerDialog(
+            current = TorSource.EMBEDDED,
             onSelect = {},
             onDismiss = {}
         )

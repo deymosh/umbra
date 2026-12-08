@@ -96,7 +96,7 @@ internal fun scanEventFrame(text: String): ScannedEventFrame? {
 @Singleton
 class UmbraNostrClient @Inject constructor(
     @Named("tor") protected val torClient: OkHttpClient,
-    protected val orBotCheck: OrBotConnectivityCheck,
+    protected val torSocksProbe: TorSocksProbe,
     internal val throwawayAuthSigner: ThrowawayAuthSignerImpl,
     internal val trafficMeter: TrafficMeter = TrafficMeter(),
     private val blockedRelays: BlockedRelaysRepository = BlockedRelaysRepository.NONE
@@ -465,7 +465,9 @@ class UmbraNostrClient @Inject constructor(
 
             val isOnion = relayUrl.contains(".onion")
 
-            if (!orBotCheck.isOrBotAvailable()) {
+            // Ready first: until a Tor client is, the proxy is a closed port by design, even if
+            // something else answers on the default endpoint the probe would otherwise check.
+            if (!TorProxyConfig.isReady || !torSocksProbe.isProxyReachable()) {
                 // Growing delay, not a flat 1s retry — this isn't the relay's fault, but a flat retry
                 // for every enabled relay every second for as long as Orbot stays down is exactly the
                 // "hammering a dead proxy" pattern a transport-level gate should avoid. Kept separate

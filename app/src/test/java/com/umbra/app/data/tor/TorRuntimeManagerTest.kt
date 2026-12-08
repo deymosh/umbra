@@ -1,0 +1,86 @@
+package com.umbra.app.data.tor
+
+import com.umbra.app.domain.tor.TorRuntimeState
+import com.umbra.app.domain.tor.TorRuntimeStatus
+import com.umbra.app.domain.tor.TorSource
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TorRuntimeManagerTest {
+
+    private class FakeBackend(source: TorSource) : TorBackend {
+        val events = mutableListOf<String>()
+        override val state = MutableStateFlow(
+            TorRuntimeState(TorRuntimeStatus.CHECKING, networkAvailable = true, host = "127.0.0.1", port = 9050, ready = false, source = source)
+        )
+        override fun start() { events += "start" }
+        override fun stop() { events += "stop" }
+    }
+
+    private val embedded = FakeBackend(TorSource.EMBEDDED)
+    private val orbot = FakeBackend(TorSource.ORBOT)
+    private val source = MutableStateFlow(TorSource.EMBEDDED)
+
+    private fun kotlinx.coroutines.test.TestScope.manager() = TorRuntimeManager(
+        backendFor = { if (it == TorSource.ORBOT) orbot else embedded },
+        source = source as StateFlow<TorSource>,
+        scope = backgroundScope
+    )
+
+    @Test
+    fun `given the embedded source when started then only the embedded backend runs`() = runTest {
+        val manager = manager()
+        manager.start()
+        runCurrent()
+
+        assertEquals(listOf("start"), embedded.events)
+        assertEquals(emptyList<String>(), orbot.events)
+        assertEquals(TorSource.EMBEDDED, manager.state.value.source)
+    }
+
+    @Test
+    fun `given a running runtime when the source switches then the old backend stops before the new one starts`() = runTest {
+        val manager = manager()
+        manager.start()
+        runCurrent()
+
+        source.value = TorSource.ORBOT
+        runCurrent()
+
+        assertEquals(listOf("start", "stop"), embedded.events)
+        assertEquals(listOf("start"), orbot.events)
+        assertEquals(TorSource.ORBOT, manager.state.value.source)
+    }
+
+    @Test
+    fun `given a stopped runtime when the source switches then nothing starts until start`() = runTest {
+        val manager = manager()
+        runCurrent()
+
+        source.value = TorSource.ORBOT
+        runCurrent()
+        assertEquals(emptyList<String>(), orbot.events)
+
+        manager.start()
+        assertEquals(listOf("start"), orbot.events)
+        assertEquals(emptyList<String>(), embedded.events)
+    }
+
+    @Test
+    fun `given the active backend changes state then the runtime state follows it`() = runTest {
+        val manager = manager()
+        manager.start()
+        runCurrent()
+
+        embedded.state.value = embedded.state.value.copy(status = TorRuntimeStatus.READY, ready = true)
+        runCurrent()
+
+        assertEquals(true, manager.state.value.ready)
+    }
+}

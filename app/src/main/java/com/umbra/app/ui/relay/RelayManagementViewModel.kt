@@ -281,7 +281,7 @@ class RelayManagementViewModel @Inject constructor(
  * layer. Tor and signing reuse the app's existing wording; the rest are relay-management specific.
  */
 private fun RelayManagementResult.Transport.toUiMessage(): UiMessage = when (cause) {
-    RelayManagementCause.TorNotReady -> UiMessage.Res(R.string.tor_waiting_orbot)
+    RelayManagementCause.TorNotReady -> UiMessage.Res(R.string.tor_not_ready)
     RelayManagementCause.RelayBlocked -> UiMessage.Res(R.string.relay_blocked_no_contact)
     RelayManagementCause.SigningCancelled -> UiMessage.Res(R.string.error_amber_sign_cancelled)
     RelayManagementCause.UnparseableResponse -> UiMessage.Res(R.string.relay_management_error_bad_response)

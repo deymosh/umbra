@@ -345,8 +345,8 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
 
     // Once the user has reached the feed at least once this process, a later Tor/Orbot blip
     // (a missed liveness probe, Orbot rebuilding circuits, a momentary network drop) must not
-    // yank them back through the TorGate splash and blow away their nav stack — TorRuntimeManager
-    // already keeps retrying Orbot on its own (see requestOrbotStart's maintenance loop /
+    // yank them back through the TorGate splash and blow away their nav stack — the Tor runtime
+    // already keeps retrying on its own (see requestOrbotStart's maintenance loop /
     // LIVENESS_CHECK_INTERVAL_MS probe), and FeedViewModel.observeTorRuntimeState already reflects
     // live Tor state in the feed's status dot independent of navigation. This flag scopes the
     // force-navigate-to-TorGate behavior below to the initial bootstrap only.
@@ -358,13 +358,16 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
         if (inShell) hasReachedFeedOnce = true
     }
 
-    LaunchedEffect(appInForeground, torState, currentRoute, startDestination, hasReachedFeedOnce) {
+    // Keyed on whether Tor is connected, not on the state itself: the built-in client publishes a
+    // new state for every bootstrap percent, and a retry per state change would restart Tor before
+    // it could ever finish bootstrapping. Retrying on foreground/route changes is enough.
+    val torReady = torState is TorState.Connected
+    LaunchedEffect(appInForeground, torReady, currentRoute, startDestination, hasReachedFeedOnce) {
         if (!appInForeground) return@LaunchedEffect
         if (startDestination != Screen.TorGate.route) return@LaunchedEffect
         if (currentRoute == Screen.Login.route) return@LaunchedEffect
         if (hasReachedFeedOnce) return@LaunchedEffect
 
-        val torReady = torState is TorState.Connected
         if (torReady) return@LaunchedEffect
 
         torGateViewModel.retry()
