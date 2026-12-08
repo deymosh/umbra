@@ -150,12 +150,15 @@ Not yet: pull to refresh on profiles, whose collapsing header needs its own indi
 Not UX phases, but they change what the user sets up before the first note loads. Neither may add
 a plaintext path: if the chosen anonymity network is down, Umbra stays offline.
 
-- **Embedded Tor as an alternative to Orbot.** Run a Tor client inside the app so it works
-  without a second app installed, with Orbot kept as a choice (Amethyst offers both, an internal
-  Tor and Orbot; check how it embeds Tor before picking a library). The library must be free of
-  Google services and reproducible to build. This widens the "Tor via Orbot's SOCKS proxy" rule in
-  `AUDIT.md`/`CLAUDE.md` to "Tor via Orbot or the embedded client" and changes what the Tor gate
-  screen checks; the single Tor `OkHttpClient` stays the only network path.
+- ✅ **Built-in Tor, Orbot as an option.** Guardian Project's tor-android (C Tor, BSD,
+  reproducible, no Google services) runs in Umbra's process and is the default; Settings → Tor
+  and the Tor screen switch to Orbot. The Tor screen shows bootstrap progress; a built-in Tor that
+  makes no progress for a minute offers Retry or Orbot. Chosen over kmp-tor (older Tor, legacy
+  native packaging) and Arti (no production Android build; Amethyst builds its own). One universal
+  APK.
+- **Bridges for the built-in client.** Pluggable transports (obfs4/webtunnel via lyrebird,
+  Snowflake) and a bridge-lines setting, so the built-in client works where Tor is blocked without
+  Orbot. Needs the transport binaries shipped beside libtor and a settings screen for bridge lines.
 - **I2P relays.** I2P is a separate anonymity network with its own hidden services (`.i2p`
   addresses). Clearnet relays reached through I2P depend on a few volunteer outproxies, so the
   realistic first step is reaching relays hosted *on* I2P through a local I2P router's proxy (for

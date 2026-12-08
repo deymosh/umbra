@@ -87,7 +87,7 @@ Umbra does NOT protect against:
 ### Current limitations
 
 - **Android 8.0+ only** — Older devices not supported
-- **Requires Orbot** — No TOR, no network connections (by design)
+- **Tor only** — Built-in Tor by default, Orbot as an option; no Tor, no network connections (by design). The built-in client has no bridges yet: on networks that block Tor, use Orbot with bridges
 - **Amber required for signing** — Read-only mode only for anonymous browsing
 - **End-to-end DM encryption is still incomplete** — Umbra has NIP-17 transport and relay-list scaffolding, but the full NIP-44/NIP-59 encrypted messaging UX is not yet shipped and relay operators can still observe metadata/content conventions unless the application-level pipeline is complete
 

@@ -41,7 +41,7 @@ If you are logged in as a user:
 
 ### All network goes through TOR
 
-- Every network request (HTTP, WebSocket, image loading, video streaming) routes through Orbot's SOCKS5 proxy at `127.0.0.1:9050`
+- Every network request (HTTP, WebSocket, image loading, video streaming) routes through Tor: the built-in Tor client running inside Umbra (default) or the Orbot app, each a SOCKS5 proxy on the phone's loopback address
 - **No fallback:** If Tor is not running, Umbra makes no network connections
 - **No DNS leaks:** Hostnames are resolved inside the Tor network, not on your device
 - Relay operators see only a Tor exit node IP, never your real IP
@@ -95,7 +95,7 @@ All crash reports and error handling happen locally.
 Umbra requests the following Android permissions:
 
 - **INTERNET** — Required for Nostr relay connections
-- **CHANGE_NETWORK_STATE** — Required to check Tor connectivity status (via Orbot)
+- **CHANGE_NETWORK_STATE** — Required to check Tor connectivity status (of the built-in Tor client or Orbot)
 
 Umbra does NOT request:
 - `READ_CONTACTS` — You manage follows manually

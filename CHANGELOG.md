@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Built-in Tor: Umbra now runs its own Tor client (Guardian Project's tor-android, the engine inside Orbot) and uses it by default, so a fresh install needs no second app. The Tor screen shows the bootstrap percentage on the eclipse as it connects. Orbot stays available: Settings → Tor switches between the two, and the Tor screen offers the other one when the chosen client can't connect. There is still no fallback outside Tor, and Umbra never switches clients on its own
+- Settings → Tor, an install-wide choice that logout and panic wipe keep
+
+### Changed
+
+- The APK grows from about 15 MB to about 42 MB: it carries Tor for arm64, armv7 and x86_64 (without the GeoIP databases, which Umbra doesn't use)
+
 ## [0.2.0] - 2026-12-08
 
 Upgrading from 0.1.0: the encrypted database's layout changed without a migration, so uninstall 0.1.0 and install 0.2.0 fresh (your profile, lists and relay lists come back from your relays when you sign in again; on-device data such as read-later items does not).

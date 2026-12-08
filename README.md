@@ -13,9 +13,9 @@ routed through TOR. No exceptions. Moderation is always yours to control.**
 
 </div>
 
-Umbra connects to the Nostr network exclusively via Orbot's SOCKS5 proxy. If
-Tor isn't running, the app makes no network connections — no fallback, no
-plaintext leaks.
+Umbra connects to the Nostr network exclusively through Tor — its own built-in
+Tor client by default, or the Orbot app if you prefer. If Tor isn't running, the
+app makes no network connections — no fallback, no plaintext leaks.
 
 ---
 
@@ -87,7 +87,7 @@ Privacy and censorship resistance are what Nostr is for, and Umbra doesn't compr
 ## How it works
 
 ```
-Your app → Orbot (SOCKS5 :9050) → TOR network → Nostr relay
+Your app → built-in Tor or Orbot (local SOCKS5) → TOR network → Nostr relay
 ```
 
 All network traffic (WebSockets, image/video loading, NIP-11 relay queries) uses a single proxied OkHttp client. There is no code path that bypasses the Tor proxy. Relay URLs and sensitive fields are scrubbed from logs in production.
@@ -129,7 +129,7 @@ umbra/
 For everyday use:
 
 - Android 8.0+ (API 26)
-- Orbot installed and running
+- Nothing else for Tor: it's built in (Orbot works too, chosen in Settings → Tor)
 - A NIP-55 signer such as Amber (optional) for signing; read-only mode works without it
 
 For building from source:
@@ -142,8 +142,10 @@ For building from source:
 
 **Install the app:** grab the APK from the
 [latest release](https://github.com/deymosh/umbra/releases/latest) and install
-it on your device (Android 8.0+). Install [Orbot](https://guardianproject.info/apps/orbot/)
-and make sure it's running — without Tor, Umbra stays offline by design.
+it on your device (Android 8.0+). Tor is built in and starts with the app; if you'd
+rather use [Orbot](https://guardianproject.info/apps/orbot/) (for example for its
+bridges), pick it on the Tor screen or in Settings → Tor. Without Tor, Umbra stays
+offline by design.
 
 **Build from source:**
 
