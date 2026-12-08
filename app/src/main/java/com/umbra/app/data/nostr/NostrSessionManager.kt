@@ -14,6 +14,7 @@ import com.umbra.app.domain.repository.EventRepository
 import com.umbra.app.domain.repository.RelayInfoRepository
 import com.umbra.app.data.repository.RelayListDecryptionCoordinator
 import com.umbra.app.data.repository.BlockedRelaysSync
+import com.umbra.app.data.repository.DraftSyncService
 import com.umbra.app.domain.repository.BlockedRelaysRepository
 import com.umbra.app.domain.repository.RelayRepository
 import com.umbra.app.domain.repository.UserRepository
@@ -63,7 +64,8 @@ class NostrSessionManager @Inject constructor(
     private val observeFeedAuthors: ObserveFeedAuthorsUseCase,
     private val observeHomeFeedFilter: ObserveHomeFeedFilterUseCase,
     private val blockedRelaysRepository: BlockedRelaysRepository,
-    private val blockedRelaysSync: BlockedRelaysSync
+    private val blockedRelaysSync: BlockedRelaysSync,
+    private val draftSyncService: DraftSyncService
 ) : NostrSessionController {
     companion object {
         private const val TAG = "UmbraNostrSession"
@@ -240,6 +242,7 @@ class NostrSessionManager @Inject constructor(
         // unless the user had opened Relay Settings).
         relayListDecryptionCoordinator.start(scope)
         blockedRelaysSync.start(scope)
+        draftSyncService.start(scope)
 
         bootstrapJob?.cancel()
 
@@ -358,6 +361,7 @@ class NostrSessionManager @Inject constructor(
         bootstrapOwnProfileUseCase.stop()
         relayListDecryptionCoordinator.stop()
         blockedRelaysSync.stop()
+        draftSyncService.stop()
         // Ingestion stops before the disconnect: an event still being processed could otherwise
         // dial a pinned profile author's relays after the session has torn its sockets down.
         eventRepository.stopIngestion()

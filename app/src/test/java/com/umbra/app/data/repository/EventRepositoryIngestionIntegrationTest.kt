@@ -252,6 +252,7 @@ class EventRepositoryIngestionIntegrationTest {
         override fun feedFilterDao(): FeedFilterDao = throw NotImplementedError()
         override fun reactionEmojiDao(): ReactionEmojiDao = throw NotImplementedError()
         override fun localEmojiPackDao(): LocalEmojiPackDao = throw NotImplementedError()
+        override fun draftDao(): com.umbra.app.data.db.dao.DraftDao = throw NotImplementedError()
         @Deprecated("Room's own createOpenHelper is deprecated; this test double never uses it.")
         override fun createOpenHelper(config: DatabaseConfiguration): SupportSQLiteOpenHelper =
             throw NotImplementedError()

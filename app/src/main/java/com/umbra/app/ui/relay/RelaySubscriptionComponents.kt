@@ -152,6 +152,7 @@ private fun subscriptionTypeLabelRes(type: SubscriptionType): Int = when (type) 
     SubscriptionType.SEARCH_NOTES -> R.string.relay_subscription_type_search_notes
     SubscriptionType.SEARCH_PROFILES -> R.string.relay_subscription_type_search_profiles
     SubscriptionType.RELAY_FEED -> R.string.relay_subscription_type_relay_feed
+    SubscriptionType.DRAFTS -> R.string.relay_subscription_type_drafts
     SubscriptionType.EVENT_LOOKUP -> R.string.relay_subscription_type_event_lookup
     SubscriptionType.EVENT_INTERACTIONS -> R.string.relay_subscription_type_event_interactions
     SubscriptionType.PROFILE_BACKFILL -> R.string.relay_subscription_type_profile_backfill

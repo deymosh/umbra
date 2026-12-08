@@ -3,6 +3,8 @@ package com.umbra.app.ui.composer
 import com.umbra.app.domain.nip30.CustomEmoji
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -53,6 +55,7 @@ import androidx.compose.foundation.text.input.insert
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Shield
@@ -89,6 +92,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.painter.ColorPainter
@@ -165,6 +169,27 @@ fun ComposerScreen(
     // each queued Uri gets the same single-item MediaUploadDialog treatment in sequence.
     var mediaQueue by remember { mutableStateOf(emptyList<Uri>()) }
     var showEmojiSheet by remember { mutableStateOf(false) }
+    var showDraftsSheet by remember { mutableStateOf(false) }
+
+    // Closing the composer or leaving the app stores the text at once and lets the drafts sync run.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onLeave() }
+
+    if (showDraftsSheet) {
+        ComposerDraftsSheet(
+            drafts = state.otherDrafts,
+            canStartNew = viewModel.textState.text.isNotBlank(),
+            onOpen = { id ->
+                showDraftsSheet = false
+                viewModel.openDraft(id)
+            },
+            onNew = {
+                showDraftsSheet = false
+                viewModel.startNewDraft()
+            },
+            onDelete = viewModel::deleteDraft,
+            onDismissRequest = { showDraftsSheet = false }
+        )
+    }
 
     // The single app-wide catalog collector lives above this screen (CustomEmojiCatalog); hand
     // its content to the ViewModel so publishing can tag the emoji actually used.
@@ -259,6 +284,7 @@ fun ComposerScreen(
             )
         },
         onEmoji = { showEmojiSheet = true },
+        onDrafts = { showDraftsSheet = true },
         onSelectMention = viewModel::selectMention,
         onSelectEmoji = viewModel::selectEmoji,
         onSensitiveChange = viewModel::onSensitiveContentChange,
@@ -312,6 +338,7 @@ internal fun ComposerLayout(
     onSensitiveChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onEmoji: () -> Unit = {},
+    onDrafts: () -> Unit = {},
     onSelectEmoji: (CustomEmoji) -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     editorModifier: Modifier = Modifier,
@@ -340,10 +367,23 @@ internal fun ComposerLayout(
                     )
                 },
                 actions = {
+                    if (state.otherDrafts.isNotEmpty()) {
+                        IconButton(onClick = onDrafts) {
+                            Icon(
+                                Icons.Outlined.EditNote,
+                                contentDescription = pluralStringResource(
+                                    R.plurals.composer_drafts_cd,
+                                    state.otherDrafts.size,
+                                    state.otherDrafts.size
+                                )
+                            )
+                        }
+                    }
                     TopBarPrimaryAction(
                         label = stringResource(R.string.publish),
                         onClick = onPublish,
-                        enabled = hasText && state.canSign && !state.isUploadingAttachment,
+                        enabled = hasText && state.canSign && !state.isUploadingAttachment &&
+                            !(state.isReplyMode && state.replyToEvent == null),
                         loading = state.isPublishing
                     )
                 }

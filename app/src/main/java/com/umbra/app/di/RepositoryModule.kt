@@ -28,6 +28,7 @@ import com.umbra.app.data.repository.ResourceUsageRepositoryImpl
 import com.umbra.app.data.repository.TorStatusRepositoryImpl
 import com.umbra.app.data.repository.UserRepositoryImpl
 import com.umbra.app.data.repository.DraftRepositoryImpl
+import com.umbra.app.data.repository.DraftSyncService
 import com.umbra.app.data.repository.ReadLaterRepositoryImpl
 import com.umbra.app.data.repository.LightningRepositoryImpl
 import com.umbra.app.data.repository.NetworkUsageRepositoryImpl
@@ -54,6 +55,7 @@ import com.umbra.app.domain.repository.ResourceUsageRepository
 import com.umbra.app.domain.repository.TorStatusRepository
 import com.umbra.app.domain.repository.UserRepository
 import com.umbra.app.domain.repository.DraftRepository
+import com.umbra.app.domain.nip37.DraftSync
 import com.umbra.app.domain.repository.ReadLaterRepository
 import com.umbra.app.domain.repository.LightningRepository
 import com.umbra.app.domain.repository.NetworkUsageRepository
@@ -141,6 +143,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindDraftRepository(impl: DraftRepositoryImpl): DraftRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindDraftSync(impl: DraftSyncService): DraftSync
 
     @Binds
     @Singleton

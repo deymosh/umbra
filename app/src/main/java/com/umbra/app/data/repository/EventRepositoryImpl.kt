@@ -594,6 +594,7 @@ class EventRepositoryImpl @Inject constructor(
                 encryptedDatabase.relayDao().deleteAll()
                 encryptedDatabase.feedFilterDao().deleteAll()
                 encryptedDatabase.localEmojiPackDao().deleteAll()
+                encryptedDatabase.draftDao().deleteAll()
             }
 
             // Clear in-memory caches

@@ -59,6 +59,11 @@ class SubscriptionTypeTest {
     }
 
     @Test
+    fun `given a private relay's drafts channel id when resolving type then it maps to DRAFTS`() {
+        assertEquals(SubscriptionType.DRAFTS, SubscriptionType.fromChannelId(NostrChannels.drafts("wss://private.example")))
+    }
+
+    @Test
     fun `given an unrecognized channel id when resolving type then it falls back to OTHER instead of vanishing`() {
         assertEquals(SubscriptionType.OTHER, SubscriptionType.fromChannelId("some-future-channel-kind"))
     }

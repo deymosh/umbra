@@ -1,5 +1,6 @@
 package com.umbra.app.ui.composer
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.SavedStateHandle
 import com.umbra.app.domain.logging.NoOpUmbraLogger
 import com.umbra.app.domain.media.VideoCacheDataSourceProvider
@@ -15,13 +16,18 @@ import com.umbra.app.domain.usecase.DetermineMissingHydrationKindsUseCase
 import com.umbra.app.domain.usecase.PublishSignedEventUseCase
 import com.umbra.app.domain.usecase.TrackReferencedAuthorUseCase
 import com.umbra.app.domain.usecase.UploadBlossomBlobUseCase
+import com.umbra.app.data.repository.DraftRepositoryImpl
+import com.umbra.app.domain.nip37.DraftBody
+import com.umbra.app.domain.nip37.DraftSync
 import com.umbra.app.testutil.fakes.FakeContactListRepository
+import com.umbra.app.testutil.fakes.FakeDraftDao
 import com.umbra.app.testutil.fakes.FakeEventRepository
 import com.umbra.app.testutil.fakes.FakeMuteListRepository
 import com.umbra.app.testutil.fakes.FakeUserPreferences
 import com.umbra.app.testutil.fakes.FakeUserRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -61,13 +67,19 @@ class ComposerViewModelTest {
         sig = "s".repeat(128)
     )
 
+    private val me = "3".repeat(64)
+
+    private fun drafts() = DraftRepositoryImpl(FakeDraftDao(), clock = { 1_000L + dispatcher.scheduler.currentTime }, ioDispatcher = dispatcher)
+
     private fun createViewModel(
         quoteEventId: String? = null,
+        replyTo: String? = null,
+        draftId: String? = null,
         eventRepository: FakeEventRepository = FakeEventRepository(),
-        drafts: InMemoryDraftRepository = InMemoryDraftRepository()
+        drafts: DraftRepositoryImpl = drafts()
     ): ComposerViewModel {
         val userRepository = FakeUserRepository()
-        val userPreferences = FakeUserPreferences(initialPubkey = "3".repeat(64))
+        val userPreferences = FakeUserPreferences(initialPubkey = me)
         val amberSignerGateway = FakeAmberSignerGateway()
         val hydrationRequestsUseCase = BuildProfileHydrationRequestsUseCase(BuildProfileHydrationFiltersUseCase())
         val missingHydrationKindsUseCase = DetermineMissingHydrationKindsUseCase(
@@ -77,7 +89,11 @@ class ComposerViewModelTest {
         )
         return ComposerViewModel(
             savedStateHandle = SavedStateHandle(
-                buildMap { quoteEventId?.let { put("quote", it) } }
+                buildMap {
+                    quoteEventId?.let { put("quote", it) }
+                    replyTo?.let { put("replyTo", it) }
+                    draftId?.let { put("draft", it) }
+                }
             ),
             eventRepository = eventRepository,
             userRepository = userRepository,
@@ -92,43 +108,87 @@ class ComposerViewModelTest {
             ),
             uploadBlossomBlobUseCase = UploadBlossomBlobUseCase(FakeMediaUploadRepository(), amberSignerGateway, userPreferences),
             videoCacheDataSourceProvider = FakeVideoCacheDataSourceProvider(),
-            draftRepository = drafts
+            draftRepository = drafts,
+            draftSync = DraftSync.NONE
         )
     }
 
     @Test
-    fun `given a saved new-note draft when composer opens then the draft is restored`() = runTest(dispatcher.scheduler) {
-        val drafts = InMemoryDraftRepository().apply { save("new", "half-written thought") }
+    fun `given typing in a new composer when the debounce passes then it is stored as a new draft`() = runTest(dispatcher.scheduler) {
+        val drafts = drafts()
         val viewModel = createViewModel(drafts = drafts)
         dispatcher.scheduler.advanceUntilIdle()
 
-        assertEquals("half-written thought", viewModel.textState.text.toString())
+        viewModel.textState.edit { append("gm") }
+        Snapshot.sendApplyNotifications()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(listOf("gm"), drafts.observeDrafts(me).first().map { it.content })
     }
 
     @Test
-    fun `given typing when the debounce passes then the draft is saved, and quotes keep no draft`() = runTest(dispatcher.scheduler) {
-        val drafts = InMemoryDraftRepository()
-        val viewModel = createViewModel(drafts = drafts)
-        viewModel.textState.edit { append("gm") }
+    fun `given a composer opened and left untouched, or a quote not edited, then no draft is stored`() = runTest(dispatcher.scheduler) {
+        val target = sampleEvent()
+        val drafts = drafts()
+        createViewModel(drafts = drafts).onLeave()
+        createViewModel(quoteEventId = target.id, eventRepository = FakeEventRepository(eventsById = mapOf(target.id to target)), drafts = drafts)
         dispatcher.scheduler.advanceUntilIdle()
-        assertEquals("gm", drafts.load("new"))
 
-        val quoteDrafts = InMemoryDraftRepository()
-        createViewModel(quoteEventId = sampleEvent().id, drafts = quoteDrafts)
-        dispatcher.scheduler.advanceUntilIdle()
-        assertTrue(quoteDrafts.isEmpty())
+        assertTrue(drafts.observeDrafts(me).first().isEmpty())
     }
 
-    private class InMemoryDraftRepository : com.umbra.app.domain.repository.DraftRepository {
-        private val drafts = mutableMapOf<String, String>()
-        override fun load(key: String): String? = drafts[key]
-        override fun save(key: String, text: String) {
-            if (text.isBlank()) drafts.remove(key) else drafts[key] = text
-        }
-        override fun clear(key: String) {
-            drafts.remove(key)
-        }
-        fun isEmpty(): Boolean = drafts.isEmpty()
+    @Test
+    fun `given a draft replying to a note when Reply opens on that note then the draft is resumed`() = runTest(dispatcher.scheduler) {
+        val target = sampleEvent()
+        val drafts = drafts()
+        drafts.saveDraft(me, "d1", DraftBody("half-written reply", replyToEventId = target.id))
+
+        val viewModel = createViewModel(replyTo = target.id, drafts = drafts)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("half-written reply", viewModel.textState.text.toString())
+        viewModel.textState.edit { append(", done") }
+        Snapshot.sendApplyNotifications()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("half-written reply, done"), drafts.observeDrafts(me).first().map { it.content })
+    }
+
+    @Test
+    fun `given a resumed draft cleared and typed again when the debounce passes then it is stored again`() = runTest(dispatcher.scheduler) {
+        val drafts = drafts()
+        drafts.saveDraft(me, "d1", DraftBody("keep this"))
+        val viewModel = createViewModel(draftId = "d1", drafts = drafts)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.textState.edit { replace(0, length, "") }
+        Snapshot.sendApplyNotifications()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(drafts.observeDrafts(me).first().isEmpty())
+
+        viewModel.textState.edit { replace(0, length, "keep this") }
+        Snapshot.sendApplyNotifications()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("keep this"), drafts.observeDrafts(me).first().map { it.content })
+    }
+
+    @Test
+    fun `given several drafts when one is opened then the others are offered and switching keeps both`() = runTest(dispatcher.scheduler) {
+        val drafts = drafts()
+        drafts.saveDraft(me, "d1", DraftBody("first"))
+        drafts.saveDraft(me, "d2", DraftBody("second"))
+
+        val viewModel = createViewModel(draftId = "d1", drafts = drafts)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("first", viewModel.textState.text.toString())
+        assertEquals(listOf("d2"), viewModel.state.value.otherDrafts.map { it.id })
+
+        viewModel.textState.edit { append(" edited") }
+        viewModel.openDraft("d2")
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("second", viewModel.textState.text.toString())
+        assertEquals("first edited", drafts.getDraft(me, "d1")?.content)
+        assertEquals(listOf("d1"), viewModel.state.value.otherDrafts.map { it.id })
     }
 
     @Test

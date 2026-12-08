@@ -39,6 +39,9 @@ enum class SubscriptionType(val family: SubscriptionFamily) {
     /** An open relay page's notes, sent to that one relay only (see NostrChannels.RELAY_FEED_PREFIX). */
     RELAY_FEED(SubscriptionFamily.OTHER),
 
+    /** The user's own draft wraps, read from one private relay (see NostrChannels.DRAFTS_PREFIX). */
+    DRAFTS(SubscriptionFamily.OTHER),
+
     /** Pooled: every fetchEventById() lookup shares one channel (see NostrChannels.EVENT_LOOKUP). */
     EVENT_LOOKUP(SubscriptionFamily.OTHER),
 
@@ -113,6 +116,7 @@ enum class SubscriptionType(val family: SubscriptionFamily) {
                 channelId.startsWith(NostrChannels.ADDRESS_LOOKUP_PREFIX) -> PROFILE_LOOKUP
                 channelId.startsWith(NostrChannels.HASHTAG_PREFIX) -> SEARCH_NOTES
                 channelId.startsWith(NostrChannels.RELAY_FEED_PREFIX) -> RELAY_FEED
+                channelId.startsWith(NostrChannels.DRAFTS_PREFIX + "-") -> DRAFTS
                 channelId.startsWith(NostrChannels.REFERENCED_AUTHOR_HYDRATION_PREFIX) -> PROFILE_LOOKUP
                 channelId.startsWith(NostrChannels.PROFILE_BACKFILL_NOTES_PREFIX) -> PROFILE_BACKFILL
                 channelId.startsWith(NostrChannels.PROFILE_BACKFILL_METADATA_PREFIX) ||

@@ -61,6 +61,7 @@ class NavShellSnapshotTest {
                 onDrawerProfile = {},
                 onDrawerPeopleLists = {},
                 onDrawerHashtags = {},
+                onDrawerDrafts = {},
                 onDrawerReadLater = {},
                 onDrawerRelays = {},
                 onDrawerFilters = {},
@@ -87,7 +88,8 @@ class NavShellSnapshotTest {
                 userRepository = SnapshotFixtures.userRepository,
                 onReadLater = {},
                 onPeopleLists = {},
-                onHashtags = {}
+                onHashtags = {},
+                onDrafts = {}
             )
         }
     }

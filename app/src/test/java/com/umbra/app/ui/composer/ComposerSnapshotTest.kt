@@ -3,6 +3,10 @@ package com.umbra.app.ui.composer
 import android.app.Application
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import com.umbra.app.ui.drafts.DraftFixtures
+import com.umbra.app.ui.snapshot.NARROW_PHONE
 import com.umbra.app.ui.snapshot.PHONE
 import com.umbra.app.ui.snapshot.SNAPSHOT_SDK
 import com.umbra.app.ui.snapshot.SnapshotFixtures
@@ -79,5 +83,19 @@ class ComposerSnapshotTest {
             ),
             "Namibia, 2027 is already booked. Your corona shot is unreal."
         )
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun withOtherDrafts() = snapshot("Composer_with_drafts") {
+        Layout(base.copy(otherDrafts = DraftFixtures.drafts), "Half a thought")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun draftsSheet() = snapshot("Composer_drafts_sheet") {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            ComposerDraftsList(drafts = DraftFixtures.drafts, canStartNew = true, onOpen = {}, onNew = {}, onDelete = {})
+        }
     }
 }

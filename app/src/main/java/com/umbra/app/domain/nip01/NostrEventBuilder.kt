@@ -602,6 +602,21 @@ object NostrEventBuilder {
         buildUnsignedEvent(kind = kind, content = encryptedContent, tags = buildJsonArray {})
 
     /**
+     * NIP-37 draft wrap (kind 31234): [encryptedContent] is the draft event's JSON, NIP-44
+     * encrypted by the signer to the author; blank marks draft [identifier] deleted. [draftKind]
+     * goes in the required `k` tag and [expiresAt] in a NIP-40 `expiration` tag, so relays can
+     * drop a draft nobody touched for a while.
+     */
+    fun draftWrap(identifier: String, draftKind: Int, encryptedContent: String, expiresAt: Long): String {
+        val tags = buildJsonArray {
+            add(buildJsonArray { add(JsonPrimitive("d")); add(JsonPrimitive(identifier)) })
+            add(buildJsonArray { add(JsonPrimitive("k")); add(JsonPrimitive(draftKind.toString())) })
+            add(buildJsonArray { add(JsonPrimitive("expiration")); add(JsonPrimitive(expiresAt.toString())) })
+        }
+        return buildUnsignedEvent(kind = Event.KIND_DRAFT_WRAP, content = encryptedContent, tags = tags)
+    }
+
+    /**
      * NIP-51: interests list (kind 10015) — hashtags ("t") and interest-set ("a", kind 30015)
      * pointers.
      */

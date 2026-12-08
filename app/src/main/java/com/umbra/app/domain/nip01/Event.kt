@@ -112,6 +112,7 @@ data class Event(
         const val KIND_FOLLOW_SET = 30000          // NIP-51 — named groups of people
         const val KIND_BOOKMARK_SET = 30003        // NIP-51 — named groups of bookmarks
         const val KIND_INTEREST_SET = 30015        // NIP-51 — named groups of hashtags
+        const val KIND_DRAFT_WRAP = 31234          // NIP-37 — a draft, NIP-44 encrypted to its author
         const val KIND_BLOSSOM_AUTH = 24242        // Blossom (BUD-01) — HTTP upload/list/delete authorization
         const val KIND_BLOSSOM_SERVER_LIST = 10063 // Blossom (BUD-03) — user's Blossom server list
         const val KIND_USER_EMOJI_LIST = 10030     // NIP-51 / NIP-30 — emoji the user picked, inline or by set

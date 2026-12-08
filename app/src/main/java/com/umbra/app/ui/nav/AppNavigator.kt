@@ -51,6 +51,10 @@ interface AppNavigator {
     fun openBookmarks()
     fun openFollowSets()
     fun openFollowedHashtags()
+    fun openDrafts()
+
+    /** Opens the composer on one of the account's drafts. */
+    fun openDraft(draftId: String)
     fun openReadLater()
     fun openEditProfile()
     fun openRelays()
@@ -101,6 +105,8 @@ private class NavControllerAppNavigator(
     override fun openBookmarks() = shell.selectTab(UmbraTab.Bookmarks)
     override fun openFollowSets() = nav.navigate(Screen.FollowSets.route)
     override fun openFollowedHashtags() = nav.navigate(Screen.FollowedHashtags.route)
+    override fun openDrafts() = nav.navigate(Screen.Drafts.route)
+    override fun openDraft(draftId: String) = nav.navigate(Screen.Composer.draft(draftId))
     override fun openReadLater() = nav.navigate(Screen.ReadLater.route)
     override fun openEditProfile() = nav.navigate(Screen.EditProfile.route)
     override fun openRelays() = nav.navigate(Screen.RelayConfig.route)

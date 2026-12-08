@@ -57,6 +57,9 @@ object NostrChannels {
     // One per open relay page: notes read from that one relay only (see
     // EventRepository.subscribeRelayChannel).
     const val RELAY_FEED_PREFIX = "relay-feed"
+    // One per private relay (NIP-37 kind 10013) while signed in: the user's own draft wraps, read
+    // from that relay only (see DraftSyncService).
+    const val DRAFTS_PREFIX = "drafts"
     const val DEFAULT_EVENTS = "default-events"
 
     // Public (not private) so SubscriptionType.fromChannelId can classify dynamic, per-pubkey
@@ -147,6 +150,8 @@ object NostrChannels {
     // Local bookkeeping only, never sent to a relay, so the URL itself is the key (as in
     // negentropyFetch).
     fun relayFeed(relayUrl: String): String = "$RELAY_FEED_PREFIX-${normalizeRelayUrl(relayUrl)}"
+
+    fun drafts(relayUrl: String): String = "$DRAFTS_PREFIX-${normalizeRelayUrl(relayUrl)}"
 
     /**
      * A profile's media posts (NIP-68 pictures, NIP-71 videos) and pin list. Shares the

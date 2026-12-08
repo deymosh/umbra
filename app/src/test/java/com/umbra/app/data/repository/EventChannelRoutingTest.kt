@@ -205,6 +205,17 @@ class EventChannelRoutingTest {
     }
 
     @Test
+    fun `given a drafts channel without a pin when applied to a connected relay then no REQ is sent`() {
+        val own = "wss://own.example"
+        val nostrClient = FakeNostrClient()
+        val subject = routing(nostrClient, connectedRelays = ConcurrentHashMap(mapOf(own to relay(own))))
+
+        val drafts = NostrChannels.drafts("wss://private.example")
+        assertFalse(subject.applyChannelToRelay(own, drafts, listOf(EventFilter(kinds = setOf(Event.KIND_DRAFT_WRAP)))))
+        assertTrue(nostrClient.applyChannelCalls.isEmpty())
+    }
+
+    @Test
     fun `given a pinned channel when its history page is applied then the page inherits the pin`() {
         val browsed = "wss://browsed.example"
         val own = "wss://own.example"

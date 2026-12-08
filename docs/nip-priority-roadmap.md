@@ -38,7 +38,7 @@ here just because it once appeared — check coverage status first.
 10. NIP-89 Recommended app handlers
 11. NIP-A0 Voice messages
 12. NIP-B0 Web bookmarks
-13. NIP-37 Draft wraps — the private relay list (`10013`) is done; drafts (`31234`) remain
+13. ~~NIP-37 Draft wraps~~ — done: private relay list (`10013`) and drafts (`31234`); checkpoints (`1234`) left out
 
 *(NIP-27, 30, 36, 56, 57, 68 and 92 shipped — removed from this tier.)*
 
