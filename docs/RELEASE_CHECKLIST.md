@@ -12,6 +12,17 @@ add a new row (or a new dated table) rather than editing a past result in place.
 | CI signing secrets present | `gh secret list` | All four secrets the signing step needs are present by name: `SIGNING_KEY`, `KEY_ALIAS`, `KEY_STORE_PASSWORD`, `KEY_PASSWORD` | 2026-09-05 |
 | Release tag unclaimed on the remote | `git ls-remote --tags origin` | Empty output — no `v0.1.0` tag (or any tag) exists on the remote yet | 2026-09-05 |
 
+
+### 0.2.0
+
+| Check | Command | Observed result | Date |
+|---|---|---|---|
+| Unit tests | `./gradlew testDebugUnitTest` | `BUILD SUCCESSFUL` — 1,443 tests, 0 failures, 0 errors across the full suite | 2026-12-08 |
+| Lint | `./gradlew lintDebug` | `BUILD SUCCESSFUL` — no lint findings | 2026-12-08 |
+| R8-shaped release build | `./gradlew assembleRelease` | `BUILD SUCCESSFUL` in 2m 51s — produced `app/build/outputs/apk/release/umbra-v0.2.0.apk` (14,485,259 bytes), minified and shrunk, unsigned | 2026-12-08 |
+| CI signing secrets present | `gh secret list` | All four secrets present by name: `SIGNING_KEY`, `KEY_ALIAS`, `KEY_STORE_PASSWORD`, `KEY_PASSWORD` | 2026-12-08 |
+| Release tag unclaimed on the remote | `git ls-remote --tags origin` | Only `v0.1.0` exists; `v0.2.0` is free | 2026-12-08 |
+
 ## What the release build produced
 
 `./gradlew assembleRelease` builds the app's `release` build type, which has minification and

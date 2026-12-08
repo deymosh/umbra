@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
+Upgrading from 0.1.0: the encrypted database's layout changed without a migration, so uninstall 0.1.0 and install 0.2.0 fresh (your profile, lists and relay lists come back from your relays when you sign in again; on-device data such as read-later items does not).
+
 ### Added
 
 - Redesigned UI across every screen, sheet and dialog, with Roborazzi snapshot coverage checked in CI
