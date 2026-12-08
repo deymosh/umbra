@@ -14,6 +14,10 @@ import com.umbra.app.domain.media.VideoCacheDataSourceProvider
 import com.umbra.app.domain.nip01.Event
 import com.umbra.app.domain.nip01.NostrEventBuilder
 import com.umbra.app.domain.nip19.Bech32Encoder
+import com.umbra.app.domain.nip37.Draft
+import com.umbra.app.domain.nip37.DraftBody
+import com.umbra.app.domain.nip37.DraftSync
+import com.umbra.app.domain.nip37.newDraftId
 import com.umbra.app.domain.nip55.AmberSignerGateway
 import com.umbra.app.domain.nip92.ImetaTag
 import com.umbra.app.domain.nip92.MediaDimensions
@@ -36,6 +40,7 @@ import com.umbra.app.util.logging.LogScrubber.scrubThrowableMessageForLogs
 import com.umbra.app.util.logging.UmbraLog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -43,6 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
@@ -120,7 +126,9 @@ data class ComposerState(
     // NIP-36: note-level, not per-attachment — set from the upload dialog's sensitive toggle,
     // any attachment marking it sensitive marks the whole note.
     val sensitiveContent: Boolean = false,
-    val attachmentError: UiMessage? = null
+    val attachmentError: UiMessage? = null,
+    /** The account's other drafts, most recently edited first, for the composer's Drafts sheet. */
+    val otherDrafts: List<Draft> = emptyList()
 ) {
     /** Synthetic in-progress note driving the live EventCard preview — content only, see EventCard. */
     fun draftEvent(content: String): Event = Event(
@@ -146,27 +154,35 @@ class ComposerViewModel @Inject constructor(
     private val trackReferencedAuthorUseCase: TrackReferencedAuthorUseCase,
     private val uploadBlossomBlobUseCase: UploadBlossomBlobUseCase,
     private val videoCacheDataSourceProvider: VideoCacheDataSourceProvider,
-    private val draftRepository: DraftRepository
+    private val draftRepository: DraftRepository,
+    private val draftSync: DraftSync
 ) : ViewModel() {
 
     val mediaCacheDataSourceFactory get() = videoCacheDataSourceProvider.getCacheDataSourceFactory()
     val userRepositoryPublic: UserRepository get() = userRepository
 
-    private val replyToEventId: String? = savedStateHandle.get<String>("replyTo")
+    private val initialReplyToId: String? = savedStateHandle.get<String>("replyTo")
     private val quoteEventId: String? = savedStateHandle.get<String>("quote")
+    private val draftArgId: String? = savedStateHandle.get<String>("draft")
 
     val textState = TextFieldState()
 
-    // Quotes are prefilled from their target, so only new notes and replies keep a draft.
-    private val draftKey: String? = when {
-        quoteEventId != null -> null
-        replyToEventId != null -> "reply:$replyToEventId"
-        else -> "new"
-    }
+    // Every compose is a draft of its own (see DraftRepository). Nothing is stored until the
+    // text differs from what the composer opened with, so opening and closing it leaves no draft.
+    private val draftOwner: String? = userPreferences.getPublicKey()
+        ?.lowercase()
+        ?.takeIf { userPreferences.canSignWithAmber() }
+    private val currentDraftId = MutableStateFlow(newDraftId())
+    private var replyToEventId: String? = initialReplyToId
+    private var draftKind: Int = Event.KIND_TEXT_NOTE
+    private var baselineText: String = ""
+    private var savedBody: DraftBody? = null
+    private var draftsClosed = false
+    private var replyTargetJob: Job? = null
 
     private val logger = UmbraLog.tag(TAG)
 
-    private val _state = MutableStateFlow(ComposerState(isReplyMode = replyToEventId != null))
+    private val _state = MutableStateFlow(ComposerState(isReplyMode = initialReplyToId != null))
     val state: StateFlow<ComposerState> = _state.asStateFlow()
 
     private val _published = MutableSharedFlow<Unit>()
@@ -190,47 +206,29 @@ class ComposerViewModel @Inject constructor(
             }
         }
 
-        draftKey?.let(draftRepository::load)?.let { draft ->
-            textState.edit {
-                replace(0, length, draft)
-                selection = TextRange(draft.length)
-            }
-        }
-        if (draftKey != null) {
+        val owner = draftOwner
+        if (owner != null) {
             viewModelScope.launch {
+                val resumed = when {
+                    draftArgId != null -> draftRepository.getDraft(owner, draftArgId)
+                    initialReplyToId != null -> draftRepository.findReplyDraft(owner, initialReplyToId)
+                    else -> null
+                }
+                if (resumed != null) showDraft(resumed) else initialReplyToId?.let(::loadReplyTarget)
+                if (resumed == null && quoteEventId != null) prefillQuote(quoteEventId)
                 snapshotFlow { textState.text.toString() }
                     .debounce(DRAFT_SAVE_DEBOUNCE_MS)
                     .distinctUntilChanged()
-                    .collectLatest { draftRepository.save(draftKey, it) }
+                    .collectLatest { saveDraft() }
             }
-        }
-
-        if (replyToEventId != null) {
             viewModelScope.launch {
-                val target = eventRepository.fetchEventById(replyToEventId)
-                _state.update { it.copy(replyToEvent = target) }
-                target?.let { event ->
-                    val profile = userRepository.getProfile(event.pubkey)
-                    _state.update { it.copy(replyToProfile = profile) }
-                }
+                combine(draftRepository.observeDrafts(owner), currentDraftId) { drafts, current ->
+                    drafts.filter { it.id != current }
+                }.collect { others -> _state.update { it.copy(otherDrafts = others) } }
             }
-        }
-
-        if (quoteEventId != null) {
-            viewModelScope.launch {
-                val target = eventRepository.fetchEventById(quoteEventId) ?: return@launch
-                val relayHints = eventRepository.getRelayHints(target.pubkey)
-                val nevent = Bech32Encoder.encodeNevent(
-                    hexEventId = target.id,
-                    relayUrls = relayHints,
-                    hexAuthorPubkey = target.pubkey,
-                    kind = target.kind
-                )
-                textState.edit {
-                    replace(0, 0, "\n\nnostr:$nevent")
-                    selection = TextRange(0)
-                }
-            }
+        } else {
+            initialReplyToId?.let(::loadReplyTarget)
+            quoteEventId?.let { viewModelScope.launch { prefillQuote(it) } }
         }
 
         viewModelScope.launch {
@@ -282,6 +280,124 @@ class ComposerViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private suspend fun prefillQuote(quoteId: String) {
+        val target = eventRepository.fetchEventById(quoteId) ?: return
+        val relayHints = eventRepository.getRelayHints(target.pubkey)
+        val nevent = Bech32Encoder.encodeNevent(
+            hexEventId = target.id,
+            relayUrls = relayHints,
+            hexAuthorPubkey = target.pubkey,
+            kind = target.kind
+        )
+        textState.edit {
+            replace(0, 0, "\n\nnostr:$nevent")
+            selection = TextRange(0)
+        }
+        baselineText = textState.text.toString()
+    }
+
+    private fun loadReplyTarget(eventId: String?) {
+        replyTargetJob?.cancel()
+        replyToEventId = eventId
+        _state.update { it.copy(isReplyMode = eventId != null, replyToEvent = null, replyToProfile = null) }
+        if (eventId == null) return
+        replyTargetJob = viewModelScope.launch {
+            val target = eventRepository.fetchEventById(eventId) ?: return@launch
+            // NIP-10 replies are for kind-1 notes only; anything else gets a NIP-22 comment.
+            draftKind = if (target.kind == Event.KIND_TEXT_NOTE) Event.KIND_TEXT_NOTE else Event.KIND_COMMENT
+            _state.update { it.copy(replyToEvent = target) }
+            val profile = userRepository.getProfile(target.pubkey)
+            _state.update { it.copy(replyToProfile = profile) }
+        }
+    }
+
+    /** Puts [draft] in the composer, replacing whatever it showed. */
+    private fun showDraft(draft: Draft) {
+        currentDraftId.value = draft.id
+        savedBody = draft.body
+        baselineText = draft.content
+        draftKind = draft.kind
+        textState.edit {
+            replace(0, length, draft.content)
+            selection = TextRange(draft.content.length)
+        }
+        _state.update { it.copy(sensitiveContent = draft.sensitive, attachments = emptyList(), pendingUpload = null) }
+        loadReplyTarget(draft.replyToEventId)
+    }
+
+    /**
+     * The current draft as it should be stored, or null when nothing changed since it last was
+     * (or the composer only shows what it opened with). Marks it stored, so a second caller never
+     * stores it twice. Blank text after a stored draft comes back blank, which deletes the draft.
+     */
+    private fun takeChangedDraft(): DraftBody? {
+        // While a post is being signed its text is about to be published, not kept: publish()
+        // stores it again itself if the signer declines.
+        if (draftOwner == null || draftsClosed || _state.value.isPublishing) return null
+        val text = textState.text.toString()
+        val body = DraftBody(
+            content = text,
+            kind = draftKind,
+            replyToEventId = replyToEventId,
+            sensitive = _state.value.sensitiveContent
+        )
+        if (body == savedBody) return null
+        if (savedBody == null && (text == baselineText || text.isBlank())) return null
+        savedBody = body.takeIf { text.isNotBlank() }
+        // Once cleared, the draft is gone: typing its old text again must store it anew.
+        if (text.isBlank()) baselineText = ""
+        return body
+    }
+
+    private suspend fun saveDraft() {
+        val owner = draftOwner ?: return
+        val id = currentDraftId.value
+        val body = takeChangedDraft() ?: return
+        draftRepository.saveDraft(owner, id, body)
+    }
+
+    /** Switches to another of the account's drafts, keeping the one on screen. */
+    fun openDraft(id: String) {
+        val owner = draftOwner ?: return
+        viewModelScope.launch {
+            saveDraft()
+            draftRepository.getDraft(owner, id)?.let(::showDraft)
+        }
+    }
+
+    /** Keeps the draft on screen and starts an empty new note. */
+    fun startNewDraft() {
+        viewModelScope.launch {
+            saveDraft()
+            currentDraftId.value = newDraftId()
+            savedBody = null
+            baselineText = ""
+            draftKind = Event.KIND_TEXT_NOTE
+            textState.edit { replace(0, length, "") }
+            _state.update { it.copy(sensitiveContent = false, attachments = emptyList(), pendingUpload = null) }
+            loadReplyTarget(null)
+        }
+    }
+
+    /** Deletes one of the account's other drafts from the Drafts sheet. */
+    fun deleteDraft(id: String) {
+        val owner = draftOwner ?: return
+        if (id == currentDraftId.value) return
+        viewModelScope.launch { draftRepository.deleteDraft(owner, id) }
+    }
+
+    /**
+     * The composer went away or to the background: store the text now rather than after the
+     * autosave debounce, then let the drafts sync publish it. The sync does both, since a closing
+     * composer cancels this ViewModel's own scope.
+     */
+    fun onLeave() {
+        val owner = draftOwner ?: return
+        val id = currentDraftId.value
+        val body = takeChangedDraft()
+        if (body != null) draftSync.saveAndSync(owner, id, body) else draftSync.requestSync()
     }
 
     /** BUD-03: the user's own server list (priority order) plus the app default as a fallback. */
@@ -402,7 +518,10 @@ class ComposerViewModel @Inject constructor(
         _state.update { current -> current.pendingUpload?.let { current.copy(pendingUpload = it.copy(altText = altText)) } ?: current }
     }
 
-    fun onSensitiveContentChange(sensitive: Boolean) = _state.update { it.copy(sensitiveContent = sensitive) }
+    fun onSensitiveContentChange(sensitive: Boolean) {
+        _state.update { it.copy(sensitiveContent = sensitive) }
+        viewModelScope.launch { saveDraft() }
+    }
 
     /** Only called when [MediaMetadataStripper] could not confirm a picked/keyboard-inserted file was cleaned. */
     fun onAttachmentStripFailed() {
@@ -470,6 +589,9 @@ class ComposerViewModel @Inject constructor(
         val current = _state.value
         val body = textState.text.toString().trim()
         if (body.isBlank() || !current.canSign || current.isPublishing) return
+        // A reply whose target hasn't loaded would go out as a top-level note.
+        if (current.isReplyMode && current.replyToEvent == null) return
+        val draftId = currentDraftId.value
 
         // An attachment's URL might have been hand-edited or deleted out of the text after
         // upload — only tag imeta/content-warning for what's actually still in the note.
@@ -496,10 +618,15 @@ class ComposerViewModel @Inject constructor(
             }
             if (signed != null) {
                 publishSignedEventUseCase(signed)
-                draftKey?.let(draftRepository::clear)
+                draftOwner?.let { owner ->
+                    draftsClosed = true
+                    draftRepository.deleteDraft(owner, draftId)
+                    draftSync.requestSync()
+                }
                 _published.emit(Unit)
             }
             _state.update { it.copy(isPublishing = false) }
+            if (signed == null) saveDraft()
         }
     }
 }

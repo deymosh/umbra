@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.umbra.app.data.db.EncryptedDatabasePassphraseProvider
 import com.umbra.app.data.db.EncryptedUmbraDatabase
+import com.umbra.app.data.db.dao.DraftDao
 import com.umbra.app.data.db.dao.EventDao
 import com.umbra.app.data.db.dao.EventTagDao
 import com.umbra.app.data.db.dao.LocalEmojiPackDao
@@ -85,4 +86,9 @@ object DatabaseModule {
     @Singleton
     @Named("encrypted")
     fun provideEncryptedLocalEmojiPackDao(@Named("encrypted") db: EncryptedUmbraDatabase): LocalEmojiPackDao = db.localEmojiPackDao()
+
+    @Provides
+    @Singleton
+    @Named("encrypted")
+    fun provideEncryptedDraftDao(@Named("encrypted") db: EncryptedUmbraDatabase): DraftDao = db.draftDao()
 }

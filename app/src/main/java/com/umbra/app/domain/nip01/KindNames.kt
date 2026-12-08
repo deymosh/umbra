@@ -51,6 +51,7 @@ object KindNames {
         Event.KIND_SEARCH_RELAYS to KindName("Search Relays", "51"),
         Event.KIND_FAVORITE_RELAYS to KindName("Favorite Relays", "51"),
         Event.KIND_PRIVATE_RELAYS to KindName("Private Relays", "37"),
+        Event.KIND_DRAFT_WRAP to KindName("Draft", "37"),
         Event.KIND_INTERESTS_LIST to KindName("Interests List", "51"),
         Event.KIND_FOLLOW_SET to KindName("Follow Set", "51"),
         Event.KIND_BOOKMARK_SET to KindName("Bookmark Set", "51"),

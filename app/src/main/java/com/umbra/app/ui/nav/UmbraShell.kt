@@ -30,6 +30,7 @@ fun UmbraShell(
     onDrawerProfile: () -> Unit,
     onDrawerPeopleLists: () -> Unit,
     onDrawerHashtags: () -> Unit,
+    onDrawerDrafts: () -> Unit,
     onDrawerReadLater: () -> Unit,
     onDrawerRelays: () -> Unit,
     onDrawerFilters: () -> Unit,
@@ -54,7 +55,8 @@ fun UmbraShell(
                 userRepository = userRepository,
                 onReadLater = onDrawerReadLater,
                 onPeopleLists = onDrawerPeopleLists.takeIf { shellState.canSign },
-                onHashtags = onDrawerHashtags.takeIf { shellState.canSign }
+                onHashtags = onDrawerHashtags.takeIf { shellState.canSign },
+                onDrafts = onDrawerDrafts.takeIf { shellState.canSign }
             )
         }
     ) {

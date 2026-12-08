@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Settings
@@ -81,7 +82,8 @@ fun UmbraDrawerContent(
     userRepository: UserRepository? = null,
     onReadLater: (() -> Unit)? = null,
     onPeopleLists: (() -> Unit)? = null,
-    onHashtags: (() -> Unit)? = null
+    onHashtags: (() -> Unit)? = null,
+    onDrafts: (() -> Unit)? = null
 ) {
     ModalDrawerSheet(
         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -125,6 +127,7 @@ fun UmbraDrawerContent(
 
             onPeopleLists?.let { DrawerItem(Icons.Outlined.Groups, stringResource(R.string.follow_sets_title), it) }
             onHashtags?.let { DrawerItem(Icons.Outlined.Tag, stringResource(R.string.followed_hashtags_title), it) }
+            onDrafts?.let { DrawerItem(Icons.Outlined.EditNote, stringResource(R.string.drafts_title), it) }
             onReadLater?.let { DrawerItem(Icons.Outlined.BookmarkBorder, stringResource(R.string.read_later_title), it) }
             DrawerItem(Icons.Outlined.Hub, stringResource(R.string.menu_relays), onRelays)
             DrawerItem(Icons.Outlined.Tune, stringResource(R.string.menu_feed_filters), onFilters)

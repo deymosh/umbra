@@ -51,6 +51,8 @@ import com.umbra.app.ui.components.CustomEmojiCatalogViewModel
 import com.umbra.app.ui.components.LocalCustomEmojiGroups
 import com.umbra.app.ui.composer.ComposerScreen
 import com.umbra.app.ui.composer.ComposerViewModel
+import com.umbra.app.ui.drafts.DraftsScreen
+import com.umbra.app.ui.drafts.DraftsViewModel
 import com.umbra.app.ui.zap.ZapHost
 import com.umbra.app.ui.engagement.EngagersHost
 import com.umbra.app.ui.engagement.LocalOwnEngagement
@@ -162,6 +164,7 @@ sealed class Screen(val route: String) {
     object Bookmarks     : Screen("bookmarks")
     object FollowSets    : Screen("follow-sets")
     object FollowedHashtags : Screen("followed-hashtags")
+    object Drafts : Screen("drafts")
     object MuteList      : Screen("mute-list")
     object EmojiPacks    : Screen("emoji_packs")
     object Hashtag       : Screen("tag/{tag}") {
@@ -199,10 +202,11 @@ sealed class Screen(val route: String) {
         fun forPubkey(pubkey: String) = "profile/$pubkey"
     }
     object EditProfile   : Screen("edit_profile")
-    object Composer      : Screen("composer?replyTo={replyTo}&quote={quote}") {
+    object Composer      : Screen("composer?replyTo={replyTo}&quote={quote}&draft={draft}") {
         fun new() = "composer"
         fun reply(eventId: String) = "composer?replyTo=${Uri.encode(eventId)}"
         fun quote(eventId: String) = "composer?quote=${Uri.encode(eventId)}"
+        fun draft(draftId: String) = "composer?draft=${Uri.encode(draftId)}"
     }
 }
 
@@ -535,6 +539,7 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
         onDrawerProfile = { navigator.openTab(UmbraTab.Profile); shell.closeDrawer() },
         onDrawerPeopleLists = { navigator.openFollowSets(); shell.closeDrawer() },
         onDrawerHashtags = { navigator.openFollowedHashtags(); shell.closeDrawer() },
+        onDrawerDrafts = { navigator.openDrafts(); shell.closeDrawer() },
         onDrawerReadLater = { navigator.openReadLater(); shell.closeDrawer() },
         onDrawerRelays = { navigator.openRelays(); shell.closeDrawer() },
         onDrawerFilters = { navigator.openFeedFilters(); shell.closeDrawer() },
@@ -646,6 +651,14 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
                 viewModel = hiltViewModel<FollowedHashtagsViewModel>(),
                 onNavigateBack = { navigator.back() },
                 onOpenHashtag = { navigator.openHashtag(it) }
+            )
+        }
+        composable(Screen.Drafts.route) {
+            DraftsScreen(
+                viewModel = hiltViewModel<DraftsViewModel>(),
+                onNavigateBack = { navigator.back() },
+                onOpenDraft = { navigator.openDraft(it) },
+                onAddPrivateRelay = { navigator.openRelays() }
             )
         }
         composable(Screen.MuteList.route) {
@@ -799,7 +812,8 @@ fun UmbraNavHost(deepLinkUri: String? = null) {
             Screen.Composer.route,
             arguments = listOf(
                 navArgument("replyTo") { type = NavType.StringType; nullable = true },
-                navArgument("quote") { type = NavType.StringType; nullable = true }
+                navArgument("quote") { type = NavType.StringType; nullable = true },
+                navArgument("draft") { type = NavType.StringType; nullable = true }
             )
         ) {
             val composerViewModel: ComposerViewModel = hiltViewModel()

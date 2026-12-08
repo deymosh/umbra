@@ -72,7 +72,8 @@ class PublishAuthEventUseCase(
         }
 }
 
-private fun parseSignedEvent(signedEventJson: String): Event {
+/** Reads the signed event JSON a signer returns. */
+internal fun parseSignedEvent(signedEventJson: String): Event {
     val parsed = JsonUtils.NostrJson.parseToJsonElement(signedEventJson) as? JsonObject
         ?: error("Signed event is not a JSON object")
 

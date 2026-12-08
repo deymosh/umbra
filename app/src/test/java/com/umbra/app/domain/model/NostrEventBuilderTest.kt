@@ -827,4 +827,16 @@ class NostrEventBuilderTest {
             assertTrue(tagArrays(obj).isEmpty())
         }
     }
+
+    @Test
+    fun `given a draft when building its NIP-37 wrap then d, k and expiration tags carry it and content is verbatim`() {
+        val obj = parseObject(NostrEventBuilder.draftWrap("draft-1", Event.KIND_COMMENT, "2:ciphertext", expiresAt = 1_234))
+
+        assertEquals(Event.KIND_DRAFT_WRAP, obj.getValue("kind").jsonPrimitive.content.toInt())
+        assertEquals("2:ciphertext", obj.getValue("content").jsonPrimitive.content)
+        assertEquals(
+            listOf(listOf("d", "draft-1"), listOf("k", "1111"), listOf("expiration", "1234")),
+            tagArrays(obj).map { tag -> tag.map { it.jsonPrimitive.content } }
+        )
+    }
 }

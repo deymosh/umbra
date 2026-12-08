@@ -197,6 +197,7 @@
     <string name="relay_subscription_type_search_notes">Search · Notes</string>
     <string name="relay_subscription_type_search_profiles">Search · Profiles</string>
     <string name="relay_subscription_type_relay_feed">Relay page</string>
+    <string name="relay_subscription_type_drafts">Drafts</string>
     <string name="relay_subscription_type_event_lookup">Event lookup</string>
     <string name="relay_subscription_type_event_interactions">Thread</string>
     <string name="relay_subscription_type_profile_backfill">Profile backfill</string>
@@ -898,6 +899,28 @@
     <string name="hashtag_muted_message">Notes tagged with it are hidden everywhere in Umbra.</string>
     <string name="hashtag_unmute">Unmute</string>
     <string name="followed_hashtags_title">Followed hashtags</string>
+    <string name="drafts_title">Drafts</string>
+    <string name="drafts_empty_title">No drafts</string>
+    <string name="drafts_empty_message">Notes you start and don\'t post are kept here.</string>
+    <string name="drafts_reply_label">Reply</string>
+    <string name="drafts_not_synced">Not synced</string>
+    <string name="drafts_local_only">Drafts stay on this device. Add a private relay to sync them across your devices.</string>
+    <string name="drafts_add_private_relay">Add relay</string>
+    <plurals name="drafts_waiting">
+        <item quantity="one">%d draft waiting to sync</item>
+        <item quantity="other">%d drafts waiting to sync</item>
+    </plurals>
+    <string name="drafts_sync_now">Sync now</string>
+    <string name="drafts_sync_failed">Some drafts didn\'t sync. Check your private relays and signer.</string>
+    <string name="drafts_new">New draft</string>
+    <string name="drafts_delete_title">Delete draft?</string>
+    <string name="drafts_delete_message">It\'s removed from this device and from your private relays.</string>
+    <string name="drafts_delete_confirm">Delete</string>
+    <string name="drafts_delete_cd">Delete draft</string>
+    <plurals name="composer_drafts_cd">
+        <item quantity="one">%d other draft</item>
+        <item quantity="other">%d other drafts</item>
+    </plurals>
     <string name="followed_hashtags_intro">Notes with these hashtags appear in your Following feed, and each one is a feed you can pick on Home.</string>
     <string name="followed_hashtags_empty">No followed hashtags yet. Add one below, or tap Follow on a hashtag page.</string>
     <string name="followed_hashtags_from_set">In an interest set</string>

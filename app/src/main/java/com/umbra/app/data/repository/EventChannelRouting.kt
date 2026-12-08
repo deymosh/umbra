@@ -113,8 +113,10 @@ internal class EventChannelRouting(
         val pin = pinnedRelayFor(channelId)
         if (pin != null) return normalizeRelayUrl(relayUrl) == pin
         // A relay page's channel goes nowhere once its pin is gone: a history page still retrying
-        // after the page closed must not turn into a REQ for every connected relay.
+        // after the page closed must not turn into a REQ for every connected relay. Neither does a
+        // drafts channel: drafts are read from the user's private relays only.
         if (channelId.startsWith(NostrChannels.RELAY_FEED_PREFIX + "-")) return false
+        if (channelId.startsWith(NostrChannels.DRAFTS_PREFIX + "-")) return false
         val relay = connectedRelays[relayUrl] ?: return false
         return canApplyChannelToRelay(
             relay = relay,
