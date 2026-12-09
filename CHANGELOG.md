@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
+Upgrading from 0.2.0: install over it, no uninstall needed. Releases now come as one APK per CPU type plus a larger universal one; `umbra-v0.3.0-arm64-v8a.apk` fits nearly every current phone.
+
 ### Security
 
 - Logout and panic wipe now leave nothing on the device that says anything about you, as if Umbra had just been installed. They also clear appearance, developer and sync settings, the chosen signer app, network usage counters, Tor's settings (bridges, country rules) together with the torrc, Tor's state (the guards and bridges it used) and the pluggable transports' state, the image and video caches with the video index (whose keys are the videos' URLs), temporary copies of shared images and of uploads being stripped of metadata, outgoing events still being sent, what this session looked up on which relay, and the clipboard. Deleted database rows are overwritten instead of left in free pages, and the database file is compacted after a wipe
