@@ -6,10 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Security
+
+- Logout and panic wipe now leave nothing on the device that says anything about you, as if Umbra had just been installed. They also clear appearance, developer and sync settings, the chosen signer app, network usage counters, Tor's settings (bridges, country rules) together with the torrc, Tor's state (the guards and bridges it used) and the pluggable transports' state, the image and video caches with the video index (whose keys are the videos' URLs), temporary copies of shared images and of uploads being stripped of metadata, outgoing events still being sent, what this session looked up on which relay, and the clipboard. Deleted database rows are overwritten instead of left in free pages, and the database file is compacted after a wipe
+- The keyboard is asked not to learn from anything typed in Umbra (composer, search, alt text, report details, bridge lines and every other text field)
+- The recent-apps card no longer keeps a screenshot of Umbra on Android 13 and later
+
 ### Added
 
 - Built-in Tor: Umbra now runs its own Tor client (Guardian Project's tor-android, the engine inside Orbot) and uses it by default, so a fresh install needs no second app. The Tor screen shows the bootstrap percentage on the eclipse as it connects. Orbot stays available: Settings → Tor switches between the two, and the Tor screen offers the other one when the chosen client can't connect. There is still no fallback outside Tor, and Umbra never switches clients on its own
-- Settings → Tor, an install-wide choice that logout and panic wipe keep
+- Settings → Tor, an install-wide choice
 - Bridges for the built-in Tor, for networks that block Tor: Snowflake, Tor's built-in obfs4 and meek bridges, or your own obfs4, WebTunnel, Snowflake or meek lines (from bridges.torproject.org). The Tor screen offers "Use a bridge" when Tor makes no progress, and a link to the bridge settings while it connects, so they're reachable before sign-in. Bridges are never turned on or swapped on their own
 - Tor settings for the built-in client: avoid relays in chosen countries, pick exit countries (optionally strict), only connect on ports 80 and 443, use IPv6, less cover traffic, and a separate circuit per server. Changes collect until you apply them, which restarts Tor once
 - Circuits: every circuit the built-in Tor has open, hop by hop — guard or bridge, middle and exit, with each relay's nickname, country, address, fingerprint, flags and bandwidth, and the servers each circuit is carrying. "New identity" builds fresh circuits and moves open connections onto them. The Tor screen also shows the Tor version and traffic in and out

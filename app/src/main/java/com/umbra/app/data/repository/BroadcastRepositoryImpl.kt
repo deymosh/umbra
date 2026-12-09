@@ -1,5 +1,6 @@
 package com.umbra.app.data.repository
 
+import com.umbra.app.domain.repository.WipeableStore
 import com.umbra.app.data.nostr.NostrClient
 import com.umbra.app.domain.broadcast.BroadcastEvent
 import com.umbra.app.domain.broadcast.RelayBroadcastResult
@@ -31,7 +32,7 @@ import javax.inject.Singleton
 @Singleton
 class BroadcastRepositoryImpl @Inject constructor(
     private val nostrClient: NostrClient
-) : BroadcastRepository {
+) : BroadcastRepository, WipeableStore {
 
     companion object {
         // How long the FIRST attempt waits for every targeted relay to answer — generous because
@@ -52,6 +53,11 @@ class BroadcastRepositoryImpl @Inject constructor(
 
     private val _activeBroadcasts = MutableStateFlow<List<BroadcastEvent>>(emptyList())
     override val activeBroadcasts: StateFlow<List<BroadcastEvent>> = _activeBroadcasts.asStateFlow()
+
+    /** Outgoing events still being sent are the signed-out user's own; drop them with the rest. */
+    override suspend fun wipe() {
+        _activeBroadcasts.value = emptyList()
+    }
 
     override fun trackPublish(event: Event, targetRelays: Set<String>) {
         if (targetRelays.isEmpty()) return

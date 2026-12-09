@@ -1,5 +1,6 @@
 package com.umbra.app.ui.devoptions.dbinspector
 
+import com.umbra.app.ui.components.privateKeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -246,7 +247,7 @@ private fun SearchForm(
                 label = { Text(stringResource(R.string.db_inspector_event_kind)) },
                 singleLine = true,
                 textStyle = MonoStyle.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
+                keyboardOptions = privateKeyboardOptions(KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search)),
                 keyboardActions = searchActions,
                 modifier = Modifier.weight(0.32f)
             )
@@ -256,7 +257,7 @@ private fun SearchForm(
                 label = { Text(stringResource(R.string.db_inspector_event_pubkey)) },
                 singleLine = true,
                 textStyle = MonoStyle.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                keyboardOptions = privateKeyboardOptions(KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search)),
                 keyboardActions = searchActions,
                 modifier = Modifier.weight(0.68f)
             )
@@ -266,7 +267,7 @@ private fun SearchForm(
             onValueChange = onContentChange,
             label = { Text(stringResource(R.string.db_inspector_search_content_hint)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardOptions = privateKeyboardOptions(KeyboardOptions(imeAction = ImeAction.Search)),
             keyboardActions = searchActions,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
         )

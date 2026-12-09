@@ -1,5 +1,6 @@
 package com.umbra.app.di
 
+import androidx.sqlite.db.SupportSQLiteDatabase
 import android.content.Context
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -49,6 +50,13 @@ object DatabaseModule {
             .openHelperFactory(SupportOpenHelperFactory(passphraseProvider.getOrCreatePassphrase()))
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .fallbackToDestructiveMigration(true)
+            // Deleted rows are overwritten with zeros rather than left in free pages, so a
+            // deleted draft or a wiped account can't be read back out of the file.
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onOpen(db: SupportSQLiteDatabase) {
+                    db.query("PRAGMA secure_delete = ON").close()
+                }
+            })
             .build()
     }
 

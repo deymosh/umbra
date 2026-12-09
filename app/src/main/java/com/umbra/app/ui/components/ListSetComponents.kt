@@ -67,6 +67,7 @@ internal fun ListNameDialog(
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
             OutlinedTextField(
+                keyboardOptions = privateKeyboardOptions(),
                 value = name,
                 onValueChange = { name = it.take(MAX_NAME_LENGTH) },
                 singleLine = true,

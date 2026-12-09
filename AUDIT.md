@@ -36,7 +36,7 @@ Every network request without exception — HTTP, WebSocket, image loading (Coil
 - Coil `ImageLoader` must use the `@Named("tor")` client
 - Media3 `OkHttpDataSource.Factory` must use the `@Named("tor")` client
 - All WebSocket connections to Nostr relays must use the `@Named("tor")` client
-- Exactly one Tor client runs at a time (`data/tor/TorRuntimeManager` over `TorBackend`: `EmbeddedTorRuntime`, `OrbotTorRuntime`), chosen in `TorPreferences` (install-wide, survives logout/wipe); switching stops the old client, which resets `TorProxyConfig`, before the new one starts
+- Exactly one Tor client runs at a time (`data/tor/TorRuntimeManager` over `TorBackend`: `EmbeddedTorRuntime`, `OrbotTorRuntime`), chosen in `TorPreferences` (install-wide; logout and panic wipe reset it, erasing bridges, the torrc and Tor's state through `TorRuntimeManager.wipe()`); switching stops the old client, which resets `TorProxyConfig`, before the new one starts
 - `TorProxyConfig` accepts Orbot endpoints only on loopback ports 9050/9150 (its STATUS broadcast can be spoofed by any app); the built-in client's port is taken only from Tor's own in-process control connection (`useEmbedded`)
 - While no Tor client is ready, the proxy selector routes to a closed privileged loopback port (`TorProxyConfig.socksAddress()`), never to a default endpoint another app could listen on; relay dials also wait for `TorProxyConfig.isReady`
 - The built-in client never opens extra listeners Umbra doesn't use (`HTTPTunnelPort 0`); a Tor that is down means no traffic — there is no fallback from one client to the other or to a direct connection

@@ -1,5 +1,6 @@
 package com.umbra.app.data.preferences
 
+import com.umbra.app.domain.repository.WipeableStore
 import android.content.Context
 import com.umbra.app.data.security.SecurePreferences
 import com.umbra.app.domain.nip77.SyncDirection
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 @Singleton
 class SyncPreferencesImpl @Inject constructor(
     @ApplicationContext context: Context
-) : SyncPreferences {
+) : SyncPreferences, WipeableStore {
 
     private val encryptedPreferences = SecurePreferences(context, "sync_prefs")
     private val directionFlow = MutableStateFlow(loadDirection())
@@ -27,6 +28,11 @@ class SyncPreferencesImpl @Inject constructor(
     }
 
     override fun observeNegentropySyncDirection(): StateFlow<SyncDirection> = directionFlow.asStateFlow()
+
+    override suspend fun wipe() {
+        encryptedPreferences.clear()
+        directionFlow.value = loadDirection()
+    }
 
     // Defaults to DOWNLOAD_ONLY — a fresh/untouched setting shouldn't silently start publishing
     // (uploading) a user's local relay set to a relay without them opting in first.

@@ -1,5 +1,6 @@
 package com.umbra.app.ui.settings
 
+import com.umbra.app.ui.components.privateKeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -477,7 +478,7 @@ internal fun ZapAmountsFields(fields: List<String>, onChange: (Int, String) -> U
                         singleLine = true,
                         placeholder = { Text("–", style = MonoStyle) },
                         label = { Text(stringResource(R.string.settings_zap_amount_field, index + 1), maxLines = 1) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        keyboardOptions = privateKeyboardOptions(KeyboardOptions(keyboardType = KeyboardType.Number))
                     )
                 }
             }

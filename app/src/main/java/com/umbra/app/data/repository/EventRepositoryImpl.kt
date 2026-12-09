@@ -596,6 +596,29 @@ class EventRepositoryImpl @Inject constructor(
                 encryptedDatabase.localEmojiPackDao().deleteAll()
                 encryptedDatabase.draftDao().deleteAll()
             }
+            // Rebuild the file without the freed pages and fold the write-ahead log back in, so
+            // nothing of the wiped rows stays on disk in either file.
+            runCatching {
+                val db = encryptedDatabase.openHelper.writableDatabase
+                db.execSQL("VACUUM")
+                db.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
+            }.onFailure { logger.e(it) { "Compacting the database after the wipe failed" } }
+
+            // What this session looked up, and where: viewed authors, event ids and the relays
+            // that served them. A reading-interest map, so it goes with the account.
+            repostTargetFetchAttempted.clear()
+            discoveredRelayLastNeededAtMillis.clear()
+            feedSinceByRelay.clear()
+            outboxInboxSinceByRelay.clear()
+            cachedFeedSince = null
+            pendingEventLookupIds.clear()
+            eventLookupTriedByRelay.clear()
+            eventLookupLastSentByRelay.clear()
+            authorHydrationTriedByRelay.clear()
+            authorHydrationLastSentByRelay.clear()
+            relayHintsByPubkey.clear()
+            pinnedProfileAuthors.clear()
+            authorsWithKnownOutbox = emptySet()
 
             // Clear in-memory caches
             eventIngestCache.clearAll()

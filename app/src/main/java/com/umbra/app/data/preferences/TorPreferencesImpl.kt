@@ -45,6 +45,12 @@ class TorPreferencesImpl @Inject constructor(
         torSettings.value = clean
     }
 
+    override fun reset() {
+        encryptedPreferences.clear()
+        torSource.value = TorSource.DEFAULT
+        torSettings.value = TorSettings()
+    }
+
     private fun readSettings(): TorSettings {
         val stored = encryptedPreferences.getString(KEY_TOR_SETTINGS) ?: return TorSettings()
         return runCatching { json.decodeFromString(TorSettings.serializer(), stored).normalized() }

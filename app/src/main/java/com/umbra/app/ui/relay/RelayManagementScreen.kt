@@ -1,5 +1,6 @@
 package com.umbra.app.ui.relay
 
+import com.umbra.app.ui.components.privateKeyboardOptions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -592,6 +593,7 @@ private fun IdentifierInput(
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
+                keyboardOptions = privateKeyboardOptions(),
                 value = value,
                 onValueChange = { value = it },
                 placeholder = { Text(stringResource(placeholderRes), style = MaterialTheme.typography.bodySmall) },
@@ -602,6 +604,7 @@ private fun IdentifierInput(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
+                keyboardOptions = privateKeyboardOptions(),
                 value = reason,
                 onValueChange = { reason = it },
                 placeholder = { Text(stringResource(R.string.relay_management_reason_hint), style = MaterialTheme.typography.bodySmall) },
@@ -638,7 +641,7 @@ private fun NumericInput(placeholderRes: Int, onAdd: (Int) -> Unit) {
             onValueChange = { value = it.filter { c -> c.isDigit() } },
             placeholder = { Text(stringResource(placeholderRes), style = MaterialTheme.typography.bodySmall) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            keyboardOptions = privateKeyboardOptions(KeyboardOptions(keyboardType = KeyboardType.Number)),
             textStyle = MonoStyle,
             modifier = Modifier.weight(1f)
         )
@@ -721,6 +724,7 @@ private fun TextFieldRow(
     onSave: () -> Unit
 ) {
     OutlinedTextField(
+        keyboardOptions = privateKeyboardOptions(),
         value = value,
         onValueChange = onValueChange,
         placeholder = { Text(placeholder, style = MaterialTheme.typography.bodySmall) },

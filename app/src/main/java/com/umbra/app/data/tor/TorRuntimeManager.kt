@@ -1,6 +1,7 @@
 package com.umbra.app.data.tor
 
 import com.umbra.app.domain.preferences.TorPreferences
+import com.umbra.app.domain.repository.WipeableStore
 import com.umbra.app.domain.tor.TorRuntimeController
 import com.umbra.app.domain.tor.TorNetworkSnapshot
 import com.umbra.app.domain.tor.TorRuntimeState
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,26 +32,33 @@ import javax.inject.Singleton
 @Singleton
 class TorRuntimeManager internal constructor(
     private val backendFor: (TorSource) -> TorBackend,
-    source: StateFlow<TorSource>,
+    private val source: StateFlow<TorSource>,
     scope: CoroutineScope,
-    settings: StateFlow<TorSettings> = MutableStateFlow(TorSettings())
-) : TorRuntimeController {
+    private val settings: StateFlow<TorSettings> = MutableStateFlow(TorSettings()),
+    private val eraseLocalData: () -> Unit = {}
+) : TorRuntimeController, WipeableStore {
 
     @Inject constructor(
         orbot: OrbotTorRuntime,
         embedded: EmbeddedTorRuntime,
-        torPreferences: TorPreferences
+        torPreferences: TorPreferences,
+        localData: TorLocalData
     ) : this(
         backendFor = { if (it == TorSource.ORBOT) orbot else embedded },
         source = torPreferences.observeTorSource(),
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        settings = torPreferences.observeTorSettings()
+        settings = torPreferences.observeTorSettings(),
+        eraseLocalData = localData::erase
     )
 
     // Serializes start()/stop() with source switches: all three read and write started/active.
     private val lock = Any()
     private var started = false
     private val active = MutableStateFlow(source.value)
+
+    // The settings the built-in client last started with: a change restarts it, the same value
+    // arriving again (after a wipe already restarted it) doesn't.
+    private var startedSettings = settings.value
 
     override val state: StateFlow<TorRuntimeState> = active
         .flatMapLatest { backendFor(it).state }
@@ -61,7 +70,7 @@ class TorRuntimeManager internal constructor(
         }
         scope.launch {
             // StateFlow is already distinct; drop the value the first start reads anyway.
-            settings.drop(1).collect { restartEmbedded() }
+            settings.drop(1).collect { restartEmbedded(it) }
         }
     }
 
@@ -80,11 +89,32 @@ class TorRuntimeManager internal constructor(
 
     override suspend fun newIdentity(): Boolean = backendFor(active.value).newIdentity()
 
-    private fun restartEmbedded(): Unit = synchronized(lock) {
+    private fun restartEmbedded(next: TorSettings): Unit = synchronized(lock) {
+        if (next == startedSettings) return
+        startedSettings = next
         if (!started || active.value != TorSource.EMBEDDED) return
         val backend = backendFor(TorSource.EMBEDDED)
         backend.stop()
         backend.start()
+    }
+
+    /**
+     * Logout and panic wipe: stops Tor, erases its settings and on-disk state while nothing holds
+     * them, and starts it again (built-in, no bridges) if it was running.
+     */
+    override suspend fun wipe() = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            val wasStarted = started
+            backendFor(active.value).stop()
+            started = false
+            eraseLocalData()
+            active.value = source.value
+            startedSettings = settings.value
+            if (wasStarted) {
+                started = true
+                backendFor(active.value).start()
+            }
+        }
     }
 
     private fun switchTo(source: TorSource): Unit = synchronized(lock) {
