@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
@@ -139,37 +140,46 @@ internal class NegentropySyncOrchestrator(
 
         val haveIds = mutableSetOf<String>()
         val needIds = mutableSetOf<String>()
-        val incoming = nostrClient.negMessageFlow.filter {
-            it.relayUrl == relayUrl && it.subscriptionId == subscriptionId
-        }
-
         logger.d { "NIP-77 sync starting: ${items.size} local items" }
 
-        nostrClient.negOpen(relayUrl, subscriptionId, filter, reconciler.initiate().toHex())
-        try {
-            var rounds = 0
-            while (rounds < MAX_ROUNDS) {
-                rounds++
-                val signal = withTimeoutOrNull(ROUND_TIMEOUT_MS) { incoming.first() } ?: break
-                when (signal) {
-                    is NegSignal.Err -> {
-                        logger.d { "NIP-77 sync aborted by relay: ${scrubMessageForLogs(signal.reason)}" }
-                        return
-                    }
-                    is NegSignal.Msg -> {
-                        val result = reconciler.reconcile(signal.messageHex.hexToBytes())
-                        haveIds += result.haveIds
-                        needIds += result.needIds
-                        val outgoing = result.outgoingMessage ?: break
-                        nostrClient.negMsg(relayUrl, subscriptionId, outgoing.toHex())
+        // One subscription for the whole handshake, open before NEG-OPEN goes out: the flow
+        // doesn't replay, so a reply landing between two rounds' collectors would be lost.
+        val completed = coroutineScope {
+            val incoming = Channel<NegSignal>(Channel.UNLIMITED)
+            val listener = launch(start = CoroutineStart.UNDISPATCHED) {
+                nostrClient.negMessageFlow
+                    .filter { it.relayUrl == relayUrl && it.subscriptionId == subscriptionId }
+                    .collect { incoming.send(it) }
+            }
+            nostrClient.negOpen(relayUrl, subscriptionId, filter, reconciler.initiate().toHex())
+            try {
+                var rounds = 0
+                while (rounds < MAX_ROUNDS) {
+                    rounds++
+                    val signal = withTimeoutOrNull(ROUND_TIMEOUT_MS) { incoming.receive() } ?: break
+                    when (signal) {
+                        is NegSignal.Err -> {
+                            logger.d { "NIP-77 sync aborted by relay: ${scrubMessageForLogs(signal.reason)}" }
+                            return@coroutineScope false
+                        }
+                        is NegSignal.Msg -> {
+                            val result = reconciler.reconcile(signal.messageHex.hexToBytes())
+                            haveIds += result.haveIds
+                            needIds += result.needIds
+                            val outgoing = result.outgoingMessage ?: break
+                            nostrClient.negMsg(relayUrl, subscriptionId, outgoing.toHex())
+                        }
                     }
                 }
+                true
+            } finally {
+                listener.cancel()
+                nostrClient.negClose(relayUrl, subscriptionId)
+                nostrClient.unregisterTrackedSubscription(relayUrl, channelId)
+                removeSubscriptionInfo(relayUrl, subscriptionId)
             }
-        } finally {
-            nostrClient.negClose(relayUrl, subscriptionId)
-            nostrClient.unregisterTrackedSubscription(relayUrl, channelId)
-            removeSubscriptionInfo(relayUrl, subscriptionId)
         }
+        if (!completed) return
 
         logger.d { "NIP-77 sync with relay complete: have=${haveIds.size} need=${needIds.size}" }
 

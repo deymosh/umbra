@@ -91,22 +91,25 @@ class FeedRepositoryImpl @Inject constructor(
         feedFilterDao.setFilterActive(id, active, System.currentTimeMillis())
     }
 
-    override suspend fun addMutedAuthor(filterId: String, pubkey: String) {
-        val filter = getFilterById(filterId) ?: return
+    // Mute edits read the filter, then write a copy: serialized so concurrent edits can't drop one.
+    private val mutedEditLock = Mutex()
+
+    override suspend fun addMutedAuthor(filterId: String, pubkey: String) = mutedEditLock.withLock {
+        val filter = getFilterById(filterId) ?: return@withLock
         val newMuted = filter.mutedPubkeys.toMutableSet()
         newMuted.add(pubkey)
         updateFilter(filter.copy(mutedPubkeys = newMuted))
     }
 
-    override suspend fun removeMutedAuthor(filterId: String, pubkey: String) {
-        val filter = getFilterById(filterId) ?: return
+    override suspend fun removeMutedAuthor(filterId: String, pubkey: String) = mutedEditLock.withLock {
+        val filter = getFilterById(filterId) ?: return@withLock
         val newMuted = filter.mutedPubkeys.toMutableSet()
         newMuted.remove(pubkey)
         updateFilter(filter.copy(mutedPubkeys = newMuted))
     }
 
-    override suspend fun updateMutedAuthors(filterId: String, mutedPubkeys: Set<String>) {
-        val filter = getFilterById(filterId) ?: return
+    override suspend fun updateMutedAuthors(filterId: String, mutedPubkeys: Set<String>) = mutedEditLock.withLock {
+        val filter = getFilterById(filterId) ?: return@withLock
         updateFilter(filter.copy(mutedPubkeys = mutedPubkeys))
     }
 
