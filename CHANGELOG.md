@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-09
+
+Upgrading from 0.3.0: install over it, no uninstall needed.
+
 ### Security
 
 - An event whose id and signature Umbra had already verified is no longer accepted again without checking its id: a relay could otherwise replay a known id and signature over other content or another author
