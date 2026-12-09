@@ -1,5 +1,6 @@
 package com.umbra.app.ui.composer
 
+import com.umbra.app.util.coroutines.runCatchingCancellable
 import com.umbra.app.ui.components.privateKeyboardOptions
 import com.umbra.app.domain.nip30.CustomEmoji
 import androidx.compose.ui.layout.ContentScale
@@ -236,7 +237,8 @@ fun ComposerScreen(
             }.filterNotNull().first()
 
             mediaQueue = mediaQueue.drop(1)
-            val info = withContext(Dispatchers.IO) { computePickedAttachmentInfo(next, context) }
+            // A file whose read permission is gone (or that can't be read) is skipped, not fatal.
+            val info = runCatchingCancellable { computePickedAttachmentInfo(next, context) }.getOrNull()
             if (info == null) {
                 viewModel.onAttachmentStripFailed()
             } else {
@@ -303,7 +305,7 @@ fun ComposerScreen(
                     availableServers = state.availableUploadServers,
                     selectedServer = pending.selectedServer,
                     onServerSelected = viewModel::onUploadServerSelected,
-                    isUploading = false,
+                    isUploading = state.isUploadingAttachment,
                     onConfirm = viewModel::confirmAttachmentUpload,
                     onCancel = viewModel::cancelAttachmentUpload,
                     altText = pending.altText,

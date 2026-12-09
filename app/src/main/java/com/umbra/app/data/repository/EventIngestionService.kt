@@ -75,9 +75,8 @@ internal class EventIngestionService(
     private var job: Job? = null
     private val eventLogCounter = AtomicInteger(0)
 
-    // An event id is the hash of the whole event, so a successful verification of an id stays
-    // valid: a redelivery skips the Schnorr check. Only ever short-circuits the check itself,
-    // never a persistence decision.
+    // Id + signature pairs whose Schnorr check passed: a redelivery skips that check (see
+    // verify()). Only ever short-circuits the check itself, never a persistence decision.
     private val verifiedEventIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private val _events = MutableSharedFlow<Event>(
@@ -110,13 +109,17 @@ internal class EventIngestionService(
 
     /** BIP-340 check with the per-id memo; CPU-bound, so it runs on [Dispatchers.Default]. */
     suspend fun verify(event: Event): Boolean {
-        if (verifiedEventIds.contains(event.id)) return true
+        // The memo stands for the signature check only: a relay can replay a known id and
+        // signature over other content or another pubkey, so the id is always recomputed (a
+        // cheap hash) before the memo is trusted.
+        val memoKey = event.id + event.sig
+        if (verifiedEventIds.contains(memoKey)) return EventCrypto.verifyEventId(event)
         val verified = withContext(Dispatchers.Default) { EventCrypto.verifyEvent(event) }
         if (verified) {
-            verifiedEventIds.add(event.id)
+            verifiedEventIds.add(memoKey)
             if (verifiedEventIds.size > MAX_VERIFIED_IDS) {
                 verifiedEventIds.clear()
-                verifiedEventIds.add(event.id)
+                verifiedEventIds.add(memoKey)
             }
         }
         return verified
@@ -141,7 +144,8 @@ internal class EventIngestionService(
             return null
         }
 
-        saveListsAndProfile(event)
+        // A redelivery (every relay, every matching subscription) was saved the first time.
+        if (event.id !in seenEventIds) saveListsAndProfile(event)
 
         if (!ingestCache.shouldPersistEvent(event)) return null
 

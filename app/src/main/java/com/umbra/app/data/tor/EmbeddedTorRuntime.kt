@@ -26,7 +26,9 @@ import com.umbra.app.domain.tor.parseStreamTargets
 import com.umbra.app.util.logging.LogScrubber.scrubThrowableMessageForLogs
 import com.umbra.app.util.logging.UmbraLog
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -74,7 +76,18 @@ class EmbeddedTorRuntime @Inject constructor(
         const val GEOIP_MARKER = "geoip.version"
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Tor, IPtProxy and GeoIP setup run foreign code: whatever escapes them fails this run
+    // closed (proxy dropped, "not connected") rather than ending the whole app.
+    private val failClosed = CoroutineExceptionHandler { context, error ->
+        logger.d { "Built-in Tor failed: ${scrubThrowableMessageForLogs(error)}" }
+        synchronized(lifecycleLock) {
+            if (monitorJob === context[Job]) {
+                TorProxyConfig.reset()
+                publishState(TorRuntimeStatus.WAITING_FOR_TOR, ready = false, percent = null)
+            }
+        }
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + failClosed)
     private val logger = UmbraLog.tag(TAG)
     private val _state = MutableStateFlow(initialState(BridgeMode.OFF))
     override val state: StateFlow<TorRuntimeState> = _state.asStateFlow()
@@ -134,6 +147,9 @@ class EmbeddedTorRuntime @Inject constructor(
             }
             // TorService starts Tor with --ignore-missing-torrc: a torrc that wasn't written would
             // drop the bridges and relay rules silently, so a failed write stops here.
+            // A stop() (or a wipe erasing Tor's files) may have come in meanwhile: nothing more
+            // is written to disk for a run that was cancelled.
+            ensureActive()
             if (!writeTorrc(buildTorrc(settings, bridges, ports, installGeoIp()))) {
                 publish(TorRuntimeStatus.WAITING_FOR_TOR, percent = null)
                 return@launch

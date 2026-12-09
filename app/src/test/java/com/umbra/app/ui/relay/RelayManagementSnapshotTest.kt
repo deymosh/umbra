@@ -51,10 +51,27 @@ class RelayManagementSnapshotTest {
     @Test
     fun notAuthorized() = snapshot("RelayManagementNotAuthorized") {
         RelayManagementContent(
+            // A 401/403 answer leaves the supported tabs unknown (null), as the relay sends it.
+            state = RelayManagementState(
+                relayUrl = "wss://relay.example.com",
+                notAuthorized = true
+            ),
+            onNavigateBack = {}, onAddPubkey = { _, _, _ -> }, onRemovePubkey = { _, _ -> },
+            onAllowEvent = {}, onBanEvent = {}, onUnbanEvent = {}, onUnallowEvent = {},
+            onAddKind = { _, _ -> }, onRemoveKind = { _, _ -> },
+            onBlockIp = { _, _ -> }, onUnblockIp = {},
+            onChangeName = {}, onChangeDescription = {}, onChangeIcon = {},
+            onClearError = {}, onRetry = {}
+        )
+    }
+
+    @Test
+    fun unreachable() = snapshot("RelayManagementUnreachable") {
+        RelayManagementContent(
             state = RelayManagementState(
                 relayUrl = "wss://relay.example.com",
                 supportedTabs = emptyList(),
-                notAuthorized = true
+                probeFailed = true
             ),
             onNavigateBack = {}, onAddPubkey = { _, _, _ -> }, onRemovePubkey = { _, _ -> },
             onAllowEvent = {}, onBanEvent = {}, onUnbanEvent = {}, onUnallowEvent = {},

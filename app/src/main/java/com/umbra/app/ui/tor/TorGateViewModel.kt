@@ -11,6 +11,7 @@ import com.umbra.app.domain.tor.TorSource
 import com.umbra.app.util.logging.UmbraLog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,13 +44,17 @@ class TorGateViewModel @Inject constructor(
         .map { it.toTorState() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), torRuntimeManager.state.value.toTorState())
 
+    // Off the main thread: start()/stop() wait for a source switch in progress, which stops the
+    // other client (unbinding Tor, shutting down its transports) first.
     init {
-        torRuntimeManager.start()
+        viewModelScope.launch(Dispatchers.Default) { torRuntimeManager.start() }
     }
 
     fun retry() {
-        torRuntimeManager.stop()
-        torRuntimeManager.start()
+        viewModelScope.launch(Dispatchers.Default) {
+            torRuntimeManager.stop()
+            torRuntimeManager.start()
+        }
     }
 
     /** Switches the Tor client; the runtime stops the current one and starts the chosen one. */

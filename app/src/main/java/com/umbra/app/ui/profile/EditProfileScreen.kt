@@ -1,5 +1,8 @@
 package com.umbra.app.ui.profile
 
+import android.net.Uri
+import android.content.Context
+import com.umbra.app.util.coroutines.runCatchingCancellable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -100,19 +103,19 @@ fun EditProfileScreen(
         coroutineScope.launch {
             // Strip EXIF/container metadata before anything leaves the device — fails closed:
             // any file MediaMetadataStripper can't confirm as cleaned is never uploaded.
-            val picked = withContext(Dispatchers.IO) {
-                val rawMimeType = context.contentResolver.getType(uri) ?: "image/jpeg"
-                val result = MediaMetadataStripper.strip(uri, rawMimeType, context)
-                if (!result.stripped) return@withContext null
-
-                val bytes = context.contentResolver.openInputStream(result.uri)?.use { it.readBytes() }
-                bytes?.let { Triple(it, result.mimeType, result.uri) }
-            }
-            if (picked == null) {
-                viewModel.onPictureMetadataStripFailed()
-            } else {
-                val (bytes, mimeType, previewUri) = picked
-                viewModel.onPictureReadyForDialog(bytes, mimeType, previewUri)
+            var handled = false
+            try {
+                val picked = runCatchingCancellable { stripForUpload(context, uri) }.getOrNull()
+                handled = true
+                if (picked == null) {
+                    viewModel.onPictureMetadataStripFailed()
+                } else {
+                    val (bytes, mimeType, previewUri) = picked
+                    viewModel.onPictureReadyForDialog(bytes, mimeType, previewUri)
+                }
+            } finally {
+                // Left mid-strip (rotation, back): free the picker again.
+                if (!handled) viewModel.abandonPictureStrip()
             }
         }
     }
@@ -124,19 +127,19 @@ fun EditProfileScreen(
         if (!viewModel.beginBannerUpload()) return@rememberLauncherForActivityResult
 
         coroutineScope.launch {
-            val picked = withContext(Dispatchers.IO) {
-                val rawMimeType = context.contentResolver.getType(uri) ?: "image/jpeg"
-                val result = MediaMetadataStripper.strip(uri, rawMimeType, context)
-                if (!result.stripped) return@withContext null
-
-                val bytes = context.contentResolver.openInputStream(result.uri)?.use { it.readBytes() }
-                bytes?.let { Triple(it, result.mimeType, result.uri) }
-            }
-            if (picked == null) {
-                viewModel.onBannerMetadataStripFailed()
-            } else {
-                val (bytes, mimeType, previewUri) = picked
-                viewModel.onBannerReadyForDialog(bytes, mimeType, previewUri)
+            var handled = false
+            try {
+                val picked = runCatchingCancellable { stripForUpload(context, uri) }.getOrNull()
+                handled = true
+                if (picked == null) {
+                    viewModel.onBannerMetadataStripFailed()
+                } else {
+                    val (bytes, mimeType, previewUri) = picked
+                    viewModel.onBannerReadyForDialog(bytes, mimeType, previewUri)
+                }
+            } finally {
+                // Left mid-strip (rotation, back): free the picker again.
+                if (!handled) viewModel.abandonBannerStrip()
             }
         }
     }
@@ -528,3 +531,13 @@ private fun EditIconOverlay(
         }
     }
 }
+
+/** The picked image with its metadata stripped, or null when that can't be confirmed. */
+private suspend fun stripForUpload(context: Context, uri: Uri): Triple<ByteArray, String, Uri>? =
+    withContext(Dispatchers.IO) {
+        val rawMimeType = context.contentResolver.getType(uri) ?: "image/jpeg"
+        val result = MediaMetadataStripper.strip(uri, rawMimeType, context)
+        if (!result.stripped) return@withContext null
+        val bytes = context.contentResolver.openInputStream(result.uri)?.use { it.readBytes() }
+        bytes?.let { Triple(it, result.mimeType, result.uri) }
+    }

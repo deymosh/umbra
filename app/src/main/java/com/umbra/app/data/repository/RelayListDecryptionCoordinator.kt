@@ -10,6 +10,7 @@ import com.umbra.app.domain.preferences.UserPreferences
 import com.umbra.app.domain.relay.OwnRelayList
 import com.umbra.app.domain.repository.UserRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -40,17 +41,21 @@ class RelayListDecryptionCoordinator @Inject constructor(
     private val userPreferences: UserPreferences,
     private val nip44Gateway: Nip44Gateway
 ) {
-    private var started = false
+    // The running watchers; stop() cancels them, so a later session never stacks a second set
+    // (which would ask the signer to decrypt each list twice).
+    private var watchers: List<Job> = emptyList()
 
     /** Idempotent — safe to call on every NostrSessionManager.start(); a second call no-ops. */
+    @Synchronized
     fun start(scope: CoroutineScope) {
-        if (started) return
-        started = true
-        RELAY_TAG_LISTS.forEach { list -> scope.launch { watch(list) } }
+        if (watchers.isNotEmpty()) return
+        watchers = RELAY_TAG_LISTS.map { list -> scope.launch { watch(list) } }
     }
 
+    @Synchronized
     fun stop() {
-        started = false
+        watchers.forEach { it.cancel() }
+        watchers = emptyList()
     }
 
     private suspend fun watch(list: OwnRelayList) {

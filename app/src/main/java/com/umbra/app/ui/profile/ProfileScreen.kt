@@ -4,6 +4,7 @@ import kotlin.math.roundToInt
 import com.umbra.app.ui.components.ShowMoreLessToggle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -373,7 +374,10 @@ fun ProfileScreen(
     // tab's list scrolls; the tab bar stays pinned. heroHeightPx is how far it can collapse.
     var heroHeightPx by remember { mutableIntStateOf(0) }
     var tabBarHeightPx by remember { mutableIntStateOf(0) }
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
     var headerOffsetPx by remember { mutableFloatStateOf(0f) }
+    // The hero collapses until the tab bar meets the top bar, which covers the screen's top.
+    fun maxCollapsePx(): Float = (heroHeightPx - topBarHeightPx).coerceAtLeast(0).toFloat()
     // Profile tab re-tapped while this profile is its root.
     OnTabReselect {
         listState.scrollToItem(0)
@@ -383,7 +387,7 @@ fun ProfileScreen(
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (available.y >= 0f) return Offset.Zero
-                val newOffset = (headerOffsetPx + available.y).coerceIn(-heroHeightPx.toFloat(), 0f)
+                val newOffset = (headerOffsetPx + available.y).coerceIn(-maxCollapsePx(), 0f)
                 val consumed = newOffset - headerOffsetPx
                 headerOffsetPx = newOffset
                 return Offset(0f, consumed)
@@ -391,7 +395,7 @@ fun ProfileScreen(
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (available.y <= 0f) return Offset.Zero
-                val newOffset = (headerOffsetPx + available.y).coerceIn(-heroHeightPx.toFloat(), 0f)
+                val newOffset = (headerOffsetPx + available.y).coerceIn(-maxCollapsePx(), 0f)
                 val used = newOffset - headerOffsetPx
                 headerOffsetPx = newOffset
                 return Offset(0f, used)
@@ -403,32 +407,21 @@ fun ProfileScreen(
     val currentListState by rememberUpdatedState(listState)
     val headerScrollState = rememberScrollableState { delta ->
         if (delta < 0f) {
-            val newOffset = (headerOffsetPx + delta).coerceIn(-heroHeightPx.toFloat(), 0f)
+            val newOffset = (headerOffsetPx + delta).coerceIn(-maxCollapsePx(), 0f)
             val collapsed = newOffset - headerOffsetPx
             headerOffsetPx = newOffset
             collapsed - currentListState.dispatchRawDelta(-(delta - collapsed))
         } else {
             val listConsumed = -currentListState.dispatchRawDelta(-delta)
             val remaining = delta - listConsumed
-            val newOffset = (headerOffsetPx + remaining).coerceIn(-heroHeightPx.toFloat(), 0f)
+            val newOffset = (headerOffsetPx + remaining).coerceIn(-maxCollapsePx(), 0f)
             val expanded = newOffset - headerOffsetPx
             headerOffsetPx = newOffset
             listConsumed + expanded
         }
     }
-    val collapseFraction = if (heroHeightPx > 0) (-headerOffsetPx / heroHeightPx).coerceIn(0f, 1f) else 0f
+    val collapseFraction = maxCollapsePx().let { max -> if (max > 0f) (-headerOffsetPx / max).coerceIn(0f, 1f) else 0f }
     val listTopPadding = with(density) { (heroHeightPx + tabBarHeightPx).toDp() }
-
-    // When switching tabs with the header collapsed, bring the new tab's list level with it
-    // instead of showing an empty band where the header used to be.
-    LaunchedEffect(pagerState.settledPage) {
-        val collapsedBy = (-headerOffsetPx).toInt()
-        // The pager can briefly hold a page past the end when a tab (Media) goes away.
-        val state = tabs.getOrNull(pagerState.settledPage)?.let(listStates::getValue) ?: return@LaunchedEffect
-        if (collapsedBy > 0 && state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < collapsedBy) {
-            state.scrollToItem(0, collapsedBy)
-        }
-    }
 
     Box(
         modifier = Modifier
@@ -438,7 +431,17 @@ fun ProfileScreen(
     ) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            // The pager moves with the header, so the notes follow the hero as it collapses
+            // instead of a gap opening under the tab bar; every tab's list stays level with it.
+            // The offset is read in the layout phase here, so moving the pager only re-lays it out.
+            modifier = Modifier.layout { measurable, constraints ->
+                val shift = headerOffsetPx.roundToInt()
+                val height = (constraints.maxHeight - shift).coerceAtLeast(0)
+                val placeable = measurable.measure(
+                    constraints.copy(minHeight = height, maxHeight = height)
+                )
+                layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, shift) }
+            },
             key = { tabs[it].name },
             beyondViewportPageCount = 1
         ) { page ->
@@ -785,7 +788,8 @@ fun ProfileScreen(
             title = profile?.getUserDisplayName() ?: viewModel.pubkey.truncatePublicKey(),
             collapseFraction = collapseFraction,
             onBack = onBack,
-            onMenu = { showProfileMenu = true }
+            onMenu = { showProfileMenu = true },
+            modifier = Modifier.onSizeChanged { topBarHeightPx = it.height }
         )
     }
 }
@@ -1295,11 +1299,12 @@ internal fun ProfileTopOverlay(
     title: String,
     collapseFraction: Float,
     onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     onMenu: (() -> Unit)? = null
 ) {
     val barAlpha = ((collapseFraction - 0.75f) / 0.25f).coerceIn(0f, 1f)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background.copy(alpha = barAlpha))
             .statusBarsPadding()

@@ -18,11 +18,15 @@ class TorRuntimeManagerTest {
 
     private class FakeBackend(source: TorSource) : TorBackend {
         val events = mutableListOf<String>()
+        var failStop = false
         override val state = MutableStateFlow(
             TorRuntimeState(TorRuntimeStatus.CHECKING, networkAvailable = true, host = "127.0.0.1", port = 9050, ready = false, source = source)
         )
         override fun start() { events += "start" }
-        override fun stop() { events += "stop" }
+        override fun stop() {
+            events += "stop"
+            if (failStop) error("stop failed")
+        }
     }
 
     private val embedded = FakeBackend(TorSource.EMBEDDED)
@@ -63,6 +67,20 @@ class TorRuntimeManagerTest {
         runCurrent()
 
         assertEquals(listOf("start", "stop"), embedded.events)
+        assertEquals(listOf("start"), orbot.events)
+        assertEquals(TorSource.ORBOT, manager.state.value.source)
+    }
+
+    @Test
+    fun `given the old client failing to stop when the source switches then the new one still starts`() = runTest {
+        val manager = manager()
+        manager.start()
+        runCurrent()
+        embedded.failStop = true
+
+        source.value = TorSource.ORBOT
+        runCurrent()
+
         assertEquals(listOf("start"), orbot.events)
         assertEquals(TorSource.ORBOT, manager.state.value.source)
     }

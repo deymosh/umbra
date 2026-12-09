@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Security
+
+- An event whose id and signature Umbra had already verified is no longer accepted again without checking its id: a relay could otherwise replay a known id and signature over other content or another author
+
+### Fixed
+
+- Switching from the built-in Tor to Orbot could close the app. A Tor client that fails to stop or start now shows as not connected instead, the other client still starts, and starting or retrying Tor no longer waits on the main thread
+- Following now includes your own notes, and switching between Following and Global applies at once: the feed and its relay request no longer briefly run the new feed with the previous feed's people, and a relay reconnect no longer narrows Following back to only you
+- Notes and conversations load faster: the signed-in account is no longer decrypted from the Android Keystore for every incoming event, the first relay connection no longer waits three extra seconds, and a newly opened thread, profile or page asks relays at once instead of after a pause
+- Profiles scroll as one page: the notes move with the header as it collapses, and the tabs stay visible under the top bar instead of sliding beneath it
+- Manage relay shows "Only this relay's admins can manage it" again for non-admins instead of loading forever, offers Try again when the relay can't be reached, and is no longer offered to sessions that can't sign
+- Composer: a second tap on Upload no longer uploads the file twice, a cancelled upload no longer lands in the note, an unreadable picked file is skipped instead of closing the app, and a note the signer didn't sign says so
+- Edit profile: an unreadable picture or banner shows an error instead of closing the app, and leaving mid-way no longer locks the pickers
+- Search opens a pasted `naddr` (it did nothing)
+- A hashtag page shows "No notes" only after relays answered, not while they are still being asked
+- An empty Home feed can be pulled to refresh
+- The feed filter editor keeps what you typed across a rotation
+- Signing out and back in no longer asks the signer to decrypt your private relay lists twice
+- Two quick follow or mute taps can no longer drop one of them
+- Relay list sync (NIP-77) no longer loses a relay's reply that arrives between two rounds
+
 ## [0.3.0] - 2026-12-09
 
 Upgrading from 0.2.0: install over it, no uninstall needed. Releases now come as one APK per CPU type plus a larger universal one; `umbra-v0.3.0-arm64-v8a.apk` fits nearly every current phone.

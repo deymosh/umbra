@@ -41,6 +41,7 @@ import com.umbra.app.util.logging.UmbraLog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -530,12 +531,21 @@ class ComposerViewModel @Inject constructor(
 
     fun clearAttachmentError() = _state.update { it.copy(attachmentError = null) }
 
-    fun cancelAttachmentUpload() = _state.update { it.copy(pendingUpload = null) }
+    // The upload in flight; cancelling stops it, so a cancelled file never lands in the note.
+    private var uploadJob: Job? = null
+
+    fun cancelAttachmentUpload() {
+        uploadJob?.cancel()
+        uploadJob = null
+        _state.update { it.copy(pendingUpload = null, isUploadingAttachment = false) }
+    }
 
     fun confirmAttachmentUpload() {
         val pending = _state.value.pendingUpload ?: return
+        // A second tap while uploading would upload (and append) the same file twice.
+        if (_state.value.isUploadingAttachment) return
         _state.update { it.copy(isUploadingAttachment = true) }
-        viewModelScope.launch {
+        uploadJob = viewModelScope.launch {
             when (val result = uploadBlossomBlobUseCase(pending.selectedServer, pending.bytes, pending.mimeType, "Upload note attachment")) {
                 is BlossomUploadResult.Success -> {
                     val descriptor = result.descriptor
@@ -552,6 +562,8 @@ class ComposerViewModel @Inject constructor(
                         sha256 = descriptor.sha256.takeIf { it.isNotBlank() },
                         sizeBytes = descriptor.size.takeIf { it > 0 }
                     )
+                    // Cancelled while the upload was finishing: the file stays out of the note.
+                    ensureActive()
                     appendAttachmentUrl(imeta)
                     _state.update { it.copy(pendingUpload = null) }
                 }
@@ -626,7 +638,10 @@ class ComposerViewModel @Inject constructor(
                 _published.emit(Unit)
             }
             _state.update { it.copy(isPublishing = false) }
-            if (signed == null) saveDraft()
+            if (signed == null) {
+                saveDraft()
+                _state.update { it.copy(attachmentError = UiMessage.Res(R.string.composer_not_signed)) }
+            }
         }
     }
 }

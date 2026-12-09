@@ -180,10 +180,17 @@ internal class FeedStateMergeCoordinator(
 
     // The authors Home's filter limits the feed to — the follow list and/or chosen follow sets —
     // which both the feed query and the relay REQ restrict to. Empty when unscoped.
-    internal val feedAuthorsFlow: Flow<Set<String>> = homeFeedFilterFlow
-        .flatMapLatest { observeFeedAuthors(it) }
+    // Each filter paired with its own authors: combining the filter and the authors as two
+    // flows would, on a switch, run the new filter with the previous one's authors — Global's
+    // empty set means everyone — until the new authors arrived.
+    internal val filterWithAuthorsFlow: SharedFlow<Pair<FeedFilter, Set<String>>> = homeFeedFilterFlow
+        .flatMapLatest { filter -> observeFeedAuthors(filter).map { authors -> filter to authors } }
         .distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    internal val feedAuthorsFlow: Flow<Set<String>> = filterWithAuthorsFlow
+        .map { it.second }
+        .distinctUntilChanged()
 
     /**
      * Live Room flow: kind-1 notes joined with author profiles and engagement counts.
@@ -193,10 +200,10 @@ internal class FeedStateMergeCoordinator(
     private val notesFlow: SharedFlow<Pair<FeedTimeline, FeedNotesResult>> = combine(
         displayLimit,
         userPreferences.getPublicKeyFlow(),
-        homeFeedFilterFlow,
+        filterWithAuthorsFlow,
         syncedQueryMutesFlow,
-        combine(feedAuthorsFlow, followedHashtagsFlow.distinctUntilChanged(), timeline, ::Triple)
-    ) { limit, currentPubkeyRaw, mergedFilter, (syncedMutedPubkeys, syncedMutedHashtags), (feedAuthors, followedHashtags, selectedTimeline) ->
+        combine(followedHashtagsFlow.distinctUntilChanged(), timeline, ::Pair)
+    ) { limit, currentPubkeyRaw, (mergedFilter, feedAuthors), (syncedMutedPubkeys, syncedMutedHashtags), (followedHashtags, selectedTimeline) ->
         val currentUserPubkey = currentPubkeyRaw?.takeIf { it.length == 64 }
         val currentNpub = currentUserPubkey?.let {
             runCatching { Bech32Encoder.encodeNpub(it).lowercase() }.getOrNull()

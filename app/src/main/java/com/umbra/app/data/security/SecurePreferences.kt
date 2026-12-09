@@ -6,6 +6,7 @@ import android.util.Base64
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -29,15 +30,26 @@ class SecurePreferences(context: Context, name: String) {
         context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private val keyAlias: String = KEY_ALIAS_PREFIX + name
 
+    // Every AndroidKeyStore operation is a binder call into the keystore daemon, and some values
+    // (the signed-in pubkey) are read once per relay event. Each decrypted value is kept with the
+    // ciphertext it came from, so a read only goes to the keystore when the stored value changed.
+    private val plaintextCache = ConcurrentHashMap<String, Decrypted>()
+
+    private class Decrypted(val ciphertext: String, val plaintext: String)
+
     fun putString(key: String, value: String) {
         val encrypted = encrypt(value)
         val persisted = prefs.edit().putString(key, encrypted).commit()
         check(persisted) { "Failed to persist secure preference '$key'" }
+        plaintextCache[key] = Decrypted(encrypted, value)
     }
 
     fun getString(key: String): String? {
         val encrypted = prefs.getString(key, null) ?: return null
-        return runCatching { decrypt(encrypted) }.getOrNull()
+        plaintextCache[key]?.takeIf { it.ciphertext == encrypted }?.let { return it.plaintext }
+        val plaintext = runCatching { decrypt(encrypted) }.getOrNull() ?: return null
+        plaintextCache[key] = Decrypted(encrypted, plaintext)
+        return plaintext
     }
 
     fun contains(key: String): Boolean {
@@ -45,11 +57,13 @@ class SecurePreferences(context: Context, name: String) {
     }
 
     fun remove(key: String) {
+        plaintextCache.remove(key)
         val persisted = prefs.edit().remove(key).commit()
         check(persisted) { "Failed to remove secure preference '$key'" }
     }
 
     fun clear() {
+        plaintextCache.clear()
         val persisted = prefs.edit().clear().commit()
         check(persisted) { "Failed to clear secure preferences '$keyAlias'" }
     }
