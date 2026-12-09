@@ -628,11 +628,17 @@ class FeedViewModel @Inject constructor(
                     .launchIn(this)
 
                 // Home's filter (initial snapshot here, live updates below)
-                val merged = feedStateMergeCoordinator.homeFeedFilterFlow.first()
+                // with the authors it resolves to, so a scoped feed never starts unscoped.
+                val (merged, initialAuthors) = feedStateMergeCoordinator.filterWithAuthorsFlow.first()
                 activeFeedFilter = merged
+                activeFeedAuthors = initialAuthors
 
                 // Hand off channel management to the data layer
-                eventRepository.activateUserSession(_uiState.value.currentUserPubkey, merged, activeFeedAuthors)
+                eventRepository.activateUserSession(
+                    _uiState.value.currentUserPubkey,
+                    merged,
+                    if (merged.isScoped) initialAuthors else emptySet()
+                )
                 observeActiveFeedFilterChanges()
 
                 // Ingestion is session-scoped (EventRepository.startIngestion, started with the
@@ -687,10 +693,7 @@ class FeedViewModel @Inject constructor(
         activeFilterJob = viewModelScope.launch {
             // Re-run whenever Home's filter (active filters, feed source) changes OR the authors it
             // resolves to (follow list, follow sets) change — both shape the relay REQ.
-            combine(
-                feedStateMergeCoordinator.homeFeedFilterFlow,
-                feedStateMergeCoordinator.feedAuthorsFlow
-            ) { filter, feedAuthors -> filter to feedAuthors }
+            feedStateMergeCoordinator.filterWithAuthorsFlow
                 .collect { (merged, feedAuthors) ->
                     // A deep window loaded under the old filters holds rows the user never saw
                     // under the new ones; start over from the newest page.

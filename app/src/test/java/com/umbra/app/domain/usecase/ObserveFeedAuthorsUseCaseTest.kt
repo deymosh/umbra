@@ -60,7 +60,21 @@ class ObserveFeedAuthorsUseCaseTest {
     fun `given follows and a set when resolving then both count, from the set's newest revision, private members included`() = runTest {
         val filter = FeedFilter(id = "f", name = "Mine", scopeToFollows = true, followSets = setOf("${Event.KIND_FOLLOW_SET}:$me:friends"))
 
-        assertEquals(setOf(followed, inSet, privatelyInSet), subject(events, setOf(followed))(filter).first())
+        assertEquals(setOf(followed, inSet, privatelyInSet, me), subject(events, setOf(followed))(filter).first())
+    }
+
+    @Test
+    fun `given a follows-scoped filter when resolving then the user's own notes count too`() = runTest {
+        val filter = FeedFilter(id = "f", name = "Following", scopeToFollows = true)
+
+        assertEquals(setOf(followed, me), subject(events, setOf(followed))(filter).first())
+    }
+
+    @Test
+    fun `given a filter scoped to a set only when resolving then the user is not added`() = runTest {
+        val filter = FeedFilter(id = "f", name = "Work", followSets = setOf("${Event.KIND_FOLLOW_SET}:$me:work"))
+
+        assertEquals(setOf(inOtherSet), subject(events)(filter).first())
     }
 
     @Test

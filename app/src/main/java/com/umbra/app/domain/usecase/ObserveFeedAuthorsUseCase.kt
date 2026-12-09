@@ -18,8 +18,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 
 /**
- * The authors a feed filter limits the feed to: the user's follow list when it scopes to follows,
- * plus the members of the user's own follow sets (NIP-51, kind 30000) it names. Empty for an
+ * The authors a feed filter limits the feed to: the user's follow list and the user themself when
+ * it scopes to follows, plus the members of the user's own follow sets (NIP-51, kind 30000) it names. Empty for an
  * unscoped filter, meaning every relay's notes.
  *
  * A scoped filter that resolves to nobody yet (a follow list or set not loaded, or empty) yields
@@ -61,7 +61,9 @@ class ObserveFeedAuthorsUseCase @Inject constructor(
                 val members = chosenSets(setEvents, filter.followSets).flatMapTo(HashSet()) { set ->
                     followSetMembersOf(set, decryptOwnListItems(set.content, interactive = false)).map { it.pubkey }
                 }
-                (followed + members).ifEmpty { setOf(owner) }
+                // Following includes the user's own notes, as on any timeline of follows.
+                val self = if (filter.scopeToFollows) setOf(owner) else emptySet()
+                (followed + members + self).ifEmpty { setOf(owner) }
             }
     }
 

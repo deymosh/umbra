@@ -29,6 +29,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -172,6 +176,13 @@ class NostrSessionManager @Inject constructor(
     private var autoDisableRelayJob: Job? = null
     private var torCircuitRecoveryJob: Job? = null
     private var followedHashtagsJob: Job? = null
+    private var feedAuthorsJob: Job? = null
+    // Home's filter with the authors it resolves to right now. The snapshot below reads them once
+    // per relay-set change, which is often before the follow list has loaded; reconcile() reads
+    // this instead, so a retry never narrows the feed REQ back to that early answer.
+    // Keyed by the account it was resolved for, so a collector outliving stop() can't hand a
+    // previous account's authors to the next session.
+    private val liveFeedAuthors = MutableStateFlow<Pair<String?, Pair<FeedFilter, Set<String>>>?>(null)
     private val retryJob = AtomicReference<Job?>(null)
     private var appStartMs: Long = 0L
     // The five fields below are all read and written from reconcile()'s two genuinely-concurrent
@@ -281,6 +292,9 @@ class NostrSessionManager @Inject constructor(
             observeFollowedHashtags().collect { hashtags -> eventRepository.setFollowedHashtags(hashtags) }
         }
 
+        feedAuthorsJob?.cancel()
+        feedAuthorsJob = scope.launch { followFeedAuthors() }
+
         bootstrapJob = scope.launch {
             combine(
                 // Blocked relays drop out of the set here, so a block or unblock reconciles like
@@ -344,6 +358,13 @@ class NostrSessionManager @Inject constructor(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun followFeedAuthors() {
+        observeHomeFeedFilter()
+            .flatMapLatest { filter -> observeFeedAuthors(filter).map { authors -> filter to authors } }
+            .collect { liveFeedAuthors.value = userPreferences.getPublicKey() to it }
+    }
+
     override fun stop(): Unit = synchronized(lifecycleLock) {
         started = false
         retryJob.getAndSet(null)?.cancel()
@@ -352,6 +373,9 @@ class NostrSessionManager @Inject constructor(
         autoDisableRelayJob?.cancel()
         torCircuitRecoveryJob?.cancel()
         followedHashtagsJob?.cancel()
+        feedAuthorsJob?.cancel()
+        feedAuthorsJob = null
+        liveFeedAuthors.value = null
         bootstrapJob = null
         autoDisableRelayJob = null
         torCircuitRecoveryJob = null
@@ -435,7 +459,11 @@ class NostrSessionManager @Inject constructor(
             return
         }
 
-        eventRepository.activateUserSession(state.pubkey, state.feedFilter, state.authors)
+        val authors = liveFeedAuthors.value
+            ?.takeIf { (owner, resolved) -> owner == state.pubkey && resolved.first == state.feedFilter }
+            ?.second?.second
+            ?: state.authors
+        eventRepository.activateUserSession(state.pubkey, state.feedFilter, authors)
         // Same relay+role signature OrchestratorSnapshot.signature() uses for its own
         // distinctUntilChanged gating above (see relaySetSignature) — comparing URLs alone missed
         // a relay whose isReadActive/isWriteActive flipped without its URL set changing (e.g. a
