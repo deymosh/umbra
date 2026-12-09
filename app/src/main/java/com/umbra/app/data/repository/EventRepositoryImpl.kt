@@ -335,6 +335,8 @@ class EventRepositoryImpl @Inject constructor(
     private val isWiping = AtomicBoolean(false)
     private val lastChannelFingerprints = ConcurrentHashMap<String, String>()
     private val pendingChannelJobs = ConcurrentHashMap<String, Job>()
+    // When each channel's REQ last went out, for scheduleChannelApply's leading edge.
+    private val lastChannelApplyAt = ConcurrentHashMap<String, Long>()
     // Ids currently awaited by a fetchEventById() caller — shared across every concurrent caller
     // so relays get one pooled REQ (NostrChannels.EVENT_LOOKUP) carrying every pending id instead
     // of one REQ per id. See fetchEventById()/applyEventLookupPool().
@@ -573,6 +575,7 @@ class EventRepositoryImpl @Inject constructor(
             pendingChannelJobs.clear()
             channelFilters.clear()
             lastChannelFingerprints.clear()
+            lastChannelApplyAt.clear()
             channelOverlays.clear()
             lastOverlayFingerprints.clear()
             channelRelayPins.clear()
@@ -1220,6 +1223,7 @@ class EventRepositoryImpl @Inject constructor(
         pendingChannelJobs.remove(channelId)?.cancel()
         channelFilters.remove(channelId)
         lastChannelFingerprints.remove(channelId)
+        lastChannelApplyAt.remove(channelId)
         channelOverlays.remove(channelId)
         lastOverlayFingerprints.remove(channelId)
         // authorHydrationLastSentByRelay is keyed by (relayUrl, channelId) — one-shot hydration
@@ -2415,9 +2419,16 @@ class EventRepositoryImpl @Inject constructor(
     // triggered this always sends the other's latest value too, instead of the base and overlay
     // racing to clobber each other across two independent debounced applies.
     private fun scheduleChannelApply(channelId: String) {
-        pendingChannelJobs.remove(channelId)?.cancel()
+        val pending = pendingChannelJobs.remove(channelId)
+        pending?.cancel()
+        val hadPending = pending != null
+        // Leading edge: a channel that hasn't changed lately (a screen just opened) asks the
+        // relays at once; only a burst of changes to one channel is coalesced into its last one.
+        val quiet = !hadPending &&
+            System.currentTimeMillis() - (lastChannelApplyAt[channelId] ?: 0L) >= CHANNEL_RESUBSCRIBE_DEBOUNCE_MS
         pendingChannelJobs[channelId] = repoScope.launch {
-            delay(CHANNEL_RESUBSCRIBE_DEBOUNCE_MS)
+            if (!quiet) delay(CHANNEL_RESUBSCRIBE_DEBOUNCE_MS)
+            lastChannelApplyAt[channelId] = System.currentTimeMillis()
             val filters = effectiveChannelFilters(channelId)
             relaysForChannel(channelId).forEach { relayUrl ->
                 eventChannelRouting.applyChannelToRelay(relayUrl, channelId, filters)

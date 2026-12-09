@@ -317,7 +317,17 @@ class NostrSessionManager @Inject constructor(
                     torStatus = torState.status.name
                 )
             }
-                .debounce(RELAY_SET_DEBOUNCE_MS)
+                // Only relay-set bursts are coalesced: the first snapshot, Tor coming up or going
+                // away and an account change reconcile at once, so the first dial isn't held back.
+                .debounce { state ->
+                    val previous = lastSnapshot
+                    if (
+                        previous == null ||
+                        previous.torReady != state.torReady ||
+                        previous.networkAvailable != state.networkAvailable ||
+                        previous.pubkey != state.pubkey
+                    ) 0L else RELAY_SET_DEBOUNCE_MS
+                }
                 .distinctUntilChanged { old, new -> old.signature() == new.signature() }
                 .collect { state ->
                     val previous = lastSnapshot
