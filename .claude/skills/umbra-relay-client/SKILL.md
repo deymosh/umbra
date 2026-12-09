@@ -46,7 +46,7 @@ A `Relay` row's `is…Enabled` flags are what the user's **published** lists dec
 
 ## Reconciling the relay set
 
-`NostrSessionManager.start()` (`data/nostr/NostrSessionManager.kt`) `debounce(RELAY_SET_DEBOUNCE_MS)`s relay-set changes before reapplying every channel's REQ to every connected relay — necessary because precise per-relay author routing can shift for *existing* relays too, not just newly-added ones. This is the mechanism a new persistent subscription channel automatically benefits from once it's wired through the standard `subscribeChannel` path — don't build a separate reconcile loop for a new feature's channel.
+`NostrSessionManager.start()` (`data/nostr/NostrSessionManager.kt`) `debounce(RELAY_SET_DEBOUNCE_MS)`s relay-set changes before reapplying every channel's REQ to every connected relay (the first snapshot, Tor readiness, network and account changes skip the wait, so the first dial is never held back) — necessary because precise per-relay author routing can shift for *existing* relays too, not just newly-added ones. This is the mechanism a new persistent subscription channel automatically benefits from once it's wired through the standard `subscribeChannel` path — don't build a separate reconcile loop for a new feature's channel.
 
 ## Wiring a new subscription — checklist
 
@@ -62,3 +62,5 @@ A `Relay` row's `is…Enabled` flags are what the user's **published** lists dec
 - Don't build a `ComposeSubscriptionManager`/`Subscribable` abstraction layer — three direct call sites (`FeedViewModel`, `ThreadViewModel`, `NostrSessionManager`) is the current shape and it isn't repetitive enough yet to warrant one.
 - Don't open a second `WebSocketListener`/client — `UmbraNostrClient` is the single relay connection point, matching CLAUDE.md's single-`OkHttpClient`, TOR-only rule; there is intentionally no second connection path.
 - Don't hand-roll a new reconnect/cooldown mechanism for a feature-specific need — `UmbraNostrClient`'s existing per-relay cooldown and `RECONNECT_DELAYS_MS` backoff already cover the general case (see [`nostr-performance-review`](../nostr-performance-review/SKILL.md) for the reconnect-storm-prevention rationale already documented there).
+
+`subscribeChannel` applies on the leading edge: a channel that hasn't changed in the last `CHANNEL_RESUBSCRIBE_DEBOUNCE_MS` sends its REQ at once (a screen just opened); only a burst of changes to the same channel waits and sends its last version.

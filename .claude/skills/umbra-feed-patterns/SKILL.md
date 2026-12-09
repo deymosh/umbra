@@ -42,7 +42,7 @@ private val notesFlow: SharedFlow<FeedNotesResult> = combine(
 }.flatMapLatest { it }.flowOn(Dispatchers.IO).shareIn(scope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 ```
 
-Two mute sources get unioned, not layered: the NIP-51 kind-10000 mute list (`muteListRepository.getMuteList`) and the local per-`FeedFilter` `mutedPubkeys`. `feedAuthorsFlow` (`ObserveFeedAuthorsUseCase`: follow list and/or follow-set members) is only consulted when the filter is scoped — an unscoped feed ignores it entirely. The visibility pass after the query still checks each note against the active filters themselves (`matchesFilter`).
+Two mute sources get unioned, not layered: the NIP-51 kind-10000 mute list (`muteListRepository.getMuteList`) and the local per-`FeedFilter` `mutedPubkeys`. `feedAuthorsFlow` (`ObserveFeedAuthorsUseCase`: follow list plus the user themself, and/or follow-set members) is only consulted when the filter is scoped — an unscoped feed ignores it entirely. Never combine Home's filter and its authors as two separate flows: on a switch the new filter would run with the old filter's authors (Global's empty set means everyone). `FeedStateMergeCoordinator.filterWithAuthorsFlow` pairs each filter with its own authors; the feed query and `FeedViewModel`'s REQ both read it, and `NostrSessionManager` keeps the same pair live for `reconcile()` instead of a one-shot `.first()`. The visibility pass after the query still checks each note against the active filters themselves (`matchesFilter`).
 
 `EventRepository.observeFeedNotes` signature (`domain/repository/EventRepository.kt`):
 
