@@ -49,7 +49,7 @@ class IptProxyTransports @Inject constructor(
         (running - transports).forEach(::stopOne)
         return transports.mapNotNull { transport ->
             // Listed but not listening: it stopped on its own, so start it again.
-            if (transport in running && controller.port(transport) !in 1L..65535L) stopOne(transport)
+            if (transport in running && portOf(transport) == null) stopOne(transport)
             if (transport !in running) {
                 runCatching {
                     // Snowflake and meek find their own way out; no upstream proxy is set for any.
@@ -59,7 +59,7 @@ class IptProxyTransports @Inject constructor(
                     logger.d { "Starting $transport failed: ${scrubThrowableMessageForLogs(it)}" }
                 }
             }
-            controller.port(transport).toInt().takeIf { it in 1..65535 }?.let { transport to it }
+            portOf(transport)?.let { transport to it }
         }.toMap()
     }
 
@@ -67,6 +67,11 @@ class IptProxyTransports @Inject constructor(
     override fun stopAll() {
         running.toList().forEach(::stopOne)
     }
+
+    // The Go side can fail (or its native library fail to load): a transport without a port is
+    // left out, and the caller fails closed, instead of the exception ending the process.
+    private fun portOf(transport: String): Int? =
+        runCatching { controller.port(transport) }.getOrNull()?.toInt()?.takeIf { it in 1..65535 }
 
     private fun stopOne(transport: String) {
         runCatching { controller.stop(transport) }

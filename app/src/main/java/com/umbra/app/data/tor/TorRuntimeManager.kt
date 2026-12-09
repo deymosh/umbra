@@ -7,6 +7,9 @@ import com.umbra.app.domain.tor.TorNetworkSnapshot
 import com.umbra.app.domain.tor.TorRuntimeState
 import com.umbra.app.domain.tor.TorSettings
 import com.umbra.app.domain.tor.TorSource
+import com.umbra.app.util.logging.LogScrubber.scrubThrowableMessageForLogs
+import com.umbra.app.util.logging.UmbraLog
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,7 +49,11 @@ class TorRuntimeManager internal constructor(
     ) : this(
         backendFor = { if (it == TorSource.ORBOT) orbot else embedded },
         source = torPreferences.observeTorSource(),
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        scope = CoroutineScope(
+            SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
+                UmbraLog.tag("UmbraTorRuntime").d { "Tor client switch failed: ${scrubThrowableMessageForLogs(error)}" }
+            }
+        ),
         settings = torPreferences.observeTorSettings(),
         eraseLocalData = localData::erase
     )
@@ -119,8 +126,14 @@ class TorRuntimeManager internal constructor(
 
     private fun switchTo(source: TorSource): Unit = synchronized(lock) {
         if (source == active.value) return
-        if (started) backendFor(active.value).stop()
+        // The old client failing to stop must not leave the user with no Tor at all: the new
+        // one starts either way (each drops the shared proxy endpoint until it is itself ready).
+        if (started) runCatching { backendFor(active.value).stop() }.onFailure(::logFailure)
         active.value = source
-        if (started) backendFor(source).start()
+        if (started) runCatching { backendFor(source).start() }.onFailure(::logFailure)
+    }
+
+    private fun logFailure(error: Throwable) {
+        UmbraLog.tag("UmbraTorRuntime").d { "Tor client switch step failed: ${scrubThrowableMessageForLogs(error)}" }
     }
 }

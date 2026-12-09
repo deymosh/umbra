@@ -15,6 +15,7 @@ import com.umbra.app.domain.tor.TorRuntimeState
 import com.umbra.app.domain.tor.TorRuntimeStatus
 import com.umbra.app.domain.tor.TorSource
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -77,7 +78,24 @@ class OrbotTorRuntime @Inject constructor(
      * Coroutine scope for Tor runtime operations. Uses SupervisorJob and IO dispatcher for background tasks.
      * Should be cancelled appropriately to avoid leaks.
      */
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // A failure in the maintenance loop leaves Orbot "not running" (proxy dropped: nothing
+    // watches it any more) instead of ending the app.
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { context, error ->
+            logger.d { "Orbot maintenance failed: ${scrubThrowableMessageForLogs(error)}" }
+            synchronized(lifecycleLock) {
+                if (started && maintenanceJob === context[Job]) {
+                    TorProxyConfig.reset()
+                    updateState(
+                        status = TorRuntimeStatus.WAITING_FOR_TOR,
+                        ready = false,
+                        host = TorProxyConfig.host,
+                        port = TorProxyConfig.port
+                    )
+                }
+            }
+        }
+    )
     private val logger = UmbraLog.tag(TAG)
     private val _state = MutableStateFlow(initialState())
     /**
@@ -295,13 +313,18 @@ class OrbotTorRuntime @Inject constructor(
             }
         }
 
-        ContextCompat.registerReceiver(
-            context,
-            receiver,
-            IntentFilter(ACTION_STATUS),
-            ContextCompat.RECEIVER_EXPORTED
-        )
-        statusReceiver = receiver
+        runCatching {
+            ContextCompat.registerReceiver(
+                context,
+                receiver,
+                IntentFilter(ACTION_STATUS),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            statusReceiver = receiver
+        }.onFailure {
+            // The SOCKS probe in the maintenance loop still finds a running Orbot.
+            logger.d { "Orbot status receiver registration failed: ${scrubThrowableMessageForLogs(it)}" }
+        }
     }
 
     private fun unregisterStatusReceiver() {
