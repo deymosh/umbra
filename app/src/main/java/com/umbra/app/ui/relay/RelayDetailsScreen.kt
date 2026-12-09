@@ -190,7 +190,12 @@ fun RelayDetailsScreen(
         },
         onNavigateBack = { navigator.back() },
         onRefreshInfo = { relay?.let { viewModel.loadRelayInfo(it.url, forceRefresh = true) } },
-        onManageRelay = { navigator.openRelayManagement(relayId) },
+        // NIP-86 calls are NIP-98 signed: a session that can't sign has nothing to manage with.
+        onManageRelay = if (blockedViewModel.canEdit) {
+            { navigator.openRelayManagement(relayId) }
+        } else {
+            null
+        },
         onOpenUrl = { pendingExternalUrl = it },
         onSetListed = relay?.let { listedRelay ->
             { role: RelayRole, listed: Boolean -> viewModel.setListed(listedRelay, role, listed) }
@@ -221,7 +226,8 @@ internal fun RelayDetailsContent(
     currentUserPubkey: String?,
     onNavigateBack: () -> Unit,
     onRefreshInfo: () -> Unit,
-    onManageRelay: () -> Unit,
+    // Null when the session can't sign.
+    onManageRelay: (() -> Unit)?,
     onOpenUrl: (String) -> Unit,
     isFavorite: Boolean = false,
     canEditFavorite: Boolean = false,
@@ -429,7 +435,7 @@ internal fun RelayDetailsContent(
                         }
                     }
                 }
-                if (supportsNip86(info) && !isBlocked) {
+                if (supportsNip86(info) && !isBlocked && onManageRelay != null) {
                     item(key = "manage", contentType = "group") {
                         RelayLinkGroup(
                             title = stringResource(R.string.relay_manage_title),

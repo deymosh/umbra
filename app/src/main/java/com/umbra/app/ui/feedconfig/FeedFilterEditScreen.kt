@@ -1,5 +1,8 @@
 package com.umbra.app.ui.feedconfig
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.Saver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -91,7 +94,8 @@ fun FeedFilterEditScreen(
     }
 
     val editKey = filter?.id ?: "new-filter"
-    val draft = remember(editKey) { FeedFilterDraft.from(filter) }
+    // Saveable: a rotation mid-edit keeps what was typed.
+    val draft = rememberSaveable(editKey, saver = FeedFilterDraft.Saver) { FeedFilterDraft.from(filter) }
     val focusRequester = remember(editKey) { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -152,6 +156,32 @@ internal class FeedFilterDraft(
     )
 
     companion object {
+        @Suppress("UNCHECKED_CAST")
+        val Saver: Saver<FeedFilterDraft, Any> = listSaver(
+            save = {
+                listOf(
+                    it.name, it.hideNsfw, it.scopeToFollows,
+                    ArrayList(it.tags), ArrayList(it.hashtags), ArrayList(it.prefixes), ArrayList(it.followSets),
+                    it.tagInput, it.hashtagInput, it.prefixInput
+                )
+            },
+            restore = { saved ->
+                FeedFilterDraft(
+                    name = saved[0] as String,
+                    hideNsfw = saved[1] as Boolean,
+                    scopeToFollows = saved[2] as Boolean,
+                    tags = saved[3] as List<String>,
+                    hashtags = saved[4] as List<String>,
+                    prefixes = saved[5] as List<String>,
+                    followSets = saved[6] as List<String>
+                ).apply {
+                    tagInput = saved[7] as String
+                    hashtagInput = saved[8] as String
+                    prefixInput = saved[9] as String
+                }
+            }
+        )
+
         fun from(filter: FeedFilter?) = FeedFilterDraft(
             name = filter?.name.orEmpty(),
             hideNsfw = filter?.hideNsfw ?: true,

@@ -94,7 +94,7 @@ fun RelayManagementScreen(
         onChangeDescription = viewModel::changeRelayDescription,
         onChangeIcon = viewModel::changeRelayIcon,
         onClearError = viewModel::clearError,
-        onRetry = { viewModel.start(relayUrl) }
+        onRetry = viewModel::retry
     )
 }
 
@@ -145,18 +145,26 @@ internal fun RelayManagementContent(
             }
 
             when {
-                // The probe hasn't answered yet.
-                state.supportedTabs == null ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        LoadingSpinner(size = 36.dp)
-                    }
-
+                // Before the loading check: a 401/403 answer leaves the supported tabs unknown.
                 state.notAuthorized ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         EmptyState(
                             title = stringResource(R.string.relay_management_not_authorized)
                         )
                     }
+
+                // The probe hasn't answered yet.
+                state.supportedTabs == null ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        LoadingSpinner(size = 36.dp)
+                    }
+
+                state.probeFailed ->
+                    EmptyState(
+                        title = stringResource(R.string.relay_management_unreachable),
+                        actionLabel = stringResource(R.string.retry),
+                        onAction = onRetry
+                    )
 
                 state.supportedTabs.isNotEmpty() -> RelayManagementTabs(
                     state = state,
@@ -178,7 +186,7 @@ internal fun RelayManagementContent(
 
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EmptyState(
-                        title = stringResource(R.string.relay_management_not_authorized)
+                        title = stringResource(R.string.relay_management_nothing_supported)
                     )
                 }
             }

@@ -103,17 +103,25 @@ class HashtagViewModel @Inject constructor(
             channelId,
             listOf(EventFilter(kinds = setOf(Event.KIND_TEXT_NOTE), tagFilters = mapOf("t" to setOf(tag)), limit = FETCH_LIMIT))
         )
+        // "No notes" only once the relays had their say: until then an empty cache just means
+        // nothing has arrived yet.
+        val relaysAnswered = MutableStateFlow(false)
+        viewModelScope.launch {
+            eventRepository.awaitChannelEoseOrTimeout(channelId, FIRST_PAGE_TIMEOUT_MS)
+            relaysAnswered.value = true
+        }
         val me = userPreferences.getPublicKey()
         val mutes = if (me.isNullOrBlank()) flowOf(null) else muteListRepository.getMuteList(me)
         viewModelScope.launch {
             combine(
                 window.flatMapLatest { limit -> eventRepository.observeEventsWithTag("t", tag, setOf(Event.KIND_TEXT_NOTE), limit) },
                 mutes,
-                observeHomeFeedFilter()
-            ) { tagged, muteList, filter ->
+                observeHomeFeedFilter(),
+                relaysAnswered
+            ) { tagged, muteList, filter, answered ->
                 val shown = tagged.filter { note -> !note.isFromFuture() && explicitPageShows(note, tag, filter, muteList) }
-                Triple(tagged.minOfOrNull { it.createdAt }, shown, muteList?.mutedHashtags?.contains(tag) == true)
-            }.collect { (oldest, notes, isMuted) ->
+                PageSnapshot(tagged.minOfOrNull { it.createdAt }, shown, muteList?.mutedHashtags?.contains(tag) == true, answered)
+            }.collect { (oldest, notes, isMuted, answered) ->
                 val authors = notes.mapTo(HashSet()) { it.pubkey.lowercase() }
                 val profiles = userRepository.getProfilesByPubkey(authors)
                 authors.filterNot { it in profiles }.forEach { trackReferencedAuthor(it) }
@@ -126,13 +134,15 @@ class HashtagViewModel @Inject constructor(
                         notes = notes,
                         profiles = profiles,
                         isMuted = isMuted,
-                        isLoading = false,
+                        isLoading = notes.isEmpty() && !answered,
                         isLoadingMore = current.isLoadingMore && !pageArrived
                     )
                 }
             }
         }
     }
+
+    private data class PageSnapshot(val oldest: Long?, val notes: List<Event>, val isMuted: Boolean, val answered: Boolean)
 
     private var oldestTaggedAt: Long? = null
     private var pagedFrom: Long? = null
@@ -233,6 +243,8 @@ class HashtagViewModel @Inject constructor(
 
     private companion object {
         const val FETCH_LIMIT = 200
+        // How long the first page waits for the relays' end-of-stored-events before "no notes".
+        const val FIRST_PAGE_TIMEOUT_MS = 15_000L
         const val INITIAL_WINDOW = 300
         // Bounded like the home feed's render window; the event cache is bounded anyway.
         const val MAX_WINDOW = 2_000

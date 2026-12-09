@@ -1,5 +1,6 @@
 package com.umbra.app.ui.feed
 
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -330,16 +331,28 @@ fun FeedScreen(
             // avoids that wait entirely. The still-loading hint
             // is now a subtitle on the same empty state instead of gating what's shown.
             //
-            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                // Nothing to say while the other tab's notes are being swapped out.
-                if (showsSelectedTimeline) {
-                    FeedEmptyState(
-                        timeline = timeline,
-                        isConnecting = feedState.isLoading,
-                        isSearchingOlder = feedState.isLoadingMore,
-                        nothingFound = feedState.olderNotesExhausted,
-                        modifier = Modifier.fillMaxSize()
-                    )
+            // Pull to refresh works on an empty feed too: it is where asking again matters most.
+            val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+            UmbraPullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = viewModel::refreshFeed,
+                modifier = Modifier.weight(1f).fillMaxSize()
+            ) {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    item(key = "empty", contentType = "empty") {
+                        Box(Modifier.fillParentMaxSize()) {
+                            // Nothing to say while the other tab's notes are being swapped out.
+                            if (showsSelectedTimeline) {
+                                FeedEmptyState(
+                                    timeline = timeline,
+                                    isConnecting = feedState.isLoading,
+                                    isSearchingOlder = feedState.isLoadingMore,
+                                    nothingFound = feedState.olderNotesExhausted,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
                 }
             }
         } else {

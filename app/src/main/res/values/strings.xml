@@ -316,6 +316,8 @@
     <string name="relay_manage_hint">Bans, allows, kinds, IPs and relay details (NIP-86)</string>
     <string name="relay_management_title">Manage relay</string>
     <string name="relay_management_not_authorized">Only this relay\'s admins can manage it.</string>
+    <string name="relay_management_unreachable">Couldn\'t load this relay\'s management tools.</string>
+    <string name="relay_management_nothing_supported">This relay offers no management tools.</string>
     <string name="relay_management_error_network">Couldn\'t reach the relay. Check your connection and try again.</string>
     <string name="relay_management_error_http">The relay answered with an error (HTTP %1$d).</string>
     <string name="relay_management_error_bad_response">The relay sent a response Umbra couldn\'t read.</string>
@@ -761,6 +763,7 @@
     <string name="error_anonymous_read_only_publish">Anonymous mode is read-only. Sign in with your signer to publish notes.</string>
     <string name="error_publish_failed">Failed to publish event</string>
     <string name="error_picture_upload_failed">Failed to upload picture</string>
+    <string name="composer_not_signed">Not published: the signer didn\'t sign it. Your draft is saved.</string>
     <string name="error_picture_metadata_strip_failed">Couldn\'t verify this file\'s metadata was removed, so it wasn\'t uploaded</string>
     <string name="error_feed_initialization">Failed to initialize feed: %1$s</string>
     <string name="error_follow_action_failed">Could not update follow list. Please try again.</string>

@@ -196,6 +196,12 @@ class EditProfileViewModel @Inject constructor(
     }
 
     /** Only called when [MediaMetadataStripper] could not confirm the file was cleaned. */
+    /** The screen went away before the picked picture was read: nothing to report. */
+    fun abandonPictureStrip() = _state.update { it.copy(isUploadingPicture = false) }
+
+    /** The screen went away before the picked banner was read: nothing to report. */
+    fun abandonBannerStrip() = _state.update { it.copy(isUploadingBanner = false) }
+
     fun onPictureMetadataStripFailed() {
         _state.update {
             it.copy(isUploadingPicture = false, errorMessage = UiMessage.Res(R.string.error_picture_metadata_strip_failed))

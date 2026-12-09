@@ -117,8 +117,9 @@ fun SearchScreen(navigator: AppNavigator, viewModel: SearchViewModel) {
                 is NostrUriEntity.Profile -> navigator.openProfile(target.pubkey)
                 // The identifier itself, not the bare id: the thread screen reads a nevent's relay
                 // hints and asks those relays directly for this lookup.
-                is NostrUriEntity.Note -> navigator.openThread(stripNostrUriPrefix(state.query))
-                is NostrUriEntity.Address -> Unit
+                // The thread screen resolves an naddr itself, as it does for a deep link.
+                is NostrUriEntity.Note,
+                is NostrUriEntity.Address -> navigator.openThread(stripNostrUriPrefix(state.query))
             }
         },
         onOpenProfile = { pubkey ->

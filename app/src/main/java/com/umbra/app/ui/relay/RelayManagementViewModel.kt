@@ -57,7 +57,9 @@ data class RelayManagementState(
     val relayIcon: String? = null,
     val errorMessage: UiMessage? = null,
     // Set when the relay answered 401/403 — the whole screen becomes a calm not-authorized note.
-    val notAuthorized: Boolean = false
+    val notAuthorized: Boolean = false,
+    // Set when asking the relay what it supports failed (network, relay error): retryable.
+    val probeFailed: Boolean = false
 )
 
 @HiltViewModel
@@ -74,12 +76,19 @@ class RelayManagementViewModel @Inject constructor(
         probeSupportedMethods(relayUrl)
     }
 
+    /** Asks the relay again after a failed probe. */
+    fun retry() {
+        val relayUrl = _state.value.relayUrl.takeIf { it.isNotEmpty() } ?: return
+        _state.update { it.copy(supportedTabs = null, probeFailed = false, notAuthorized = false, errorMessage = null) }
+        probeSupportedMethods(relayUrl)
+    }
+
     private fun probeSupportedMethods(relayUrl: String) {
         viewModelScope.launch {
             val result = runCatchingCancellable {
                 relayManagementRepository.call(relayUrl, RelayManagementMethod.SUPPORTED_METHODS, emptyList())
             }.getOrElse {
-                _state.update { it.copy(supportedTabs = emptyList(), errorMessage = UiMessage.Res(R.string.relay_management_error_network)) }
+                _state.update { it.copy(supportedTabs = emptyList(), probeFailed = true, errorMessage = UiMessage.Res(R.string.relay_management_error_network)) }
                 return@launch
             }
             when (result) {
@@ -94,9 +103,9 @@ class RelayManagementViewModel @Inject constructor(
                     tabs.forEach { loadListsForTab(it) }
                 }
                 is RelayManagementResult.RelayError ->
-                    _state.update { it.copy(supportedTabs = emptyList(), errorMessage = UiMessage.Literal(result.error)) }
+                    _state.update { it.copy(supportedTabs = emptyList(), probeFailed = true, errorMessage = UiMessage.Literal(result.error)) }
                 is RelayManagementResult.Transport ->
-                    _state.update { it.copy(supportedTabs = emptyList(), errorMessage = result.toUiMessage()) }
+                    _state.update { it.copy(supportedTabs = emptyList(), probeFailed = true, errorMessage = result.toUiMessage()) }
             }
         }
     }
