@@ -26,7 +26,7 @@ class UserPreferencesImpl @Inject constructor(
 ) : UserPreferences {
 
     private val encryptedPreferences = SecurePreferences(context, "user_prefs")
-    private val pubkeyFlow = MutableStateFlow(getPublicKey())
+    private val pubkeyFlow = MutableStateFlow(readStoredPublicKey())
     private val relayAuthModeFlow = MutableStateFlow(
         RelayAuthMode.fromStored(encryptedPreferences.getString(KEY_RELAY_AUTH_MODE))
     )
@@ -56,7 +56,10 @@ class UserPreferencesImpl @Inject constructor(
         pubkeyFlow.value = normalized
     }
 
-    override fun getPublicKey(): String? {
+    // Read per relay event on the ingest path: served from memory, which every write keeps in step.
+    override fun getPublicKey(): String? = pubkeyFlow.value
+
+    private fun readStoredPublicKey(): String? {
         val stored = encryptedPreferences.getString("pubkey") ?: return null
         val normalized = normalizePubkey(stored)
         if (normalized != stored) {
